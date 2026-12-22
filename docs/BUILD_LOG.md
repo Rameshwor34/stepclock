@@ -80,3 +80,13 @@ Newer steps are at the bottom.
 **How it works.** Found repeats are paired with true ones, best overlap first, and each is used once. So missed and invented repeats show up. Errors keep their sign, because always being late and sometimes being late need different fixes. For the range, whole factories are drawn at random and the average is computed again, thousands of times. 200 repeats by one worker are still one worker.
 
 **Word to know: confidence interval.** The range that would hold the true average in 95 of 100 studies like this one. With a spread of 15%, 10 repeats give the average to within 9.3%, and 35 repeats to within 5%.
+
+## 8. The database: labels you can trust later
+
+**What.** `app/db.py` keeps videos, step sheets, repeats, edges and model runs in one SQLite file on your laptop.
+
+**Why.** In March you will ask: who set this edge, when, and was a model involved? If a correction replaces the old value, nobody can answer. The history also is training data and an honest count of how much work the program saves.
+
+**How it works.** A correction adds a row, and the newest row counts. The database itself refuses to change an old one. It also marks exam labels that were made after a model had already run, and it opens an exam once. One command deletes everything of one consent number: rows, video, small copy and features.
+
+**Word to know: append-only.** Data that is only ever added to. Banks keep their books the same way.

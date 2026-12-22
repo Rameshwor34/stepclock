@@ -1,0 +1,107 @@
+import sqlite3
+
+import pytest
+
+from stepclock.app.db import Store
+from stepclock.repeats import Repeat
+from stepclock.sheet import parse
+
+SHEET = {"job": "a_job", "version": 1, "repeat_starts": "touch",
+         "steps": [{"id": 1, "name": "A", "ends": "x"}, {"id": 2, "name": "B", "ends": "y"}]}
+
+
+@pytest.fixture
+def store(tmp_path):
+    s = Store(tmp_path / "s.sqlite")
+    s.save_job(parse(SHEET))
+    s.video = s.add_video(path=str(tmp_path / "v.mp4"), sha256="f" * 64, fps=30, seconds=60,
+                          camera="fixed", factory="f1", worker="w1", consent="C-001")
+    return s
+
+
+def test_a_video_without_a_consent_number_is_refused(store):
+    with pytest.raises(ValueError, match="consent"):
+        store.add_video(path="x", sha256="0" * 64, fps=30, seconds=1, camera="fixed",
+                        factory="f1", worker="w1", consent=" ")
+
+
+def test_the_same_file_is_not_added_twice(store):
+    with pytest.raises(ValueError, match="already"):
+        store.add_video(path="other name", sha256="f" * 64, fps=30, seconds=60, camera="fixed",
+                        factory="f1", worker="w1", consent="C-001")
+
+
+def test_labels_come_back_as_they_went_in(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 3.5, 2: 6}), split="learn", who="me")
+    [(id_, r)] = store.repeats(store.video, "a_job", split="learn")
+    assert (r.start, r.ends, r.kind) == (1, {1: 3.5, 2: 6}, "normal")
+
+
+def test_a_correction_is_a_new_row_and_the_old_value_stays(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 3.5, 2: 6}), split="learn", who="me")
+    edge = store.edges(1)[1]
+    store.correct(edge["id"], seconds=3.9, who="me")
+    assert store.repeats(store.video, "a_job")[0][1].ends[1] == 3.9
+    assert [h["seconds"] for h in store.history(repeat=1, step=1)] == [3.5, 3.9]
+
+
+def test_the_database_itself_refuses_to_change_an_edge(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 3.5, 2: 6}), split="learn", who="me")
+    with pytest.raises(sqlite3.IntegrityError, match="correction"), store.db:
+        store.db.execute("UPDATE edge SET seconds = 9")
+
+
+def test_a_correction_may_not_turn_time_around(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 3.5, 2: 6}), split="learn", who="me")
+    with pytest.raises(ValueError, match="between"):
+        store.correct(store.edges(1)[1]["id"], seconds=7, who="me")
+
+
+def test_a_changed_sheet_needs_a_new_version(store):
+    changed = SHEET | {"repeat_starts": "something else"}
+    with pytest.raises(ValueError, match="version"):
+        store.save_job(parse(changed))
+    store.save_job(parse(changed | {"version": 2}))
+    assert store.job("a_job").version == 2
+
+
+def test_labels_of_two_versions_never_mix(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 3.5, 2: 6}), split="learn", who="me")
+    store.save_job(parse(SHEET | {"version": 2}))
+    assert store.repeats(store.video, "a_job") == []
+
+
+def test_exam_labels_made_after_a_model_ran_are_marked(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 2, 2: 3}), split="exam", who="me")
+    store.add_run("a_job", "model", scores={}, labels=[])
+    store.add_repeat(store.video, "a_job", Repeat(3, {1: 4, 2: 5}), split="exam", who="me")
+    assert store.exam_seen_by_a_model("a_job") == [2]
+
+
+def test_the_exam_opens_once(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 2, 2: 3}), split="exam", who="me")
+    store.open_exam("a_job")
+    with pytest.raises(ValueError, match="once"):
+        store.open_exam("a_job")
+    store.add_repeat(store.video, "a_job", Repeat(3, {1: 4, 2: 5}), split="exam", who="me")
+    with pytest.raises(ValueError, match="new"):
+        store.open_exam("a_job")
+
+
+def test_deleting_a_consent_removes_the_files_and_every_row(store, tmp_path):
+    for name in ("v.mp4", "v.proxy.mp4"):
+        (tmp_path / name).write_text("video")
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 3.5, 2: 6}), split="learn", who="me")
+    gone = store.forget("C-001", files=lambda v: [tmp_path / "v.mp4", tmp_path / "v.proxy.mp4"])
+    assert gone == {"videos": 1, "files": 2}
+    assert not list(tmp_path.glob("v*"))
+    for table in ("video", "repeat", "edge"):
+        assert store.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_a_second_labelling_gives_the_noise_floor(store):
+    a, b = Repeat(1, {1: 3.5, 2: 6}), Repeat(1.1, {1: 3.3, 2: 6})
+    store.add_repeat(store.video, "a_job", a, split="exam", who="me")
+    store.add_repeat(store.video, "a_job", b, split="exam", who="me", round=2)
+    assert len(store.repeats(store.video, "a_job", split="exam")) == 1
+    assert store.noise_floor("a_job") == pytest.approx(.1)
