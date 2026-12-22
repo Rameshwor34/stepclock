@@ -1,0 +1,173 @@
+"""The test that decides whether to go on: three methods, unseen repeats, fixed limits.
+
+The order matters. All methods learn from the learning repeats. The tuning repeats pick the
+method. Only then are the exam repeats read, once.
+"""
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import HZ
+from .metrics.edges import score
+from .repeats import Repeat, spans, to_path
+from .sheet import JobSheet
+from .steps.dtw import Warp
+from .steps.model import StepModel
+
+FAR = 1e6       # seconds between two videos, so that their repeats never meet
+
+
+@dataclass
+class PlainAverage:
+    """The opponent: every repeat gets the usual share of time for each step.
+
+    It is told where each exam repeat starts and ends, which the other methods must find. So
+    beating it on the edges in between is harder than it looks.
+    """
+    shares: dict[int, float]
+
+    @classmethod
+    def train(cls, repeats):
+        rs = [r for r in repeats if r.kind == "normal"]
+        steps = set.intersection(*(set(r.ends) for r in rs))
+        return cls({k: float(np.mean([(r.ends[k] - r.start) / (r.end - r.start) for r in rs]))
+                    for k in sorted(steps)})
+
+    def place(self, start, end) -> Repeat:
+        return Repeat(start, {k: start + s * (end - start) for k, s in self.shares.items()})
+
+
+def _inside(found, truth):
+    """Only what lies in the labelled stretches. Elsewhere nobody knows what is right."""
+    groups = [(g[0].start, g[-1].end) for g in spans(truth)]
+    return [r for r in found if any(a <= (r.start + r.end) / 2 <= b for a, b in groups)]
+
+
+def _shift(r: Repeat, by: float) -> Repeat:
+    return Repeat(r.start + by, {k: t + by for k, t in r.ends.items()}, r.kind)
+
+
+def _score(videos, which, guess) -> dict:
+    """guess(video, its true repeats) gives the found repeats."""
+    pred, true = [], []
+    for i, v in enumerate(videos):
+        if v[which]:
+            pred += [_shift(r, i * FAR) for r in _inside(guess(v, v[which]), v[which])]
+            true += [_shift(r, i * FAR) for r in v[which]]
+    return score(pred, true)
+
+
+def minutes(videos, *which) -> float:
+    return sum(g[-1].end - g[0].start for v in videos for w in which for g in spans(v[w])) / 60
+
+
+def _paths(videos, which):
+    return [(v["x"], to_path(v[which], len(v["x"]))) for v in videos if v[which]]
+
+
+def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=lambda: None):
+    """videos: [{"x": features, "learn": repeats, "tune": repeats, "exam": repeats}].
+
+    before_exam is called after the last choice and before the first look at the exam.
+    """
+    learn = [r for v in videos for r in v["learn"]]
+    if not learn or not any(v["tune"] for v in videos):
+        raise ValueError("the exam needs repeats to learn from and repeats to tune with")
+    n = len(sheet.steps)
+    methods = {
+        "matching": Warp.train([(v["x"], v["learn"]) for v in videos if v["learn"]]),
+        "step model": StepModel.train(_paths(videos, "learn"), n, sheet.required,
+                                      _paths(videos, "tune"), rounds, dev=dev),
+    }
+
+    def finds(m):
+        return lambda v, true: m.repeats(v["x"])
+    tune = {name: _score(videos, "tune", finds(m)) for name, m in methods.items()}
+
+    def rank(name):
+        s = tune[name]
+        edge = s["edge_median"] if math.isfinite(s["edge_median"]) else math.inf
+        return s["of"] - s["found"] + s["false"], edge
+    chosen = min(methods, key=rank)
+    before_exam()
+
+    plain = PlainAverage.train(learn)
+    result = {name: _score(videos, "exam", finds(m)) for name, m in methods.items()}
+    result["plain average"] = _score(
+        videos, "exam", lambda v, true: [plain.place(r.start, r.end) for r in true])
+    spent = minutes(videos, "learn", "tune")
+    rows, verdict = decide(result[chosen], result["plain average"]["inner_median"], spent)
+    return {"chosen": chosen, "tune": tune, "exam": result, "rows": rows, "verdict": verdict,
+            "label_minutes": spent, "learned_from": len(learn), "model": methods[chosen]}
+
+
+def decide(s: dict, average: float, label_minutes: float):
+    """The limits of the roadmap. Returns (name, value, verdict) for each row, and the worst."""
+    def grade(value, good, fair):
+        return "pass" if value <= good else "again" if value <= fair else "stop"
+
+    share = s["found"] / s["of"] if s["of"] else 0
+    found = "pass" if share >= .9 else "again" if share >= .8 else "stop"
+    if found == "pass" and s["false"] > 1:
+        found = "again"
+    better = 1 - s["inner_median"] / average if average > 0 else math.nan
+    rows = [
+        ("Repeats found", f"{s['found']} of {s['of']}, {s['false']} false", found),
+        ("Error in the time of one repeat", f"{s['repeat_error_pct']:.1f}%",
+         grade(s["repeat_error_pct"], 5, 8)),
+        ("Step edge, median error", f"{s['edge_median']:.2f} s", grade(s["edge_median"], .5, .8)),
+        ("Against the plain average", f"{100 * better:.0f}% better",
+         "pass" if better >= .25 else "again" if better > 0 else "stop"),
+        ("Video you had to label", f"{label_minutes:.0f} min", grade(label_minutes, 30, 45)),
+    ]
+    order = ["pass", "again", "stop"]
+    return rows, max((v for *_, v in rows), key=order.index)
+
+
+def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
+    word = {"pass": "PASS", "again": "ONE MORE WEEKEND", "stop": "STOP"}[result["verdict"]]
+    out = [f"# Exam of {sheet.job}, version {sheet.version}: {word}", ""]
+    if noise is None:
+        out += ["Your own noise floor is unknown. Label some repeats again, a day later.", ""]
+    elif noise > .3:
+        out += [f"**Your two labellings differ by {noise:.2f} s in the median, more than 0.3 s. "
+                "Fix the step sheet first, not the model.**", ""]
+    else:
+        out += [f"Your two labellings differ by {noise:.2f} s in the median.", ""]
+    out += [f"Method: {result['chosen']}, picked on the tuning repeats before the exam was read. "
+            f"It learned from {result['learned_from']} repeats.", "",
+            "| Measure | Result | Verdict |", "|---|---|---|",
+            *(f"| {a} | {b} | {c} |" for a, b, c in result["rows"]), "", "## All methods", "",
+            "| Method | Found | False | Repeat time | Edge, median | Edge, worst tenth |",
+            "|---|---|---|---|---|---|"]
+    for name, s in result["exam"].items():
+        given = " (told where each repeat is)" if name == "plain average" else ""
+        out.append(f"| {name}{given} | {s['found']} of {s['of']} | {s['false']} | "
+                   f"{s['repeat_error_pct']:.1f}% | {s['edge_median']:.2f} s | "
+                   f"{s['edge_worst_tenth']:.2f} s |")
+    out += ["", "## Always early or always late?", "", "| Edge | Mean error |", "|---|---|"]
+    names = {0: "Start of the repeat"} | {k: f"End of {v}" for k, v in sheet.names.items()}
+    bias = result["exam"][result["chosen"]]["bias"]
+    out += [f"| {names[k]} | {v:+.2f} s |" for k, v in bias.items()]
+    return "\n".join(out) + "\n"
+
+
+def learning_curve(x, learn, exam, sheet: JobSheet, counts=(1, 3, 5, 10), rounds=300, dev="cpu"):
+    """The median error on the edges between steps, for 1, 3, 5 and 10 labelled repeats."""
+    n, end, out = len(sheet.steps), int(max(r.end for r in learn) * HZ) + 1, []
+    video = [{"x": x, "exam": exam}]
+    for c in counts:
+        rs = learn[:c]
+        plain = PlainAverage.train(rs)
+        methods = {
+            "matching": Warp.train([(x[:end], rs)]),
+            "average of matches": Warp.train([(x[:end], rs)], blend=True),
+            "step model": StepModel.train([(x[:end], to_path(rs, end))], n, sheet.required,
+                                          rounds=rounds, dev=dev)}
+        row = {"labels": c, "plain average": _score(
+            video, "exam", lambda v, t, p=plain: [p.place(r.start, r.end) for r in t])}
+        for name, m in methods.items():
+            row[name] = _score(video, "exam", lambda v, t, m=m: m.repeats(v["x"]))
+        out.append({k: v["inner_median"] if isinstance(v, dict) else v for k, v in row.items()})
+    return out

@@ -90,3 +90,13 @@ Newer steps are at the bottom.
 **How it works.** A correction adds a row, and the newest row counts. The database itself refuses to change an old one. It also marks exam labels that were made after a model had already run, and it opens an exam once. One command deletes everything of one consent number: rows, video, small copy and features.
 
 **Word to know: append-only.** Data that is only ever added to. Banks keep their books the same way.
+
+## 9. The exam: pass, one more weekend, or stop
+
+**What.** `exam.py` runs three methods on repeats that none of them has seen, and checks the result against limits that were fixed before.
+
+**Why.** It is easy to fool yourself. If you try ten settings and keep the one with the best exam score, you have trained on the exam. And a score means little without an opponent.
+
+**How it works.** The learning repeats teach all methods. The tuning repeats pick the best one. Only then is the exam read, once, and the worst of five rows decides. The opponent is the plain average: it gives each step its usual share of the time. It is even told where every repeat starts and ends, so beating it takes real skill.
+
+**Word to know: data leak.** When something about the test slips into the training. The score looks great, and the program fails at the first customer.

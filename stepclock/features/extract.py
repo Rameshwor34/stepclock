@@ -163,15 +163,16 @@ def _save(path: Path, a):
     os.replace(tmp, path)
 
 
-def extract_video(net, name, path, folder, batch=8, tell=lambda text: None) -> Path:
+def extract_video(net, name, path, folder, batch=8, tell=lambda text: None, stem=None) -> Path:
     """Features of one whole video. Finished parts are kept, so a crash costs one part."""
     path, folder = Path(path), Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    out = folder / f"{path.stem}.{name}.npy"
+    stem = stem or path.stem
+    out = folder / f"{stem}.{name}.npy"
     if out.exists():
         return out
     todo = cut.parts(probe(path).seconds)
-    files = [folder / f"{path.stem}.{name}.part{i:03d}.npy" for i in range(len(todo))]
+    files = [folder / f"{stem}.{name}.part{i:03d}.npy" for i in range(len(todo))]
     for i, ((start, seconds), file) in enumerate(zip(todo, files)):
         if not file.exists():
             _save(file, features(net, path, start, seconds, batch))
