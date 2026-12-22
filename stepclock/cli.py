@@ -1,0 +1,227 @@
+"""The `stepclock` command. Run `stepclock --help` for the list."""
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+def _work(a):
+    from .app.work import Work
+    return Work(a.data, encoder=a.encoder, weights=a.weights or f"weights/{a.encoder}.pt",
+                dev=_dev(a.dev), batch=a.batch)
+
+
+def _dev(wanted):
+    if wanted:
+        return wanted
+    import torch
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def doctor(a):
+    from .features.bench import doctor
+    rows = doctor(a.weights or "weights/vitl.pt")
+    for name, ok, text in rows:
+        print(f"{'ok  ' if ok else 'MISS'}  {name:8} {text}")
+    return 0 if all(ok for _, ok, _ in rows) else 1
+
+
+def bench(a):
+    import torch
+
+    from .features.bench import bench
+    from .features.extract import network
+    dev, results = _dev(a.dev), []
+    if dev == "cpu":
+        print("No GPU is used. These numbers say nothing about your graphics card.")
+    for name in a.models:
+        for size in a.batch_sizes:
+            try:
+                r = bench(network(name), name, size, a.rounds, dev)
+            except torch.cuda.OutOfMemoryError:
+                print(f"{name:5} batch {size:2}  does not fit into the memory of the GPU")
+                torch.cuda.empty_cache()
+                continue
+            results.append(r)
+            memory = f"{r['peak_gb']:.2f} GB" if r["peak_gb"] is not None else "not measured"
+            print(f"{name:5} batch {size:2}  {r['seconds_per_clip']:.4f} s a clip   "
+                  f"{r['minutes_per_hour_of_video']:.1f} minutes for one hour of video   "
+                  f"peak memory {memory}")
+    out = Path(a.data) / "runs" / "bench.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    gpu = torch.cuda.get_device_name(0) if dev != "cpu" else None
+    out.write_text(json.dumps({"gpu": gpu, "torch": torch.__version__, "results": results},
+                              indent=2))
+    print(f"Written to {out}")
+
+
+def scout(a):
+    from .ingest.cut import contact_sheet
+    folder = Path(a.data) / "scout"
+    folder.mkdir(parents=True, exist_ok=True)
+    for f in map(Path, a.files):
+        contact_sheet(f, folder / f"{f.stem}.jpg", every=a.every)
+        print(folder / f"{f.stem}.jpg")
+
+
+def job(a):
+    from .sheet import load
+    sheet = load(a.file)
+    _work(a).store.save_job(sheet)
+    print(f"{sheet.job}, version {sheet.version}, {len(sheet.steps)} steps")
+
+
+def add(a):
+    id_ = _work(a).add(a.path, consent=a.consent, camera=a.camera, factory=a.factory,
+                       worker=a.worker, delete_after=a.delete_after)
+    print(f"added as video {id_}")
+
+
+def features(a):
+    work = _work(a)
+    for v in a.videos or [v["id"] for v in work.store.videos()]:
+        print(work.make_features(v, tell=print))
+
+
+def learn(a):
+    r = _work(a).learn(a.job, a.method, a.rounds)
+    print(f"run {r['run']}: learned from {r['learned_from']} repeats, found {r['repeats_found']}")
+
+
+def exam(a):
+    print(_work(a).exam(a.job, a.rounds, a.allow_seen))
+
+
+def retire_exam(a):
+    print(f"{_work(a).store.retire_exam(a.job)} known exam repeats now belong to learn")
+
+
+def sheet(a):
+    out = Path(a.out or f"{a.job}.xlsx")
+    _work(a).workbook(a.job).save(out)
+    print(out)
+
+
+def forget(a):
+    work = _work(a)
+    n = sum(v["consent"] == a.consent for v in work.store.videos())
+    if not n:
+        print(f"no video has the consent number {a.consent}")
+        return 1
+    print(f"This deletes {n} videos with all their files, labels and times. It cannot be undone.")
+    if input("Type the consent number to go on: ").strip() != a.consent:
+        print("nothing was deleted")
+        return 1
+    gone = work.store.forget(a.consent, work.files_of)
+    print(f"deleted {gone['videos']} videos and {gone['files']} files")
+    return 0
+
+
+def app(a):
+    import uvicorn
+
+    from .app.api import make_app
+    print(f"Open http://127.0.0.1:{a.port} in your browser. Ctrl+C stops the program.")
+    uvicorn.run(make_app(_work(a)), host="127.0.0.1", port=a.port, log_level="warning")
+
+
+def demo(a):
+    from .demo import demo
+    demo(a.data, Path(__file__).parent.parent / "configs" / "jobs" / "made_up_box.yaml")
+
+
+def curve(a):
+    from .exam import learning_curve
+    from .sheet import parse
+    from .synthetic import made_up_features
+    print("Made-up jobs. Median error on the edges between steps, in seconds.")
+    rows = []
+    for seed in range(a.jobs):
+        x, t = made_up_features(repeats=32, steps=5, noise=a.noise, seed=100 + seed)
+        s = parse({"job": "made_up", "version": 1, "repeat_starts": "x",
+                   "steps": [{"id": k, "name": str(k), "ends": "x"} for k in range(1, 6)]})
+        rows.append(learning_curve(x, t[:10], t[12:], s, rounds=a.rounds, dev=_dev(a.dev)))
+    names = [n for n in rows[0][0] if n != "labels"]
+    print("| Labelled repeats | " + " | ".join(names) + " |")
+    print("|---|" + "---|" * len(names))
+    for i, one in enumerate(rows[0]):
+        cells = []
+        for n in names:
+            v = sorted(r[i][n] for r in rows)
+            cells.append(f"{sum(v) / len(v):.2f} ({v[0]:.2f} to {v[-1]:.2f})")
+        print(f"| {one['labels']} | " + " | ".join(cells) + " |")
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="stepclock", description="Times each step of a repeated job.")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    def command(f, name, text, data="data"):
+        c = sub.add_parser(name, help=text, description=text)
+        c.set_defaults(run=f)
+        c.add_argument("--data", default=data, help="the data folder")
+        c.add_argument("--encoder", default="vitl", choices=["vitl", "vitb", "tiny"],
+                       help="tiny is a stand-in that needs no weights")
+        c.add_argument("--weights", help="the weight file, weights/<encoder>.pt if left out")
+        c.add_argument("--dev", help="cuda or cpu, chosen for you if left out")
+        c.add_argument("--rounds", type=int, default=300, help="training rounds")
+        if name != "bench":
+            c.add_argument("--batch", type=int, default=8, help="windows at a time on the GPU")
+        return c
+
+    command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
+    c = command(bench, "bench", "Measure how fast this computer makes features")
+    c.set_defaults(rounds=10)
+    c.add_argument("--models", nargs="+", default=["vitb", "vitl"],
+                   choices=["vitb", "vitl", "tiny"])
+    c.add_argument("--batch", dest="batch_sizes", type=int, nargs="+", default=[1, 8])
+    command(demo, "demo", "Run everything on a made-up video, without a GPU", data="data-demo")
+    c = command(scout, "scout", "One contact sheet for each clip, to look for a good job")
+    c.add_argument("files", nargs="+")
+    c.add_argument("--every", type=float, default=2.0, help="seconds between two pictures")
+    c = command(job, "job", "Save a step sheet")
+    c.add_argument("file")
+    c = command(add, "add", "Add a video that lies in the data folder")
+    c.add_argument("path", help="for example raw/video.mp4")
+    c.add_argument("--consent", required=True, help="consent number, or the public data set")
+    c.add_argument("--camera", required=True, choices=["head", "fixed"])
+    c.add_argument("--factory", required=True, help="a code")
+    c.add_argument("--worker", required=True, help="a code, never a name")
+    c.add_argument("--delete-after", help="the agreed date, such as 2027-06-30")
+    c = command(features, "features", "Turn videos into features. Safe to stop and start again")
+    c.add_argument("videos", nargs="*", type=int)
+    command(app, "app", "Open the page for labelling and review").add_argument(
+        "--port", type=int, default=8321)
+    c = command(learn, "learn", "Train on your labels and time the rest of the videos")
+    c.add_argument("job")
+    c.add_argument("--method", default="step model", choices=["step model", "matching"])
+    c = command(exam, "exam", "Open the exam once: pass, one more weekend, or stop")
+    c.add_argument("job")
+    c.add_argument("--allow-seen", action="store_true",
+                   help="accept exam labels that were made after a model had run")
+    command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
+    c = command(sheet, "sheet", "Write the Excel sheet")
+    c.add_argument("job")
+    c.add_argument("--out")
+    command(forget, "forget", "Delete everything of one consent number").add_argument("consent")
+    c = command(curve, "curve", "What each label buys, on made-up jobs")
+    c.set_defaults(rounds=150)
+    c.add_argument("--jobs", type=int, default=5)
+    c.add_argument("--noise", type=float, default=1.0)
+    return p
+
+
+def main(argv=None) -> int:
+    a = parser().parse_args(argv)
+    try:
+        return a.run(a) or 0
+    except (ValueError, KeyError, OSError, RuntimeError) as e:
+        print(f"stepclock: {e.args[0] if isinstance(e, KeyError) else e}", file=sys.stderr)
+    except subprocess.CalledProcessError as e:
+        print(f"stepclock: {Path(e.cmd[0]).name} failed", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

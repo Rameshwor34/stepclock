@@ -1,5 +1,5 @@
 # Video, labels and weights never go into git
-/data/
+/data*/
 /weights/
 *.mp4
 *.mov

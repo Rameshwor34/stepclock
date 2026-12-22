@@ -122,3 +122,13 @@ Newer steps are at the bottom.
 **How it works.** The first page holds formulas and not finished numbers. If the engineer types another rating, the standard time changes in front of them. A step turns amber when there are too few repeats for a reliable mean. The sheet says DRAFT until a person approves it. A test opens it in LibreOffice and compares the results with a calculation by hand.
 
 **Word to know: standard time.** Observed time x rating x (1 + allowance). The rating says how fast the filmed person worked compared with normal. The allowance adds time for rest.
+
+## 12. The whole thing in one run
+
+**What.** `stepclock demo` draws a video of a block, 40 repeats long, and sends it through every part. `cli.py` holds all commands.
+
+**Why.** Parts that work alone can still fail together. And you should be able to see the program work before you spend a weekend on labels.
+
+**How it works.** We draw the video, so we know the true times and can check the answer. On this easy job it finds 20 of 20 unseen repeats, with edges off by 0.06 seconds. **That proves that the code works. It says nothing about real factories.**
+
+**Word to know: end-to-end test.** One test that goes the whole way a user goes.
