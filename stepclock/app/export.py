@@ -50,7 +50,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     last = len(normal) + 1
 
     # ---- sheet 1: the times ----
-    one["A1"], one["A1"].font = _safe(sheet.job.replace("_", " ")), Font(name="Calibri", bold=True, size=14)
+    one["A1"] = _safe(sheet.job.replace("_", " "))
+    one["A1"].font = Font(name="Calibri", bold=True, size=14)
     one["A2"] = (f"Approved by {_safe(approved_by)}" if approved_by
                  else "DRAFT. No person has approved these times")
     one["A2"].font = Font(name="Calibri", bold=True, color="1B6B43" if approved_by else "B3261E")
