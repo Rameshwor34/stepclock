@@ -7,7 +7,7 @@ from pathlib import Path
 import torch
 
 from ..ingest.probe import fingerprint
-from .extract import CLIP, FPS, HOP, MODELS, SIZE, URL
+from .extract import CLIP, FPS, HOP, MODELS, SIZE, URL, precision
 
 # The checksum that another open project lists for the ViT-L file. Meta publishes none.
 KNOWN = {"vitl": "7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6"}
@@ -28,8 +28,9 @@ def bench(net, name, batch=8, rounds=10, dev="cuda") -> dict:
         torch.cuda.reset_peak_memory_stats()
 
     def go(n):
-        for _ in range(n):
-            net(x)
+        with precision(net):
+            for _ in range(n):
+                net(x)
         if gpu:
             torch.cuda.synchronize()        # the GPU works in the background: wait for it
     go(2)                                   # warm up, not counted

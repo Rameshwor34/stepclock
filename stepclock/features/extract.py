@@ -75,6 +75,15 @@ def encoder(name: str, weights=None, dev="cuda"):
     return net.half() if str(dev).startswith("cuda") else net.float()
 
 
+def precision(net):
+    """Use this around every run of a model. The official code turns q and k with positions in
+    full precision, and attention refuses a mix of full and half. With autocast, torch makes
+    them equal. It does nothing for a model in full precision.
+    """
+    w = next(net.parameters())
+    return torch.autocast(w.device.type, dtype=torch.half, enabled=w.dtype == torch.half)
+
+
 def frames(path, start=0.0, seconds=None):
     """Pictures at a constant 15 a second, taken from the time stamps and not by counting."""
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{start:.6f}", "-i", str(path), "-map", "0:v:0", "-vf",
@@ -143,7 +152,9 @@ def features(net, path, start=0.0, seconds=None, batch=8) -> np.ndarray:
 
     def run():
         x = torch.from_numpy(np.stack(xs)).to(w.device).permute(0, 4, 1, 2, 3).float() / 255
-        z = net(((x - m) / s).to(w.dtype)).unflatten(1, (CLIP // 2, -1)).mean(2)
+        with precision(net):
+            z = net(((x - m) / s).to(w.dtype))
+        z = z.unflatten(1, (CLIP // 2, -1)).mean(2)
         for row, n in zip(z[:, LEAD // 2:LEAD // 2 + HOP // 2].float().cpu().numpy(), keep):
             out.append(row[:n].astype(np.float16))
         xs.clear()
