@@ -129,6 +129,11 @@ class Store:
             self.db.execute("UPDATE job SET approved_by = ? WHERE id = ? AND version = ?",
                             (who.strip() or None, job, self.job(job).version))
 
+    def _changed(self, job: str):
+        """Whoever approved the times has not seen this change, so the sheet is a draft again."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE job SET approved_by = NULL WHERE id = ?", (job,))
+
     def approved_by(self, job: str) -> str | None:
         return self._all("SELECT approved_by FROM job WHERE id = ? AND version = ?", job,
                          self.job(job).version)[0]["approved_by"]
@@ -155,6 +160,8 @@ class Store:
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [(id_, k, float(t), r.doubt.get(k), source, who, run, _now())
                  for k, t in [(0, r.start), *sorted(r.ends.items())]])
+        if source == "person":
+            self._changed(job)
         return id_
 
     def repeats(self, video: int | None, job: str, split=None, round=1, source=None,
@@ -201,18 +208,19 @@ class Store:
         after = min((t for k, t in now.items() if k > old["step"]), default=float("inf"))
         if not before < seconds < after:
             raise ValueError(f"this edge must stay between {before:.2f} and {after:.2f} seconds")
+        self._changed(self.repeat_row(old["repeat"])["job"])
         return self._add("edge", repeat=old["repeat"], step=old["step"], seconds=float(seconds),
                          doubt=None, source="person", who=who, run=None, made=_now())
 
     def review(self, repeat: int, *, approved=None, kind=None, reason=None):
-        self.repeat_row(repeat)
+        self._changed(self.repeat_row(repeat)["job"])
         for name, value in (("approved", approved), ("kind", kind), ("reason", reason)):
             if value is not None:
                 with self.lock, self.db:
                     self.db.execute(f"UPDATE repeat SET {name} = ? WHERE id = ?", (value, repeat))
 
     def remove_repeat(self, repeat: int):
-        self.repeat_row(repeat)
+        self._changed(self.repeat_row(repeat)["job"])
         with self.lock, self.db:
             self.db.execute("DELETE FROM repeat WHERE id = ?", (repeat,))
 

@@ -76,7 +76,7 @@ In PowerShell, `*` is not expanded for programs, so use `stepclock scout (Get-Ch
 ## Rules that are built in
 
 - **It times the job, not the person.** No names, no ranking, no speed for one worker. A sheet from one person says so and warns against using it as a target.
-- **An engineer decides.** The program never guesses the rating, and every sheet is a draft until a person approves it.
+- **An engineer decides.** The program never guesses the rating, and every sheet is a draft until a person approves it. A later correction makes it a draft again.
 - **Corrections add, they do not replace.** The old value of an edge always stays.
 - **The exam is honest.** Exam labels must be made before a model runs, and the exam opens once.
 - **Consent comes first.** No video goes in without a consent number, and `stepclock forget C-001` deletes everything that belongs to it.

@@ -114,3 +114,16 @@ def test_a_new_model_does_not_wipe_out_what_a_person_corrected(store):
     store.correct(store.edges(1)[1]["id"], seconds=3.2, who="me")
     store.clear_guesses(store.video, "a_job")
     assert [i for i, _ in store.repeats(store.video, "a_job")] == [1]
+
+
+def test_an_approval_ends_when_the_labels_change_afterwards(store):
+    store.add_repeat(store.video, "a_job", Repeat(1, {1: 3.5, 2: 6}), split="learn", who="me")
+    changes = [lambda: store.correct(store.edges(1)[1]["id"], seconds=3.9, who="me"),
+               lambda: store.review(1, kind="odd"),
+               lambda: store.add_repeat(store.video, "a_job", Repeat(8, {1: 9, 2: 10})),
+               lambda: store.remove_repeat(1)]
+    for change in changes:
+        store.approve_job("a_job", "A. Engineer")
+        assert store.approved_by("a_job") == "A. Engineer"
+        change()
+        assert store.approved_by("a_job") is None
