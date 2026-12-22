@@ -54,7 +54,7 @@ def doctor(weights, folder=".") -> list[tuple[str, bool, str]]:
         rows.append(("gpu", True, f"{p.name}, {p.total_memory / 1e9:.1f} GB"))
     else:
         rows.append(("gpu", False, "torch sees no GPU. A plain 'pip install torch' on Windows "
-                     "gives the CPU version, so install it with the index address in docs/WINDOWS.md"))
+                     "gives the CPU version. Install it with the index address in docs/WINDOWS.md"))
     ff = shutil.which("ffmpeg") and shutil.which("ffprobe")
     rows.append(("ffmpeg", bool(ff), "found" if ff else
                  "not found: winget install ffmpeg, then open a new window"))

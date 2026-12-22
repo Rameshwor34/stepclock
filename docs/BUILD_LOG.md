@@ -46,3 +46,15 @@ Newer steps are at the bottom.
 **Also here: `tiny`.** A stand-in that only looks at colours and motion on an 8 by 8 grid. It lets you run the whole program before the 5 GB download, and it is an opponent that the real model has to beat.
 
 **Word to know: embedding, or feature vector.** A row of numbers that describes a moment. Moments that look alike get rows that are alike.
+
+## 5. The step model: learning a job from a few labels
+
+**What.** `steps/model.py` is a small neural network that says, for each moment, how likely each step is. `steps/decode.py` turns those chances into one clean order of steps and gives each edge a doubt in seconds.
+
+**Why.** Nobody will label 1,000 repeats of every job. The big model already describes each moment well, so a small network with about 200,000 numbers can learn the rest from 10 repeats.
+
+**How it works.** The network is a stack of 8 layers. Each layer looks twice as far in time as the one before, so together one moment sees about 68 seconds on both sides. Its raw answer flickers. So we count in your labels how often one step follows another, and the Viterbi method finds the single best path that respects those counts. To get the doubt, we add up *all* paths and look at how widely they spread the moment of an edge.
+
+**Checked how.** On tiny problems a test tries every possible path by brute force. The fast method must give the same path and the same doubt.
+
+**Word to know: dynamic programming.** Solving a big problem by solving small ones once and remembering the answers. Viterbi, the doubt and the matching in step 6 all do it.
