@@ -58,3 +58,15 @@ Newer steps are at the bottom.
 **Checked how.** On tiny problems a test tries every possible path by brute force. The fast method must give the same path and the same doubt.
 
 **Word to know: dynamic programming.** Solving a big problem by solving small ones once and remembering the answers. Viterbi, the doubt and the matching in step 6 all do it.
+
+## 6. Matching: timing without training
+
+**What.** `steps/dtw.py` lines up a labelled repeat with a new one and carries your edges across. It also finds every repeat in a long video. `steps/period.py` guesses the length of a repeat with no labels at all.
+
+**Why.** With only one or three labels, a method with nothing to train may beat a neural network. If you do not try the simple method, you never know whether the complicated one was worth it.
+
+**How it works.** Dynamic time warping compares every moment of one repeat with every moment of the other. It then finds the cheapest way through that table, where time may stretch or shrink.
+
+**Found on the way.** The plain search for repeats started every match more than a second too late, because a shorter match is always a cheaper one. The fix: a stretch that looks alike now *lowers* the score, so a match grows to its natural length. All matches in a video are also chosen together and no longer one by one. On made-up data with 3 labels it then found all 20 unseen repeats in every trial.
+
+**Word to know: bias.** An error that always points the same way. More data never removes it, so you have to look for it.
