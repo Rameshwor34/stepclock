@@ -32,3 +32,17 @@ Newer steps are at the bottom.
 **How it works.** Every picture in a video carries a time stamp. We keep those and store seconds, never frame numbers. ffmpeg does the heavy work as a separate program. A test makes a video that drops from 30 to 10 frames a second halfway and checks that the copy keeps the same clock to within 2 thousandths of a second.
 
 **Word to know: hash (SHA-256).** A fingerprint of a file. The same file always gives the same 64 characters, so we notice if someone adds a video twice.
+
+## 4. Features: turning pictures into numbers
+
+**What.** `features/extract.py` runs a large video model, V-JEPA 2.1, over the video once. Out come 7.5 rows of 1,024 numbers for each second. `features/bench.py` measures how fast your GPU does it.
+
+**Why.** Raw pixels are too much and say too little: one second is 3 million numbers, and a shadow changes most of them. The large model was trained by Meta on a huge amount of video. It already knows about hands, objects and motion. We use it as it is ("frozen") and only train a small model on top.
+
+**How it works.** The video is read as 15 pictures a second. A window of 16 pictures, about one second, goes into the model. Then the window moves by 8 pictures, so windows overlap by half. From each we keep only the middle, because at the rim the model cannot see what comes next. Only one window is in memory at a time, so a two-hour video needs no more RAM than a short one.
+
+**Found on the way.** The official loader checks that our fixed version is the newest on GitHub. It works today and would have failed on the day Meta updates its code. The program now skips that check and keeps the fixed version.
+
+**Also here: `tiny`.** A stand-in that only looks at colours and motion on an 8 by 8 grid. It lets you run the whole program before the 5 GB download, and it is an opponent that the real model has to beat.
+
+**Word to know: embedding, or feature vector.** A row of numbers that describes a moment. Moments that look alike get rows that are alike.
