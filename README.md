@@ -10,6 +10,7 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 |---|---|
 | **Built** | Reading video, features, step model, matching, doubt for each edge, scores, the exam, labelling and review page, API, Excel sheet |
 | **Tested on made-up data** | All of the above, from a drawn video to the Excel sheet, with a small stand-in for the video model |
+| **Tested on Windows** | All tests and the setup script, on a GitHub computer without a graphics card |
 | **Tested with random weights only** | The code that runs V-JEPA 2.1 ViT-B and ViT-L. Shapes and row counts are right, on a CPU |
 | **Not tried yet** | The trained weights, any GPU, any real job, any real worker. So there is no accuracy number for real work |
 | **Not built yet** | Face blur, PDF export, shared layers and edge detector (phase 3), factory split (phase 4), check for skipped steps and fixed-camera study (phase 5), Docker and public labels (phase 6) |

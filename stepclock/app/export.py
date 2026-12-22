@@ -3,11 +3,12 @@ from openpyxl import Workbook
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as letter
+from openpyxl.worksheet.properties import PageSetupProperties
 
 from ..metrics.timing import measuring_error
 from ..sheet import JobSheet
 
-BOLD, INPUT = Font(bold=True), PatternFill("solid", fgColor="E8F0FE")
+BOLD, INPUT = Font(name="Calibri", bold=True), PatternFill("solid", fgColor="E8F0FE")
 HEAD, AMBER = PatternFill("solid", fgColor="E7ECE9"), PatternFill("solid", bgColor="FCE8C5")
 COLUMNS = ["Step", "Name", "Repeats", "Mean, s", "Median, s", "Spread, %", "Repeats needed",
            "Rating", "Allowance", "Standard time, s"]
@@ -49,14 +50,14 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     last = len(normal) + 1
 
     # ---- sheet 1: the times ----
-    one["A1"], one["A1"].font = _safe(sheet.job.replace("_", " ")), Font(bold=True, size=14)
+    one["A1"], one["A1"].font = _safe(sheet.job.replace("_", " ")), Font(name="Calibri", bold=True, size=14)
     one["A2"] = (f"Approved by {_safe(approved_by)}" if approved_by
                  else "DRAFT. No person has approved these times")
-    one["A2"].font = Font(bold=True, color="1B6B43" if approved_by else "B3261E")
+    one["A2"].font = Font(name="Calibri", bold=True, color="1B6B43" if approved_by else "B3261E")
     one["A3"] = f"Step sheet version {sheet.version}. Times are for the job, not for a person."
     if len(people) == 1:
         one["A4"] = "One person was filmed, so do not use as a target."
-        one["A4"].font = Font(bold=True, color="8A5A00")
+        one["A4"].font = Font(name="Calibri", bold=True, color="8A5A00")
     one["A5"] = ("Type the rating and the allowance in the blue cells. Amber means too few repeats "
                  "for a mean within 5%.")
     _head(one, 7, COLUMNS, [7, 26, 10, 10, 10, 10, 11, 9, 11, 12])
@@ -108,4 +109,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     for n, (a, b) in enumerate(facts, 2):
         three.cell(n, 1, a)
         three.cell(n, 2, b).alignment = Alignment(wrap_text=True)
+    for ws in book:
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     return book
