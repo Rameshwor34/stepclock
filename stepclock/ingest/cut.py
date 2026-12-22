@@ -1,0 +1,44 @@
+"""Cut long videos into parts, and make the small copies that people look at.
+
+Parts are only start times. The video is not written a second time, which saves 1.6 GB an hour.
+A part is 320 seconds and not 300, because 320 s hold a whole number of 8-frame hops. That way
+the features of the parts, put side by side, are the same as those of the uncut video.
+"""
+import subprocess
+
+from .probe import probe
+
+PART = 320.0
+
+
+def _ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], check=True)
+
+
+def parts(seconds: float, least: float = 1.0) -> list[tuple[float, float | None]]:
+    """(start, length) of each part. The last one has length None: read to the end."""
+    n = max(1, int((seconds - least) // PART) + 1)
+    return [(i * PART, PART if i < n - 1 else None) for i in range(n)]
+
+
+def make_proxy(src, dst, height=360):
+    """A small H.264 copy that every browser plays. No sound, no place or phone data."""
+    _ffmpeg("-i", src, "-map", "0:v:0", "-map_metadata", "-1", "-an",
+            "-vf", f"setpts=PTS-STARTPTS,scale=-2:{height}", "-fps_mode", "passthrough",
+            "-enc_time_base", "1:90000", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+            "-g", "30", "-pix_fmt", "yuv420p", "-movflags", "+faststart", dst)
+
+
+def contact_sheet(src, dst, every=2.0, columns=10, width=192):
+    """One picture with a small frame every few seconds, to judge a job in a minute."""
+    rows = max(1, -int(-probe(src).seconds // (every * columns)))
+    _ffmpeg("-i", src, "-vf", f"fps=1/{every},scale={width}:-2,tile={columns}x{rows}",
+            "-frames:v", "1", "-q:v", "4", dst)
+
+
+def clip(src, dst, at: float, around=1.0):
+    """The seconds around one edge, so that every number leads to something you can watch."""
+    start = max(0.0, at - around)
+    _ffmpeg("-ss", f"{start:.3f}", "-i", src, "-t", f"{at + around - start:.3f}", "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", dst)

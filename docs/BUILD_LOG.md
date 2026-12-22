@@ -22,3 +22,13 @@ Newer steps are at the bottom.
 **How it works.** The file is YAML, a format that people can write by hand. The loader checks that steps are numbered 1, 2, 3, that each has a visible end, and that there is a version number. When the definition changes, the version changes, so old and new labels never get mixed.
 
 **Word to know: validation.** Checking input at the door, so the rest of the program can trust it.
+
+## 3. Reading video
+
+**What.** `ingest/probe.py` reads what a file is: length, frame rate, size and a fingerprint. `ingest/cut.py` plans the parts, makes a small copy for viewing, a contact sheet for a quick look, and short clips around one moment.
+
+**Why.** Factory video comes in H.265, which not every browser plays, and an hour takes over 1.6 GB. Phones also change their frame rate while they film. If you count frames and divide by 30, every time after such a change is wrong.
+
+**How it works.** Every picture in a video carries a time stamp. We keep those and store seconds, never frame numbers. ffmpeg does the heavy work as a separate program. A test makes a video that drops from 30 to 10 frames a second halfway and checks that the copy keeps the same clock to within 2 thousandths of a second.
+
+**Word to know: hash (SHA-256).** A fingerprint of a file. The same file always gives the same 64 characters, so we notice if someone adds a video twice.
