@@ -6,6 +6,7 @@ window sees nothing on one side.
 """
 import os
 import subprocess
+import tempfile
 from itertools import chain
 from pathlib import Path
 
@@ -80,7 +81,9 @@ def frames(path, start=0.0, seconds=None):
            f"fps={FPS}:start_time=0,scale={SIZE}:{SIZE}", "-f", "rawvideo", "-pix_fmt", "rgb24"]
     if seconds is not None:
         cmd += ["-frames:v", str(round(seconds * FPS))]
-    p = subprocess.Popen([*cmd, "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    # Warnings go to a file. A pipe that nobody reads fills up, and then ffmpeg stands still.
+    log = tempfile.TemporaryFile()
+    p = subprocess.Popen([*cmd, "-"], stdout=subprocess.PIPE, stderr=log)
     done = False
     try:
         size = SIZE * SIZE * 3
@@ -91,11 +94,12 @@ def frames(path, start=0.0, seconds=None):
         if not done:                    # the reader stopped early, so ffmpeg may stop too
             p.kill()
         p.stdout.close()
-        said = p.stderr.read().decode(errors="replace").strip()
-        p.stderr.close()
         failed = p.wait() and done
+        log.seek(0)
+        said = log.read(300).decode(errors="replace").strip()
+        log.close()
     if failed:
-        raise RuntimeError(f"ffmpeg failed on {path}: {said[:300]}")
+        raise RuntimeError(f"ffmpeg failed on {path}: {said}")
 
 
 def _windows(stream, limit):

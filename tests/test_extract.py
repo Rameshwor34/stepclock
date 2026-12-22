@@ -1,3 +1,5 @@
+import threading
+
 import numpy as np
 import pytest
 import torch
@@ -35,6 +37,22 @@ def test_a_broken_file_is_an_error_and_not_an_empty_answer(tmp_path):
     bad.write_bytes(b"no video")
     with pytest.raises(RuntimeError, match="x.mp4"):
         list(frames(bad))
+
+
+def test_a_talkative_ffmpeg_does_not_block_the_reading(tmp_path, monkeypatch):
+    # Damaged video makes ffmpeg write thousands of warnings while it sends pictures.
+    import sys
+    script = tmp_path / "fake.py"
+    script.write_text("import sys\nsys.stderr.write('warning ' * 50000)\nsys.stderr.flush()\n"
+                      f"sys.stdout.buffer.write(bytes({SIZE * SIZE * 3}))\n")
+    real = extract.subprocess.Popen
+    monkeypatch.setattr(extract.subprocess, "Popen",
+                        lambda cmd, **k: real([sys.executable, str(script)], **k))
+    got = []
+    t = threading.Thread(target=lambda: got.extend(frames("x")), daemon=True)
+    t.start()
+    t.join(20)
+    assert len(got) == 1
 
 
 def test_each_row_describes_its_own_two_frames(monkeypatch):
