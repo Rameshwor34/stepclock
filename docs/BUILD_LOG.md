@@ -70,3 +70,13 @@ Newer steps are at the bottom.
 **Found on the way.** The plain search for repeats started every match more than a second too late, because a shorter match is always a cheaper one. The fix: a stretch that looks alike now *lowers* the score, so a match grows to its natural length. All matches in a video are also chosen together and no longer one by one. On made-up data with 3 labels it then found all 20 unseen repeats in every trial.
 
 **Word to know: bias.** An error that always points the same way. More data never removes it, so you have to look for it.
+
+## 7. The scores: how wrong is it, in seconds?
+
+**What.** `metrics/edges.py` compares found times with yours. `metrics/timing.py` computes the standard time and how many repeats you need. `metrics/bootstrap.py` says how much a result could change with other factories.
+
+**Why.** Papers often report an overlap score. An engineer cannot use "F1 = 0.87". They can use "the edges are off by 0.3 seconds, and always late at step 2".
+
+**How it works.** Found repeats are paired with true ones, best overlap first, and each is used once. So missed and invented repeats show up. Errors keep their sign, because always being late and sometimes being late need different fixes. For the range, whole factories are drawn at random and the average is computed again, thousands of times. 200 repeats by one worker are still one worker.
+
+**Word to know: confidence interval.** The range that would hold the true average in 95 of 100 studies like this one. With a spread of 15%, 10 repeats give the average to within 9.3%, and 35 repeats to within 5%.
