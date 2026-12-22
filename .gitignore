@@ -1,0 +1,14 @@
+# Video, labels and weights never go into git
+/data/
+/weights/
+*.mp4
+*.mov
+*.mkv
+*.npy
+*.pt
+*.sqlite*
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/

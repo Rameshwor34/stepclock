@@ -1,0 +1,11 @@
+# The job in the made-up video that `stepclock demo` draws. Not a real factory job.
+job: made_up_box
+version: 1
+repeat_starts: "the block leaves the left side"
+steps:
+  - {id: 1, name: Slide in,     ends: "block reaches the middle"}
+  - {id: 2, name: Lift,         ends: "block reaches the top"}
+  - {id: 3, name: Turn red,     ends: "colour stops changing"}
+  - {id: 4, name: Lower,        ends: "block reaches the bench"}
+  - {id: 5, name: Slide out,    ends: "block leaves on the right"}
+odd_when: [block stops for a long time]

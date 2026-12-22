@@ -1,0 +1,6 @@
+#!/bin/sh
+# Keeps every commit in the owner's name only. Git for Windows runs this through its own shell.
+if grep -qiE '^(co-authored-by|generated with)' "$1"; then
+  echo "Extra contributor line found. Remove it and commit again."
+  exit 1
+fi

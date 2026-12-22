@@ -1,0 +1,15 @@
+# An example of a step sheet. Every edge is something a camera can see: a touch, a release, a stop.
+job: pack_shirt
+version: 1
+repeat_starts: "first frame where a hand touches the next shirt"
+steps:
+  - {id: 1, name: Take the shirt,    ends: "shirt lies flat, hand lets go"}
+  - {id: 2, name: Pick up the bag,   ends: "bag has left the pile"}
+  - {id: 3, name: Put shirt in bag,  ends: "last frame where the shirt still moves in"}
+  - {id: 4, name: Fold the opening,  ends: "fold is flat"}
+  - {id: 5, name: Tape and seal,     ends: "hand leaves the tape for the last time"}
+odd_when:
+  - talks to someone
+  - drops an item
+  - fetches material
+  - hands leave the picture
