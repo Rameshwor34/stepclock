@@ -112,3 +112,13 @@ Newer steps are at the bottom.
 **Safety.** The server only answers your own computer, and only reads files inside the data folder.
 
 **Word to know: API.** A list of requests that a program answers, such as "give me the repeats of video 1".
+
+## 11. The Excel sheet
+
+**What.** `app/export.py` writes three pages: standard times, every single repeat, and how the numbers came about.
+
+**Why.** This is what the engineer uses. They will only trust a time that they can follow back to the repeats it came from.
+
+**How it works.** The first page holds formulas and not finished numbers. If the engineer types another rating, the standard time changes in front of them. A step turns amber when there are too few repeats for a reliable mean. The sheet says DRAFT until a person approves it. A test opens it in LibreOffice and compares the results with a calculation by hand.
+
+**Word to know: standard time.** Observed time x rating x (1 + allowance). The rating says how fast the filmed person worked compared with normal. The allowance adds time for rest.
