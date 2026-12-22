@@ -132,3 +132,13 @@ Newer steps are at the bottom.
 **How it works.** We draw the video, so we know the true times and can check the answer. On this easy job it finds 20 of 20 unseen repeats, with edges off by 0.06 seconds. **That proves that the code works. It says nothing about real factories.**
 
 **Word to know: end-to-end test.** One test that goes the whole way a user goes.
+
+## 13. Ready for the laptop, and tested on each change
+
+**What.** `scripts/setup_windows.ps1` sets everything up on Windows and measures the GPU. `.github/workflows/tests.yml` runs all tests on Linux and Windows after every push.
+
+**Why.** "It works on my machine" is not enough. The biggest open question of phase 0 is how fast your own graphics card is, and all time plans depend on it.
+
+**How it works.** GitHub starts a fresh computer for each push, installs the program and runs the tests. The Windows one uses the same script as your laptop, only without the graphics card.
+
+**Word to know: continuous integration (CI).** Tests that run by themselves after every change, so you learn about a break on the same day.
