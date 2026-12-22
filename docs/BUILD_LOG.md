@@ -100,3 +100,15 @@ Newer steps are at the bottom.
 **How it works.** The learning repeats teach all methods. The tuning repeats pick the best one. Only then is the exam read, once, and the worst of five rows decides. The opponent is the plain average: it gives each step its usual share of the time. It is even told where every repeat starts and ends, so beating it takes real skill.
 
 **Word to know: data leak.** When something about the test slips into the training. The score looks great, and the program fails at the first customer.
+
+## 10. The page and the server
+
+**What.** `app/api.py` is a small web server on your own laptop. `app/static/` is the page: a video, one key for each step, a table of what you labelled, and a review mode that shows the most doubtful edge first.
+
+**Why.** Labelling is most of the work in this project. A key press that takes one second less, saved 2,000 times, is half an hour.
+
+**How it works.** The page asks the server for data and sends labels back. Such a set of addresses is called an API. The rules of labelling live in `labels.mjs`, apart from the buttons, so they can be tested without a screen. The labelling page never shows a model's guess, because then you would copy its small mistakes into the exam.
+
+**Safety.** The server only answers your own computer, and only reads files inside the data folder.
+
+**Word to know: API.** A list of requests that a program answers, such as "give me the repeats of video 1".

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stepclock</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <strong>Stepclock</strong>
+    <nav>
+      <button id="mode-label" aria-pressed="true">Label</button>
+      <button id="mode-review" aria-pressed="false">Review</button>
+    </nav>
+    <label>Video <select id="video"></select></label>
+    <label>Job <select id="job"></select></label>
+    <label>Your initials <input id="who" size="4" maxlength="12" autocomplete="off"></label>
+  </header>
+  <p id="message" role="status"></p>
+
+  <main>
+    <section id="watch">
+      <video id="player" muted playsinline preload="auto"></video>
+      <div id="strip" aria-label="The minute around the picture"></div>
+      <div class="bar">
+        <output id="time">0:00.00</output>
+        <button id="play">Play <kbd>Space</kbd></button>
+        <label>Speed <select id="speed"><option>0.25</option><option>0.5</option>
+          <option selected>1</option><option>2</option></select></label>
+        <span class="hint"><kbd>←</kbd> <kbd>→</kbd> one picture, with <kbd>Shift</kbd> one second</span>
+      </div>
+      <details id="add">
+        <summary>Add a video</summary>
+        <form id="add-form">
+          <label>File in the data folder <input name="path" placeholder="raw/video.mp4" required></label>
+          <label>Consent number, or the public data set <input name="consent" required></label>
+          <label>Camera <select name="camera"><option value="fixed">fixed</option>
+            <option value="head">on the head</option></select></label>
+          <label>Factory code <input name="factory" required></label>
+          <label>Worker code, never a name <input name="worker" required></label>
+          <button>Add</button>
+        </form>
+      </details>
+    </section>
+
+    <section id="label-side">
+      <div class="bar">
+        <label>For <select id="split"><option value="learn">learning</option>
+          <option value="tune">tuning</option><option value="exam">the exam</option></select></label>
+        <label><input type="checkbox" id="second"> second labelling</label>
+      </div>
+      <p id="starts"></p>
+      <ol id="steps"></ol>
+      <div class="bar">
+        <button id="begin">Repeat starts <kbd>S</kbd></button>
+        <button id="odd">Odd, ends here <kbd>O</kbd></button>
+        <select id="reason" aria-label="Why is it odd?"></select>
+        <button id="undo">Undo <kbd>Backspace</kbd></button>
+      </div>
+      <div class="scroll"><table id="labels"></table></div>
+    </section>
+
+    <section id="review-side" hidden>
+      <div class="bar">
+        <button id="learn">Learn and time the video</button>
+        <a id="sheet" class="button" download>Excel sheet</a>
+        <button id="approve">Approve the sheet</button>
+      </div>
+      <p id="now"></p>
+      <div class="bar">
+        <button id="around">Play around it <kbd>P</kbd></button>
+        <button id="here">The edge is here <kbd>E</kbd></button>
+        <button id="accept">Repeat is right <kbd>Enter</kbd></button>
+        <button id="next">Next <kbd>N</kbd></button>
+        <button id="strange">Odd <kbd>X</kbd></button>
+      </div>
+      <div class="scroll"><table id="queue"></table></div>
+    </section>
+  </main>
+  <script type="module" src="/static/app.mjs"></script>
+</body>
+</html>

@@ -139,13 +139,14 @@ def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
             f"It learned from {result['learned_from']} repeats.", "",
             "| Measure | Result | Verdict |", "|---|---|---|",
             *(f"| {a} | {b} | {c} |" for a, b, c in result["rows"]), "", "## All methods", "",
-            "| Method | Found | False | Repeat time | Edge, median | Edge, worst tenth |",
+            "| Method | Found | False | Repeat time | Edges inside, median | Edge, worst tenth |",
             "|---|---|---|---|---|---|"]
     for name, s in result["exam"].items():
-        given = " (told where each repeat is)" if name == "plain average" else ""
-        out.append(f"| {name}{given} | {s['found']} of {s['of']} | {s['false']} | "
-                   f"{s['repeat_error_pct']:.1f}% | {s['edge_median']:.2f} s | "
-                   f"{s['edge_worst_tenth']:.2f} s |")
+        found = [f"{s['found']} of {s['of']}", s["false"], f"{s['repeat_error_pct']:.1f}%"]
+        if name == "plain average":             # it was told where each repeat starts and ends
+            found = ["given", "given", "given"]
+        out.append("| " + " | ".join(map(str, [name, *found, f"{s['inner_median']:.2f} s",
+                                               f"{s['edge_worst_tenth']:.2f} s"])) + " |")
     out += ["", "## Always early or always late?", "", "| Edge | Mean error |", "|---|---|"]
     names = {0: "Start of the repeat"} | {k: f"End of {v}" for k, v in sheet.names.items()}
     bias = result["exam"][result["chosen"]]["bias"]

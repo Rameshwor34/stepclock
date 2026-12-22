@@ -105,3 +105,12 @@ def test_a_second_labelling_gives_the_noise_floor(store):
     store.add_repeat(store.video, "a_job", b, split="exam", who="me", round=2)
     assert len(store.repeats(store.video, "a_job", split="exam")) == 1
     assert store.noise_floor("a_job") == pytest.approx(.1)
+
+
+def test_a_new_model_does_not_wipe_out_what_a_person_corrected(store):
+    for start in (1, 11):
+        store.add_repeat(store.video, "a_job", Repeat(start, {1: start + 2, 2: start + 4}),
+                         source="model")
+    store.correct(store.edges(1)[1]["id"], seconds=3.2, who="me")
+    store.clear_guesses(store.video, "a_job")
+    assert [i for i, _ in store.repeats(store.video, "a_job")] == [1]

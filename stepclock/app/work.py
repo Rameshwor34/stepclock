@@ -1,0 +1,185 @@
+"""What the program does with your data folder. The command line and the web page both use this."""
+import subprocess
+import threading
+from pathlib import Path
+
+import numpy as np
+
+from .. import exam as exams
+from ..features.extract import encoder, extract_video
+from ..ingest.cut import make_proxy
+from ..ingest.probe import probe
+from ..repeats import Repeat, to_path
+from ..steps.dtw import Warp
+from ..steps.model import StepModel
+from .db import Store
+
+
+def git_commit() -> str | None:
+    """Which code made this result? '+' means that there were changes not committed yet."""
+    here = Path(__file__).parent
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=here, capture_output=True, text=True,
+                              check=True).stdout.strip()
+    try:
+        return git("rev-parse", "--short", "HEAD") + ("+" if git("status", "--porcelain") else "")
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+class Work:
+    def __init__(self, root="data", encoder="vitl", weights=None, dev="cpu", batch=8):
+        self.root = Path(root).resolve()
+        self.proxy, self.feat, self.runs = (self.root / d for d in ("proxy", "feat", "runs"))
+        for d in (self.proxy, self.feat, self.runs, self.root / "raw"):
+            d.mkdir(parents=True, exist_ok=True)
+        self.store = Store(self.root / "labels" / "stepclock.sqlite")
+        self.encoder, self.weights, self.dev, self.batch = encoder, weights, dev, batch
+        self.net, self.busy, self.errors = None, threading.Lock(), {}
+
+    # ---- files ----
+    def raw_path(self, path) -> Path:
+        full = (self.root / path).resolve()
+        if not full.is_relative_to(self.root):
+            raise ValueError("the video must lie inside the data folder")
+        if not full.is_file():
+            raise ValueError(f"no file {path} in the data folder")
+        return full
+
+    def proxy_file(self, video: int) -> Path:
+        return self.proxy / f"v{video:04d}.mp4"
+
+    def feature_file(self, video: int) -> Path:
+        return self.feat / f"v{video:04d}.{self.encoder}.npy"
+
+    def files_of(self, v: dict) -> list[Path]:
+        """Everything on disk that came from one video."""
+        return [self.root / v["path"], self.proxy_file(v["id"]),
+                *self.feat.glob(f"v{v['id']:04d}.*")]
+
+    # ---- from a file to features ----
+    def add(self, path, *, consent, camera, factory, worker, delete_after=None) -> int:
+        full = self.raw_path(path)
+        p = probe(full)
+        id_ = self.store.add_video(
+            path=full.relative_to(self.root).as_posix(), sha256=p.sha256, fps=p.fps,
+            seconds=p.seconds, camera=camera, factory=factory, worker=worker, consent=consent,
+            delete_after=delete_after)
+        try:
+            make_proxy(full, self.proxy_file(id_))
+        except subprocess.CalledProcessError as e:
+            self.errors[id_] = f"ffmpeg could not make the viewing copy: {e}"
+        return id_
+
+    def make_features(self, video: int, tell=lambda text: None) -> Path:
+        out = self.feature_file(video)
+        if out.exists():
+            return out
+        with self.busy:                         # one video at a time on one GPU
+            self.net = self.net or encoder(self.encoder, self.weights, self.dev)
+            path = self.root / self.store.video(video)["path"]
+            return extract_video(self.net, self.encoder, path, self.feat, self.batch, tell,
+                                 stem=f"v{video:04d}")
+
+    def state(self, video: int) -> str:
+        if video in self.errors:
+            return "failed"
+        return "ready" if self.feature_file(video).exists() else "working"
+
+    def x(self, video: int) -> np.ndarray:
+        f = self.feature_file(video)
+        if not f.exists():
+            raise ValueError(f"video {video} has no {self.encoder} features yet. "
+                             "Run `stepclock features` first")
+        return np.load(f).astype(np.float32)
+
+    # ---- learning, guessing, the exam ----
+    def _labelled(self, job, *splits, approved=1):
+        """{video: repeats} of these splits, first labelling only."""
+        out = {}
+        for v in self.store.videos():
+            rs = [r for s in splits
+                  for _, r in self.store.repeats(v["id"], job, split=s, approved=approved)]
+            if rs:
+                out[v["id"]] = sorted(rs, key=lambda r: r.start)
+        return out
+
+    def learn(self, job: str, method="step model", rounds=300, videos=None) -> dict:
+        """Train on every approved repeat outside the exam, then time the rest of the videos."""
+        sheet = self.store.job(job)
+        learn, tune = self._labelled(job, "learn", "work"), self._labelled(job, "tune")
+        if not learn:
+            raise ValueError("label some repeats first, with the split 'learn'")
+        file = None
+        if method == "matching":
+            model = Warp.train([(self.x(v), rs) for v, rs in learn.items()])
+        else:
+            def paths(part):
+                return [(x, to_path(rs, len(x))) for v, rs in part.items() for x in [self.x(v)]]
+            model = StepModel.train(paths(learn), len(sheet.steps), sheet.required, paths(tune),
+                                    rounds, dev=self.dev)
+        ids = [i for s in ("learn", "work", "tune")
+               for i, _ in self.store.repeats(None, job, split=s, approved=1)]
+        run = self.store.add_run(job, "model", {"method": method}, ids, git_commit(), file)
+        if method != "matching":
+            model.save(self.runs / f"{job}.run{run:04d}.pt", self.sources(learn))
+        found = 0
+        for v in videos or [v["id"] for v in self.store.videos()]:
+            if not self.feature_file(v).exists():
+                continue
+            self.store.clear_guesses(v, job)
+            mine = [r for _, r in self.store.repeats(v, job)]
+            for r in model.repeats(self.x(v)):
+                if not self._touches(r, mine):
+                    self.store.add_repeat(v, job, r, source="model", run=run)
+                    found += 1
+        return {"run": run, "method": method, "learned_from": len(ids), "repeats_found": found}
+
+    @staticmethod
+    def _touches(r: Repeat, mine) -> bool:
+        """Is this stretch labelled already? A guess never covers what a person did."""
+        return any(min(r.end, m.end) - max(r.start, m.start) > .3 * (r.end - r.start) for m in mine)
+
+    def sources(self, videos) -> list[str]:
+        return sorted({self.store.video(v)["consent"] for v in videos})
+
+    def exam(self, job: str, rounds=300, allow_seen=False) -> str:
+        sheet = self.store.job(job)
+        late = self.store.exam_seen_by_a_model(job)
+        if late and not allow_seen:
+            raise ValueError(f"{len(late)} exam repeats were labelled after a model had run. Such "
+                             "labels are not blind. Label new ones, or allow it and say so")
+        parts = {s: self._labelled(job, s) for s in ("learn", "tune", "exam")}
+        if not parts["exam"]:
+            raise ValueError("there are no exam repeats yet")
+        videos = [{"x": self.x(v)} | {s: p.get(v, []) for s, p in parts.items()}
+                  for v in sorted(set().union(*parts.values()))]
+        opened = []
+        result = exams.run(videos, sheet, rounds, self.dev,
+                           before_exam=lambda: opened.append(self.store.open_exam(job)))
+        text = exams.report(result, sheet, self.store.noise_floor(job))
+        text += f"\nFeatures: {self.encoder}. Code: {git_commit() or 'no git'}.\n"
+        if self.encoder == "tiny":
+            text += "`tiny` is a stand-in without learning. This tests the program, not the idea.\n"
+        if late:
+            text += f"**{len(late)} exam labels were made after a model had run.**\n"
+        s = result["exam"][result["chosen"]]
+        self.store.finish_exam(opened[0], {
+            "method": result["chosen"], "verdict": result["verdict"], "encoder": self.encoder,
+            **{k: v for k, v in s.items() if k != "bias"}, "bias": s["bias"]})
+        (self.runs / f"{job}.exam{opened[0]:04d}.md").write_text(text, encoding="utf-8")
+        return text
+
+    # ---- the sheet for the engineer ----
+    def workbook(self, job: str):
+        from .export import workbook
+        rows = [(id_, r, v["worker"]) for v in self.store.videos()
+                for id_, r in self.store.repeats(v["id"], job, approved=1)]
+        runs = self.store.runs(job)
+        exam = next((r for r in reversed(runs) if r["kind"] == "exam" and r["scores"]), None)
+        model = next((r for r in reversed(runs) if r["kind"] == "model"), None)
+        return workbook(self.store.job(job), rows, {
+            "exam": exam["scores"] if exam else None, "noise": self.store.noise_floor(job),
+            "run": model and f"run {model['id']}, {model['scores']['method']}, code {model['git']}",
+            "encoder": self.encoder}, self.store.approved_by(job))

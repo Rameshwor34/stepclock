@@ -1,0 +1,336 @@
+import { Labeller, clock, nearest, reviewQueue, shown } from "./labels.mjs";
+
+const $ = (id) => document.getElementById(id);
+const PICTURE = 1 / 15;         // the program reads 15 pictures a second
+const HALF = 30;                // seconds that the strip shows on each side
+const player = $("player");
+let mode = "label", jobs = [], job = null, repeats = [], queue = [], current = null;
+let labeller = null, stopAt = null;
+
+// ---- small helpers ----
+function say(text) { $("message").textContent = text; }
+
+async function ask(path, method = "GET", body) {
+  const r = await fetch(path, { method, headers: { "content-type": "application/json" },
+    body: body && JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : "Some of this is not filled in");
+  }
+  return data;
+}
+
+// Run something, and show what went wrong in words instead of losing it in the console.
+const safely = (f) => async (...args) => {
+  try { say(""); await f(...args); } catch (e) { say(e.message); }
+};
+
+function make(tag, text, props = {}) {
+  const e = Object.assign(document.createElement(tag), props);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function options(select, items) {
+  const old = select.value;
+  select.replaceChildren(...items.map(([value, text]) => make("option", text, { value })));
+  if (items.some(([v]) => String(v) === old)) select.value = old;
+}
+
+const video = () => $("video").value;
+const now = () => Math.round(player.currentTime * 1000) / 1000;
+
+function who() {
+  const w = $("who").value.trim();
+  if (!w) { $("who").focus(); throw new Error("Type your initials first, so later you know who decided"); }
+  localStorage.setItem("who", w);
+  return w;
+}
+
+function jump(t) {
+  player.pause();
+  stopAt = null;
+  player.currentTime = Math.max(0, t);
+}
+
+// ---- loading ----
+async function loadVideos() {
+  const list = await ask("/videos");
+  options($("video"), list.map((v) => [v.id, `${v.id}  ${v.path}${v.state === "ready" ? "" : `  (${v.state})`}`]));
+  if (!list.length) say("No video yet. Put one into the data folder and add it below the player.");
+  return list;
+}
+
+async function loadJobs() {
+  jobs = await ask("/jobs");
+  options($("job"), jobs.map((j) => [j.job, j.job.replaceAll("_", " ")]));
+  if (!jobs.length) say("No step sheet yet. Add one with: stepclock job configs/jobs/your_job.yaml");
+}
+
+function useVideo() {
+  if (video()) player.src = `/videos/${video()}/file`;
+  return refresh();
+}
+
+function useJob() {
+  job = jobs.find((j) => j.job === $("job").value) ?? null;
+  if (!job) return;
+  labeller = new Labeller(job.steps);
+  $("starts").textContent = `A repeat starts: ${job.repeat_starts}`;
+  options($("reason"), [...job.odd_when, "something else"].map((x) => [x, x]));
+  $("sheet").href = `/jobs/${job.job}/sheet.xlsx`;
+  return refresh();
+}
+
+async function refresh() {
+  if (!job || !video()) return;
+  const blind = mode === "label";
+  const round = blind && $("second").checked ? 2 : 1;
+  const list = await ask(`/videos/${video()}/repeats?job=${job.job}&blind=${blind}&round=${round}`);
+  repeats = list;
+  queue = reviewQueue(repeats);
+  if (current) current = queue.find((e) => e.step === current.step && e.repeat.id === current.repeat.id) ?? null;
+  drawLabels();
+  drawQueue();
+  drawSteps();
+  drawStrip();
+}
+
+// ---- drawing ----
+function drawSteps() {
+  if (!job) return;
+  const next = labeller.start === null ? null : labeller.next;
+  $("steps").replaceChildren(...job.steps.map((s) => {
+    const b = make("button");
+    b.append(make("kbd", s.id), make("span", s.name),
+      make("span", s.id in labeller.ends ? clock(labeller.ends[s.id]) : ""),
+      make("small", `ends: ${s.ends}`));
+    b.classList.toggle("next", next?.id === s.id);
+    b.onclick = () => mark(s.id);
+    const li = make("li");
+    li.append(b);
+    return li;
+  }));
+  $("begin").classList.toggle("next", labeller.start === null);
+}
+
+const times = (r) => r.edges.slice(1).map((e, i) => (e.seconds - r.edges[i].seconds).toFixed(2));
+
+function table(target, head, rows) {
+  const tr = make("tr");
+  tr.append(...head.map((h) => make("th", h)));
+  const thead = make("thead"), tbody = make("tbody");
+  thead.append(tr);
+  tbody.append(...rows);
+  target.replaceChildren(thead, tbody);
+}
+
+function drawLabels() {
+  if (!job) return;
+  const rows = repeats.map((r) => {
+    const tr = make("tr");
+    const remove = make("button", "Remove");
+    remove.onclick = safely(async (e) => {
+      e.stopPropagation();
+      await ask(`/repeats/${r.id}`, "DELETE");
+      await refresh();
+    });
+    const last = make("td");
+    last.append(remove);
+    const byStep = Object.fromEntries(r.edges.slice(1).map((e, i) => [e.step, times(r)[i]]));
+    tr.append(make("td", clock(r.start)), make("td", r.kind === "normal" ? r.split : r.kind),
+      ...job.steps.map((s) => make("td", byStep[s.id] ?? "")), last);
+    tr.onclick = () => jump(r.start);
+    return tr;
+  });
+  table($("labels"), ["Start", "For", ...job.steps.map((s) => `${s.id}, s`), ""], rows);
+}
+
+const edgeName = (e) => e.step === 0 ? "Start of the repeat"
+  : `End of ${job.steps.find((s) => s.id === e.step).name}`;
+
+function drawQueue() {
+  if (!job) return;
+  table($("queue"), ["Edge", "At", "Doubt, s"], queue.slice(0, 200).map((e) => {
+    const tr = make("tr");
+    tr.append(make("td", edgeName(e)), make("td", clock(e.seconds)),
+      make("td", e.doubt === null ? (e.source === "person" ? "set by you" : "") : e.doubt.toFixed(2),
+        { className: "doubt" }));
+    tr.classList.toggle("current", e.id === current?.id);
+    tr.onclick = () => choose(e);
+    return tr;
+  }));
+  const left = new Set(queue.map((e) => e.repeat.id)).size;
+  $("now").textContent = current ? `${edgeName(current)}, at ${clock(current.seconds)}`
+    : left ? `${left} repeats to check. The most doubtful edge comes first.`
+      : "Nothing to check. Press Learn after you have labelled some repeats.";
+}
+
+function drawStrip() {
+  const t = player.currentTime, at = (s) => 50 + (50 * (s - t)) / HALF;
+  const bits = shown(repeats, t - HALF, t + HALF).flatMap((r) => r.edges.slice(1).map((e, i) => {
+    const a = at(r.edges[i].seconds), s = make("span", e.step);
+    s.style.left = `${a}%`;
+    s.style.width = `${at(e.seconds) - a}%`;
+    s.style.setProperty("--deep", `${15 + 45 * (e.step % 2)}%`);
+    s.classList.toggle("guess", r.source === "model" && !r.approved);
+    s.classList.toggle("odd", r.kind !== "normal");
+    return s;
+  }));
+  $("strip").replaceChildren(...bits, make("i"));
+  $("time").textContent = clock(t);
+}
+
+// ---- labelling ----
+async function send(done) {
+  await ask(`/videos/${video()}/repeats`, "POST", { ...done, job: job.job, who: who(),
+    split: $("split").value, round: $("second").checked ? 2 : 1 });
+  await refresh();
+}
+
+// The server may refuse a repeat. Then the marks come back, so no work is lost.
+async function closing(f) {
+  const before = { start: labeller.start, ends: { ...labeller.ends } };
+  try {
+    const done = f();
+    if (done) await send(done);
+  } catch (e) {
+    Object.assign(labeller, before);
+    throw e;
+  } finally {
+    drawSteps();
+  }
+}
+
+const mark = safely(async (id) => {
+  if (!job.steps.some((s) => s.id === id)) return;
+  who();
+  await closing(() => labeller.mark(id, now()));
+});
+const begin = safely(async () => { labeller.begin(now()); drawSteps(); });
+const undo = safely(async () => { labeller.undo(); drawSteps(); });
+const odd = safely(async () => {
+  who();
+  await closing(() => labeller.closeOdd(now(), $("reason").value));
+});
+
+// ---- reviewing ----
+function choose(e) {
+  current = e ?? null;
+  if (current) jump(current.seconds);
+  drawQueue();
+}
+const next = () => {
+  const i = queue.findIndex((e) => e.id === current?.id);
+  choose(queue[i + 1] ?? queue[0]);
+};
+const around = () => {
+  if (!current) return;
+  jump(current.seconds - 1);
+  stopAt = current.seconds + 1;
+  player.play();
+};
+const here = safely(async () => {
+  // Without a chosen edge, take the one next to the picture.
+  const e = current ?? nearest(queue, now());
+  if (!e) return;
+  await ask(`/edges/${e.id}`, "PATCH", { seconds: now(), who: who() });
+  current = e;
+  await refresh();
+});
+const settle = (body) => safely(async () => {
+  if (!current) return;
+  await ask(`/repeats/${current.repeat.id}`, "PATCH", body);
+  current = null;
+  await refresh();
+  next();
+});
+const accept = settle({ approved: true });
+const strange = settle({ approved: true, kind: "odd", reason: "marked in review" });
+
+const learn = safely(async () => {
+  $("learn").disabled = true;
+  say("Learning from your labels. This can take a minute.");
+  try {
+    const r = await ask(`/jobs/${job.job}/learn`, "POST", {});
+    current = null;
+    await refresh();
+    say(`Learned from ${r.learned_from} repeats and found ${r.repeats_found} more. Check them below.`);
+  } finally { $("learn").disabled = false; }
+});
+const approve = safely(async () => {
+  const r = await ask(`/jobs/${job.job}/approve`, "POST", { who: who() });
+  say(`The sheet now says: approved by ${r.approved_by}.`);
+});
+
+// ---- buttons and keys ----
+const setMode = safely(async (m) => {
+  mode = m;
+  for (const k of ["label", "review"]) {
+    $(`mode-${k}`).setAttribute("aria-pressed", k === m);
+    $(`${k}-side`).hidden = k !== m;
+  }
+  await refresh();
+});
+const play = () => { stopAt = null; if (player.paused) player.play(); else player.pause(); };
+const move = (by) => jump(player.currentTime + by);
+
+const clicks = { play, begin, odd, undo, learn, approve, around, here, accept, next, strange };
+for (const [id, f] of Object.entries(clicks)) $(id).onclick = () => f();
+$("mode-label").onclick = () => setMode("label");
+$("mode-review").onclick = () => setMode("review");
+$("speed").onchange = () => { player.playbackRate = Number($("speed").value); };
+$("video").onchange = safely(async () => { useJob(); await useVideo(); });
+$("job").onchange = safely(async () => useJob());
+$("second").onchange = safely(refresh);
+player.ontimeupdate = player.onseeked = drawStrip;
+player.onloadeddata = () => { player.playbackRate = Number($("speed").value); };
+
+$("add-form").onsubmit = safely(async (e) => {
+  e.preventDefault();
+  const { id } = await ask("/videos", "POST", Object.fromEntries(new FormData(e.target)));
+  await loadVideos();
+  $("video").value = id;
+  await useVideo();
+  const wait = setInterval(safely(async () => {
+    const v = await ask(`/videos/${id}`);
+    if (v.state === "working") return say("You can label now. The features are still being made.");
+    clearInterval(wait);
+    await loadVideos();
+    say(v.state === "ready" ? "The features are ready." : v.error);
+  }), 2000);
+});
+
+const keys = {
+  label: { s: begin, o: odd, Backspace: undo },
+  review: { p: around, e: here, Enter: accept, n: next, x: strange },
+};
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches("input, select, textarea")) return;
+  let f = keys[mode][e.key] ?? keys[mode][e.key.toLowerCase()];
+  if (e.key === " ") f = play;
+  if (e.key === "ArrowLeft") f = () => move(e.shiftKey ? -1 : -PICTURE);
+  if (e.key === "ArrowRight") f = () => move(e.shiftKey ? 1 : PICTURE);
+  if (mode === "label" && /^[1-9]$/.test(e.key)) f = () => mark(Number(e.key));
+  if (!f) return;
+  e.preventDefault();
+  f();
+});
+
+// Between two time updates of the player, about four a second, the strip would jump.
+(function tick() {
+  if (!player.paused) {
+    if (stopAt !== null && player.currentTime >= stopAt) { player.pause(); stopAt = null; }
+    drawStrip();
+  }
+  requestAnimationFrame(tick);
+})();
+
+$("who").value = localStorage.getItem("who") ?? "";
+await safely(async () => {
+  await loadVideos();
+  await loadJobs();
+  useJob();
+  await useVideo();
+})();

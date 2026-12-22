@@ -217,9 +217,10 @@ class Store:
             self.db.execute("DELETE FROM repeat WHERE id = ?", (repeat,))
 
     def clear_guesses(self, video: int, job: str):
-        """Drop model guesses that nobody approved, before a new model adds its own."""
+        """Drop the guesses that no person touched, before a new model adds its own."""
         with self.lock, self.db:
-            self.db.execute("DELETE FROM repeat WHERE video = ? AND job = ? AND approved = 0",
+            self.db.execute("DELETE FROM repeat WHERE video = ? AND job = ? AND approved = 0 AND "
+                            "id NOT IN (SELECT repeat FROM edge WHERE source = 'person')",
                             (video, job))
 
     # ---- runs and the exam ----

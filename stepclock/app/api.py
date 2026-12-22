@@ -1,0 +1,192 @@
+"""The web server for one person on one laptop. It only answers this computer."""
+import io
+import mimetypes
+import tempfile
+from pathlib import Path
+from typing import Literal
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from ..ingest.cut import clip
+from ..repeats import Repeat
+from ..sheet import parse
+from .work import Work
+
+STATIC = Path(__file__).parent / "static"
+# Some Windows machines say that .js is plain text, and then the browser refuses to run it.
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("text/javascript", ".js")
+
+
+class NewVideo(BaseModel):
+    path: str
+    consent: str
+    camera: Literal["head", "fixed"]
+    factory: str
+    worker: str
+    delete_after: str | None = None
+
+
+class NewRepeat(BaseModel):
+    job: str
+    start: float
+    ends: dict[int, float]
+    who: str = Field(min_length=1)
+    split: Literal["learn", "tune", "exam", "work"] = "work"
+    kind: Literal["normal", "odd", "unfinished"] = "normal"
+    reason: str | None = None
+    round: Literal[1, 2] = 1
+
+
+class Learn(BaseModel):
+    method: Literal["step model", "matching"] = "step model"
+    rounds: int = Field(300, ge=1, le=5000)
+
+
+class Correction(BaseModel):
+    seconds: float
+    who: str = Field(min_length=1)
+
+
+class Review(BaseModel):
+    approved: bool | None = None
+    kind: Literal["normal", "odd", "unfinished"] | None = None
+    reason: str | None = None
+
+
+class Approval(BaseModel):
+    who: str = Field(min_length=1)
+
+
+def make_app(work: Work) -> FastAPI:
+    app = FastAPI(title="Stepclock")
+    # A page on the internet must not reach this server through a trick with its own address.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    store = work.store
+
+    @app.exception_handler(ValueError)
+    async def bad(_, e):
+        return Response(_detail(e), 400, media_type="application/json")
+
+    @app.exception_handler(KeyError)
+    async def missing(_, e):
+        return Response(_detail(e.args[0]), 404, media_type="application/json")
+
+    def in_background(video):
+        try:
+            work.make_features(video)
+        except Exception as e:                  # shown on the page, next to the video
+            work.errors[video] = str(e)
+
+    @app.post("/videos")
+    def add_video(v: NewVideo, later: BackgroundTasks):
+        id_ = work.add(v.path, **v.model_dump(exclude={"path"}))
+        later.add_task(in_background, id_)
+        return {"id": id_}
+
+    @app.get("/videos")
+    def videos():
+        return [v | {"state": work.state(v["id"])} for v in store.videos()]
+
+    @app.get("/videos/{id_}")
+    def video(id_: int):
+        return store.video(id_) | {"state": work.state(id_), "error": work.errors.get(id_)}
+
+    @app.get("/videos/{id_}/file")
+    def file(id_: int):
+        store.video(id_)
+        return FileResponse(work.proxy_file(id_), media_type="video/mp4")
+
+    @app.get("/jobs")
+    def jobs():
+        return [store.job(j).as_dict() | {"approved_by": store.approved_by(j)}
+                for j in store.jobs()]
+
+    @app.put("/jobs/{job}")
+    def save_job(job: str, body: dict):
+        sheet = parse(body)
+        if sheet.job != job:
+            raise HTTPException(400, "the name in the address and in the sheet differ")
+        store.save_job(sheet)
+        return sheet.as_dict()
+
+    @app.post("/jobs/{job}/learn")
+    def learn(job: str, body: Learn):
+        return work.learn(job, body.method, body.rounds)
+
+    @app.post("/jobs/{job}/approve")
+    def approve(job: str, body: Approval):
+        store.approve_job(job, body.who)
+        return {"approved_by": store.approved_by(job)}
+
+    @app.get("/videos/{id_}/repeats")
+    def repeats(id_: int, job: str, blind: bool = False, round: int = 1):
+        """blind hides everything that a model guessed. The labelling page always asks for that."""
+        out = []
+        for n, r in store.repeats(id_, job, round=round, source="person" if blind else None):
+            row = store.repeat_row(n)
+            out.append({"id": n, "start": r.start, "end": r.end, "kind": r.kind,
+                        "reason": row["reason"], "split": row["split"], "source": row["source"],
+                        "approved": bool(row["approved"]),
+                        "edges": [{k: e[k] for k in ("id", "step", "seconds", "doubt", "source")}
+                                  for e in store.edges(n)]})
+        return out
+
+    @app.post("/videos/{id_}/repeats")
+    def add_repeat(id_: int, b: NewRepeat):
+        store.video(id_)
+        return {"id": store.add_repeat(id_, b.job, Repeat(b.start, b.ends, b.kind), split=b.split,
+                                       who=b.who, round=b.round, reason=b.reason)}
+
+    @app.patch("/repeats/{id_}")
+    def review(id_: int, b: Review):
+        store.review(id_, approved=None if b.approved is None else int(b.approved), kind=b.kind,
+                     reason=b.reason)
+        return store.repeat_row(id_)
+
+    @app.delete("/repeats/{id_}")
+    def remove(id_: int):
+        store.remove_repeat(id_)
+        return {"removed": id_}
+
+    @app.patch("/edges/{id_}")
+    def correct(id_: int, b: Correction):
+        e = store.edge(store.correct(id_, b.seconds, b.who))
+        return {"id": e["id"], "history": [
+            {k: h[k] for k in ("id", "seconds", "source", "who", "made")}
+            for h in store.history(e["repeat"], e["step"])]}
+
+    @app.get("/jobs/{job}/clip/{edge}")
+    def edge_clip(job: str, edge: int):
+        e = store.edge(edge)
+        r = store.repeat_row(e["repeat"])
+        if r["job"] != job:
+            raise KeyError(f"no edge {edge} in {job}")
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "clip.mp4"
+            clip(work.proxy_file(r["video"]), out, e["seconds"])
+            return Response(out.read_bytes(), media_type="video/mp4")
+
+    @app.get("/jobs/{job}/sheet.xlsx")
+    def sheet(job: str):
+        f = io.BytesIO()
+        work.workbook(job).save(f)
+        return Response(f.getvalue(), media_type="application/vnd.openxmlformats-officedocument."
+                        "spreadsheetml.sheet",
+                        headers={"content-disposition": f'attachment; filename="{job}.xlsx"'})
+
+    @app.get("/")
+    def page():
+        return FileResponse(STATIC / "index.html")
+
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    return app
+
+
+def _detail(e) -> str:
+    import json
+    return json.dumps({"detail": str(e)})
