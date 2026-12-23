@@ -148,12 +148,21 @@ def curve(a):
     from .sheet import parse
     from .synthetic import made_up_features
     print("Made-up jobs. Median error on the edges between steps, in seconds.")
+    from .steps.transfer import Transfer
+    if a.jobs < 1 or a.rounds < 1:
+        raise ValueError("jobs and rounds must be positive")
+    training = [made_up_features(repeats=16, seed=i, noise=a.noise) for i in range(5)]
+    shared = Transfer.train(training, rounds=a.rounds, dev=_dev(a.dev))
     rows = []
     for seed in range(a.jobs):
         x, t = made_up_features(repeats=32, steps=5, noise=a.noise, seed=100 + seed)
         s = parse({"job": "made_up", "version": 1, "repeat_starts": "x",
                    "steps": [{"id": k, "name": str(k), "ends": "x"} for k in range(1, 6)]})
-        rows.append(learning_curve(x, t[:10], t[12:], s, rounds=a.rounds, dev=_dev(a.dev)))
+        rows.append(learning_curve(x, t[:10], t[12:], s, rounds=a.rounds, dev=_dev(a.dev),
+                                   transfer=shared))
+    if a.plot:
+        from .metrics.curve import chart
+        Path(a.plot).write_text(chart(rows), encoding="utf-8")
     names = [n for n in rows[0][0] if n != "labels"]
     print("| Labelled repeats | " + " | ".join(names) + " |")
     print("|---|" + "---|" * len(names))
@@ -225,6 +234,7 @@ def parser():
     c = command(curve, "curve", "What each label buys, on made-up jobs")
     c.set_defaults(rounds=150)
     c.add_argument("--jobs", type=int, default=5)
+    c.add_argument("--plot", help="save a chart as SVG")
     c.add_argument("--noise", type=float, default=1.0)
     return p
 

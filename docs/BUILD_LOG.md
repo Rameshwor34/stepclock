@@ -152,3 +152,11 @@ The PDF and Excel exports read the same reviewed repeats and approval record. Bo
 ## 15. Check feature extraction on the laptop GPU
 
 On an RTX 5060 Laptop GPU with PyTorch 2.16.0+cu132, four seconds of the drawn video gave 30 feature rows with both models. ViT-B returned 768 values per row and ViT-L returned 1,024. Every value was finite. This checks decoding, half-precision inference and saving features with random weights. It gives no accuracy estimate.
+
+## 16. Learn across jobs and check how much each label buys
+
+Run `stepclock curve --jobs 5 --rounds 150 --plot curve.svg`. Five synthetic jobs train a temporal network by aligning neighbouring repeats without labels. Labelled transitions from these same jobs teach a second network to adjust internal boundaries within a two-second window. Both networks freeze before testing on five other synthetic jobs. The job-specific classifier sees only the selected support block. Matching reuses distances between repeats across leave-one-out fits.
+
+![Mean and range of internal boundary errors on synthetic jobs](label-curve.svg)
+
+Each point averages five within-job medians. Each bar spans the smallest to largest job median. The plain average receives the true start and end times. The other methods find repeats. This plot measures matched internal edges only, so it cannot establish repeat detection accuracy. The shared layers did worse than the step model here. Neither experimental model replaces the default.

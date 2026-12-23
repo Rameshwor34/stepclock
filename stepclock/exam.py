@@ -10,7 +10,7 @@ import numpy as np
 
 from . import HZ
 from .metrics.edges import score
-from .repeats import Repeat, spans, to_path
+from .repeats import Repeat, row, spans, to_path
 from .sheet import JobSheet
 from .steps.dtw import Warp
 from .steps.model import StepModel
@@ -154,21 +154,47 @@ def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
     return "\n".join(out) + "\n"
 
 
-def learning_curve(x, learn, exam, sheet: JobSheet, counts=(1, 3, 5, 10), rounds=300, dev="cpu"):
-    """The median error on the edges between steps, for 1, 3, 5 and 10 labelled repeats."""
-    n, end, out = len(sheet.steps), int(max(r.end for r in learn) * HZ) + 1, []
-    video = [{"x": x, "exam": exam}]
+def compare(x, learn, test_x, truth, sheet, counts=(1, 3, 5, 10), rounds=300, dev="cpu",
+            transfer=None):
+    """Train only on the support clip. Test can come from another worker or camera."""
+    learn = [r for r in learn if r.kind == "normal"]
+    if not counts or min(counts) < 1 or max(counts) > min(10, len(learn)):
+        raise ValueError("need enough normal learning repeats for each count (maximum 10)")
+    if not any(r.kind == "normal" for r in truth):
+        raise ValueError("need normal evaluation repeats")
+    out = []
     for c in counts:
         rs = learn[:c]
+        a = max(0, row(rs[0].start) - 1)
+        b = min(len(x), row(rs[-1].end) + 1)
+        support = x[a:b]
+        labels = to_path(rs, len(x))[a:b]
+        cut = [(support, [_shift(r, -a / HZ) for r in rs])]
         plain = PlainAverage.train(rs)
-        methods = {
-            "matching": Warp.train([(x[:end], rs)]),
-            "average of matches": Warp.train([(x[:end], rs)], blend=True),
-            "step model": StepModel.train([(x[:end], to_path(rs, end))], n, sheet.required,
-                                          rounds=rounds, dev=dev)}
-        row = {"labels": c, "plain average": _score(
-            video, "exam", lambda v, t, p=plain: [p.place(r.start, r.end) for r in t])}
-        for name, m in methods.items():
-            row[name] = _score(video, "exam", lambda v, t, m=m: m.repeats(v["x"]))
-        out.append({k: v["inner_median"] if isinstance(v, dict) else v for k, v in row.items()})
+        guesses = {"plain average": [plain.place(r.start, r.end) for r in truth],
+                   "matching": Warp.train(cut).repeats(test_x),
+                   "average of matches": Warp.train(cut, blend=True).repeats(test_x)}
+
+        def fit(inputs, target, augment=False, labels=labels):
+            net = StepModel.train([(inputs, labels)], len(sheet.steps), sheet.required,
+                                  rounds=rounds, dev=dev, augment=augment)
+            return net.repeats(target)
+
+        guesses["step model"] = fit(support, test_x)
+        if transfer is not None:
+            guesses["augmented"] = fit(support, test_x, True)
+            guesses["shared"] = fit(transfer.transform(support), transfer.transform(test_x))
+            guesses["edge detector"] = transfer.refine(test_x, guesses["step model"])
+        out.append({"labels": c, **{name: score(_inside(pred, truth), truth)
+                                     for name, pred in guesses.items()}})
     return out
+
+
+def learning_curve(x, learn, exam, sheet: JobSheet, counts=(1, 3, 5, 10), rounds=300, dev="cpu",
+                   transfer=None):
+    """Internal edge errors for one video with disjoint learning and evaluation stretches."""
+    if any(min(r.end, t.end) > max(r.start, t.start) for r in learn for t in exam):
+        raise ValueError("learning and evaluation repeats overlap")
+    rows = compare(x, learn, x, exam, sheet, counts, rounds, dev, transfer)
+    return [{k: v["inner_median"] if isinstance(v, dict) else v for k, v in result.items()}
+            for result in rows]

@@ -118,14 +118,21 @@ def find(tmpl, x, alike=None) -> list[tuple[int, int]]:
     return out[::-1]
 
 
-def average(cut, turns=3):
-    """One clean example made of all labelled repeats. cut is a list of (features, repeat).
+def _distances(cut):
+    # Reuse this matrix across the leave-one-out fits. The DTW cost is symmetric,
+    # though dividing by the length of the source makes the final score directional.
+    costs = np.zeros((len(cut), len(cut)))
+    for i, (a, _) in enumerate(cut):
+        for j in range(i):
+            costs[i, j] = costs[j, i] = accumulate(_far(a, cut[j][0]))[-1, -1]
+    return costs / np.array([len(a) for a, _ in cut])[:, None]
 
-    Returns it with the number of the repeat whose rhythm it keeps.
-    """
-    pairs = [[accumulate(_far(a, b))[-1, -1] / len(a) if a is not b else 0 for b, _ in cut]
-             for a, _ in cut]
-    base = int(np.argmin(np.sum(pairs, 1)))
+
+def average(cut, turns=3, distances=None):
+    """One clean example made of all labelled repeats and the index of its base."""
+    if distances is None:
+        distances = _distances(cut)
+    base = int(np.argmin(np.sum(distances, 1)))
     tmpl = np.asarray(cut[base][0], np.float64)
     for _ in range(turns if len(cut) > 1 else 0):
         total, count = np.zeros_like(tmpl), np.zeros(len(tmpl))
@@ -153,7 +160,8 @@ class Warp:
                for x, rs in runs for r in rs if r.kind == "normal"]
         if not cut:
             raise ValueError("matching needs at least one labelled repeat")
-        clean, base = average(cut, turns=3 if blend else 0)
+        distances = _distances(cut)
+        clean, base = average(cut, turns=3 if blend else 0, distances=distances)
         r = cut[base][1]
         edges = {k: row(t) - row(r.start) for k, t in r.ends.items()}
         if len(cut) == 1:
@@ -162,7 +170,9 @@ class Warp:
         tables = []
         for i in range(len(cut)):
             rest = cut[:i] + cut[i + 1:]
-            tables.append(_far(average(rest, turns=1 if blend else 0)[0], cut[i][0]))
+            subset = np.delete(np.delete(distances, i, axis=0), i, axis=1)
+            template, _ = average(rest, turns=1 if blend else 0, distances=subset)
+            tables.append(_far(template, cut[i][0]))
         alike = float(np.median([_along(c, _walk_back(accumulate(c), c, *c.shape))
                                  for c in tables]))
         return cls(clean, edges, mean, alike)

@@ -55,7 +55,7 @@ class StepModel:
 
     @classmethod
     def train(cls, runs, steps: int, required=None, tune=(), rounds=300, seed=0, dev="cpu",
-              trained_on=()):
+              trained_on=(), augment=False):
         """runs and tune are lists of (features, one label for each row)."""
         runs = [_crop(x, y) for x, y in runs if (np.asarray(y) != UNKNOWN).any()]
         tune = [_crop(x, y) for x, y in tune if (np.asarray(y) != UNKNOWN).any()]
@@ -75,6 +75,12 @@ class StepModel:
             net.train()
             for x, y in ready:
                 adam.zero_grad()
+                if augment:
+                    # Keep the step targets aligned when changing the speed of a clip.
+                    size = max(2, round(x.size(-1) * float(torch.empty(1).uniform_(.9, 1.1))))
+                    x = F.interpolate(x, size=size, mode="linear", align_corners=False)
+                    x = x + .05 * torch.randn_like(x)
+                    y = F.interpolate(y[:, None].float(), size=size, mode="nearest")[:, 0].long()
                 loss(net(x), y).backward()
                 adam.step()
             if check and (i % 10 == 9 or i == rounds - 1):
