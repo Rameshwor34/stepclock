@@ -2,7 +2,7 @@
 
 Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, says how sure it is, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
 
-**Limits first.** Timing has only been tested on made-up data. It has not seen a real factory video, the trained weights of the video model, or a graphics card. Face blur is a separate command and can miss people. Keep testing with yourself or synthetic footage until you have consent and a review process.
+**Limits first.** Timing has only been tested on made-up data. It has not seen a real factory video or the trained weights of the video model. Face blur is a separate command and can miss people. Keep testing with yourself or synthetic footage until you have consent and a review process.
 
 ## Where it stands
 
@@ -11,8 +11,8 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 | **Built** | Reading video, features, step model, matching, doubt for each edge, scores, the exam, labelling and review page, API, Excel and PDF sheets, local face blur |
 | **Tested on made-up data** | The timing workflow from a drawn video to the Excel and PDF sheets, with a small stand-in for the video model |
 | **Tested on Windows** | All tests and the setup script, on a GitHub computer without a graphics card |
-| **Tested with random weights only** | The code that runs V-JEPA 2.1 ViT-B and ViT-L. Shapes and row counts are right, on a CPU |
-| **Not tried yet** | The trained weights, any GPU, any real job, any real worker. So there is no accuracy number for real work |
+| **Tested with random weights only** | The code that runs V-JEPA 2.1 ViT-B and ViT-L. Shapes and row counts checked on CPU and an RTX 5060 Laptop GPU |
+| **Not tried yet** | The trained weights, any real job, any real worker. So there is no accuracy number for real work |
 | **Not built yet** | Shared layers and edge detector (phase 3), factory split (phase 4), check for skipped steps and fixed-camera study (phase 5), Docker and public labels (phase 6) |
 
 The labelling page was tested by a script that presses its keys against the real server. Nobody has judged its look or feel yet.

@@ -148,3 +148,7 @@ Newer steps are at the bottom.
 The blur command runs YuNet locally, expands each detected face box and smooths a low-resolution copy of that region. A five-frame clip made from the scikit-image astronaut sample had one visible face detected throughout. That checks the integration only. Test coverage includes variable frame times, failed detection and overwrite protection.
 
 The PDF and Excel exports read the same reviewed repeats and approval record. Both exclude odd and unfinished repeats, including when all the repeats are excluded. The PDF shows default rating and allowance and the Excel file lets an engineer edit them.
+
+## 15. Check feature extraction on the laptop GPU
+
+On an RTX 5060 Laptop GPU with PyTorch 2.16.0+cu132, four seconds of the drawn video gave 30 feature rows with both models. ViT-B returned 768 values per row and ViT-L returned 1,024. Every value was finite. This checks decoding, half-precision inference and saving features with random weights. It gives no accuracy estimate.
