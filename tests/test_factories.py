@@ -48,6 +48,17 @@ def test_aggregation_preserves_unmeasurable_jobs():
              "scores": {"repeat_error_pct": 3, "edge_median": value, "inner_median": .2,
                         "edge_worst_tenth": .9}}
             for factory, value in [("f1", .1), ("f2", float("nan"))]]
-    [s] = aggregate(rows, rounds=10)
+    [s] = aggregate(rows)
     assert s["edge_median"] is None and s["within_limits"] == 1
     assert s["inner_median"]["factories"] == 2
+
+
+def test_the_table_says_whether_it_shows_the_typical_or_the_mean_job():
+    def rows(first):
+        return [{"factory": f, "job": "job", "labels": 10, "method": "step model",
+                 "scores": {"repeat_error_pct": v, "edge_median": v, "inner_median": v,
+                            "edge_worst_tenth": v}} for f, v in [("f1", first), ("f2", 4.0)]]
+    [s] = aggregate(rows(1.0))
+    assert s["edge_median"]["kind"] == "typical" and s["edge_median"]["mean"] == pytest.approx(2)
+    [s] = aggregate(rows(0.0))              # a perfect job has no logarithm
+    assert s["edge_median"]["kind"] == "mean" and s["edge_median"]["mean"] == 2

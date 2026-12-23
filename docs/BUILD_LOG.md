@@ -77,7 +77,7 @@ Newer steps are at the bottom.
 
 **Why.** Papers often report an overlap score. An engineer cannot use "F1 = 0.87". They can use "the edges are off by 0.3 seconds, and always late at step 2".
 
-**How it works.** Found repeats are paired with true ones, best overlap first, and each is used once. So missed and invented repeats show up. Errors keep their sign, because always being late and sometimes being late need different fixes. For the range, whole factories are drawn at random and the average is computed again, thousands of times. 200 repeats by one worker are still one worker.
+**How it works.** Found repeats are paired with true ones, best overlap first, and each is used once. So missed and invented repeats show up. Errors keep their sign, because always being late and sometimes being late need different fixes. The range counts whole factories and not repeats, because 200 repeats by one worker are still one worker. The first version of it was too narrow. Step 19 tells how it was fixed.
 
 **Word to know: confidence interval.** The range that would hold the true average in 95 of 100 studies like this one. With a spread of 15%, 10 repeats give the average to within 9.3%, and 35 repeats to within 5%.
 
@@ -178,3 +178,15 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Found on the way.** With one marked repeat, matching found 21 of the 39 others. With three it found all 37. The end of step 3 came about 0.22 seconds early almost every time, so the mean of that step is too short. The median error of 0.05 seconds hides this completely. That is the bias from step 6 of this log, seen in practice.
 
 **Word to know: static site.** Pages that are finished files. No program runs on the server, so there is little that can break.
+
+## 19. An honest range over factories
+
+**What.** The benchmark says how far its result could move with other factories. That range is now about 1.6 times wider with 5 factories, and correct.
+
+**Why.** The old version was called a 95% range. We tested it on thousands of made-up studies where the true value is known. With 5 factories it held the truth only about 83 times in 100. A reader would have trusted the result too much.
+
+**How it works.** The old way drew 5 factories at random, with repeats, and averaged them again and again. But 5 factories cannot show how different a sixth one may be. The new way measures how far the factories differ and widens the range by Student's t, a factor that is large when there are few of them. Errors are never negative and a few jobs are much worse than the rest. So we work on their logarithms and report the typical job.
+
+**Checked how.** One test compares it with a calculation by hand. Another runs 3,000 made-up studies with 5 factories and counts how often the range holds the truth. It must be close to 95 in 100. With a single factory the program now gives no range. The old one gave a range of zero width, which looked like certainty.
+
+**Word to know: coverage.** How often a range really holds the truth. A 95% range with 83% coverage is wrong, however good it looks.

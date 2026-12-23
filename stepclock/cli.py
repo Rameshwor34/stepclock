@@ -248,13 +248,19 @@ def benchmark(a):
     out = work.runs / f"factories-{a.part}-{commit}.json"
     result = evaluate(work, groups, a.part, a.rounds, commit)
     out.write_text(json.dumps(clean(result), indent=2, allow_nan=False), encoding="utf-8")
+    print("The typical job, and the 95% range over whole factories.")
     print("| Labels | Method | Repeat error, % | Median edge, s | Jobs within limits |")
     print("|---|---|---|---|---|")
     for record in result["summary"]:
         cells = [str(record["labels"]), record["method"]]
         for key in ("repeat_error_pct", "edge_median"):
             v = record[key]
-            cells.append(f"{v['mean']:.2f} ({v['low']:.2f} to {v['high']:.2f})" if v else "n/a")
+            if v is None:
+                cells.append("n/a")
+            elif v["factories"] == 1:
+                cells.append(f"{v['mean']:.2f} (one factory, no range)")
+            else:
+                cells.append(f"{v['mean']:.2f} ({v['low']:.2f} to {v['high']:.2f})")
         cells.append(f"{record['within_limits']} of {record['jobs']}")
         print("| " + " | ".join(cells) + " |")
     print(out)

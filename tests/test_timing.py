@@ -43,10 +43,42 @@ def test_random_error_shrinks_with_repeats_but_bias_stays():
     assert measuring_error(.4, .1, 10_000) == pytest.approx(.104)
 
 
-def test_the_range_comes_from_whole_factories():
-    # factory A has many jobs, all good. B and C have one bad job each.
-    scores = {("A", f"j{i}"): 1.0 for i in range(20)} | {("B", "x"): 5.0, ("C", "x"): 6.0}
-    r = by_factory(scores, rounds=2000, seed=0)
-    assert r["mean"] == pytest.approx((20 * 1 + 5 + 6) / 22)
-    assert r["low"] == pytest.approx(1) and r["high"] == pytest.approx(6)
-    assert r["factories"] == 3
+def test_the_range_by_hand():
+    # Three factories with one job each: mean 4, spread sqrt(7), t for 2 degrees is 4.3027.
+    r = by_factory({("A", "x"): 1.0, ("B", "x"): 5.0, ("C", "x"): 6.0})
+    assert r["mean"] == pytest.approx(4)
+    assert r["high"] - 4 == pytest.approx(4.3027 * np.sqrt(7 / 3)) == 4 - r["low"]
+    assert (r["factories"], r["jobs"]) == (3, 3)
+
+
+def test_many_jobs_in_one_factory_do_not_make_the_range_narrow():
+    one = {("A", 0): 1.0, ("B", 0): 5.0, ("C", 0): 6.0}
+    many = {(f, i): v for (f, _), v in one.items() for i in range(20)}
+    a, b = by_factory(one), by_factory(many)
+    assert b["jobs"] == 60 and b["high"] - b["low"] == pytest.approx(a["high"] - a["low"])
+
+
+def test_the_range_of_a_typical_job_leans_to_the_high_side():
+    r = by_factory({("A", 0): 1.0, ("B", 0): 2.0, ("C", 0): 4.0}, typical=True)
+    assert r["mean"] == pytest.approx(2)
+    assert r["low"] > 0 and r["high"] - 2 > 2 - r["low"]
+
+
+def test_one_factory_gives_no_range():
+    r = by_factory({("A", "x"): 3.0, ("A", "y"): 4.0})
+    assert r["mean"] == 3.5 and np.isnan(r["low"]) and np.isnan(r["high"])
+
+
+def test_a_typical_job_needs_scores_above_zero():
+    with pytest.raises(ValueError, match="above zero"):
+        by_factory({("A", 0): 0.0, ("B", 0): 2.0}, typical=True)
+
+
+def test_the_range_holds_the_truth_about_95_times_in_100():
+    # The old way, drawing 5 factories again and again, held it only about 83 times.
+    r = np.random.default_rng(5)
+    hits = 0
+    for _ in range(3000):
+        s = by_factory({(f, 0): v for f, v in enumerate(r.lognormal(1, .5, 5))}, typical=True)
+        hits += s["low"] <= np.e <= s["high"]
+    assert .935 < hits / 3000 < .965

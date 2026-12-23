@@ -65,7 +65,7 @@ def _cases(work, groups, part):
     return cases
 
 
-def aggregate(records, rounds=5000):
+def aggregate(records):
     """Keep undefined scores visible. Never silently drop a job which found nothing."""
     result = []
     for count, method in sorted({(r["labels"], r["method"]) for r in records}):
@@ -76,7 +76,8 @@ def aggregate(records, rounds=5000):
             if len(scores) != len(selected):
                 raise ValueError("duplicate job in a factory")
             valid = all(map(math.isfinite, scores.values()))
-            summary[metric] = by_factory(scores, rounds) if valid else None
+            above_zero = min(scores.values()) > 0
+            summary[metric] = by_factory(scores, typical=above_zero) if valid else None
         summary["within_limits"] = sum(r["scores"]["repeat_error_pct"] <= 5
                                        and r["scores"]["edge_median"] <= .5 for r in selected)
         result.append(summary)
