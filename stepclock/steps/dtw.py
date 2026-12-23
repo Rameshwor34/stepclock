@@ -52,9 +52,7 @@ def _walk_back(D, c, i, j, free=False):
 
 def dtw_edges(tmpl, tmpl_edges, x) -> list[int]:
     c = _far(tmpl, x)
-    first = {}
-    for i, j in _walk_back(accumulate(c), c, *c.shape):
-        first[i] = j                                    # going back, so the smallest j stays
+    first = dict(_walk_back(accumulate(c), c, *c.shape))    # going back: the smallest j stays
     return [first[e] if e < len(tmpl) else len(x) for e in tmpl_edges]
 
 

@@ -1,0 +1,25 @@
+name: audit
+# Known weaknesses in the packages we use. Every week, because new ones are found all the time.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  push:
+    paths: [requirements.txt, constraints.txt, .github/workflows/audit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - run: pip install pip-audit==2.10.1
+      # CVE-2026-137940: Pillow can crash in ImageMath on a crafted picture. We never use ImageMath
+      # and Pillow opens no file here. No fixed version existed on 2026-12-23. Remove this then.
+      - run: >
+          pip-audit -r requirements.txt -r constraints.txt --disable-pip --no-deps
+          --ignore-vuln CVE-2026-137940

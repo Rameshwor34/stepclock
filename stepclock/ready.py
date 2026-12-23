@@ -21,7 +21,7 @@ def ready(work, job: str) -> dict:
     """Everything the first test needs, in the order to do it, and what comes next."""
     from .exam import minutes
     store, sheet = work.store, work.store.job(job)
-    part = {s: {} for s in ("learn", "tune", "exam")}
+    part: dict[str, dict] = {s: {} for s in ("learn", "tune", "exam")}
     second = {}
     for v in (v["id"] for v in store.videos()):
         for s, videos in part.items():
@@ -35,7 +35,7 @@ def ready(work, job: str) -> dict:
               for s, videos in part.items()}
     twice = sum(len(match(second[v], rs)) for v, rs in part["exam"].items())
 
-    rows = []
+    rows: list[dict] = []
     _count(rows, "Learning", normal["learn"], NEED["learn"],
            "Label more repeats for learning")
     _count(rows, "Tuning", normal["tune"], NEED["tune"], "Label more repeats for tuning")

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stepclock"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Times each step of a repeated factory job from video, on one laptop"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,11 +24,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pypdf>=5", "pytest>=8", "httpx>=0.27", "ruff>=0.8"]
+dev = ["pypdf>=5", "pytest>=8", "pytest-cov>=6", "httpx>=0.27", "ruff>=0.8", "mypy>=1.13",
+       "types-PyYAML>=6"]
 data = ["huggingface_hub>=0.34"]
 
 [project.scripts]
 stepclock = "stepclock.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "stepclock.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["stepclock*"]
@@ -43,5 +47,21 @@ testpaths = ["tests"]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
-ignore = ["B905"]
+select = ["E", "F", "W", "I", "B", "UP", "S", "PERF", "PIE", "SIM"]
+# S603 and S607 warn about every start of another program. We start only ffmpeg, ffprobe and git,
+# always as a list of words and never through a shell.
+ignore = ["B905", "S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "SIM"]
+"scripts/*" = ["S101", "S104"]
+
+[tool.mypy]
+packages = ["stepclock"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[tool.coverage.run]
+source = ["stepclock"]
+branch = true

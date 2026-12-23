@@ -75,14 +75,14 @@ def report(sheet, rows, method, approved_by) -> bytes:
         name = line(f"{stats['id']}. {stats['name']}")
         n = stats["n"]
         if not n:
-            data.append([name, 0, "-", "-", "-", "-", "-"])
+            data.append([name, "0", "-", "-", "-", "-", "-"])
             continue
         means.append(stats["mean"])
         needed = stats["needed"]
         if needed is None or needed > n:
             warnings.append(len(data))
         spread = "-" if needed is None else f"{stats['spread_pct']:.1f}%"
-        data.append([name, n, f"{stats['mean']:.2f}", f"{stats['median']:.2f}", spread,
+        data.append([name, str(n), f"{stats['mean']:.2f}", f"{stats['median']:.2f}", spread,
                      "-" if needed is None else needed, f"{stats['standard']:.2f}"])
     total = sum(means)
     data.append(["Whole repeat", "", f"{total:.2f}" if means else "-", "", "", "",

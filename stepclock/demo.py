@@ -32,6 +32,7 @@ def draw(path, repeats=40, seed=0) -> list[Repeat]:
                           "-s", f"{W}x{H}", "-r", str(RATE), "-i", "-", "-c:v", "libx264",
                           "-preset", "veryfast", "-pix_fmt", "yuv420p", str(path)],
                          stdin=subprocess.PIPE)
+    assert p.stdin is not None          # noqa: S101, for the type checker: we asked for a pipe
     marks = [(a, b, k) for t in truth for k, a, b in
              zip(t.ends, [t.start, *t.ends.values()], t.ends.values())]
     i = 0

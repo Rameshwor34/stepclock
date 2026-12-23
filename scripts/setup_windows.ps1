@@ -40,7 +40,7 @@ Check "Updating pip"
 Check "Installing torch"
 
 Step "3 of 6  The other packages, and Stepclock itself"
-& $python -m pip install --quiet -r requirements.txt
+& $python -m pip install --quiet -r requirements.txt -c constraints.txt
 Check "Installing the packages"
 & $python -m pip install --quiet --no-deps -e .
 Check "Installing Stepclock"

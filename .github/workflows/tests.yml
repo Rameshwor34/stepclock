@@ -6,29 +6,44 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Every commit on a branch gets its own answer. Only a pull request drops its older runs.
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 jobs:
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
         with: { python-version: "3.13", cache: pip }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libreoffice-calc
+      - name: Install ffmpeg and LibreOffice
+        # The package server hung for ten minutes once. Give up after four and ask again.
+        run: |
+          for try in 1 2 3; do
+            timeout 240 sudo sh -c 'apt-get update -qq && apt-get install -y -qq ffmpeg libreoffice-calc' && exit 0
+            sleep 10
+          done
+          exit 1
       - run: pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -r requirements.txt && pip install --no-deps -e .
-      - run: ruff check .
-      - run: pytest -q
-      - run: node --test tests/test_labels.mjs
+      - run: pip install -r requirements.txt -c constraints.txt && pip install --no-deps -e .
+      - name: Style and common security mistakes
+        run: ruff check .
+      - name: Types
+        run: mypy
+      - name: Tests, with the share of the code that they run
+        run: pytest -q --cov --cov-report=term --cov-fail-under=85
+      - name: Logic of the page
+        run: node --test tests/test_labels.mjs
   windows:
     # The same script that sets up a laptop, without the graphics card.
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
         with: { python-version: "3.13" }
       - run: choco install ffmpeg -y --no-progress
       - run: scripts\setup_windows.ps1 -Cpu
@@ -37,7 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 420
       - name: Check the generated study, sheets and restart

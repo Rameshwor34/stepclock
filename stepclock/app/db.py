@@ -71,8 +71,8 @@ class Store:
     def _add(self, table, **row) -> int:
         names = ", ".join(row)
         with self.lock, self.db:
-            return self.db.execute(
-                f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(row))})",
+            return self.db.execute(     # the names come from this file, never from outside
+                f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(row))})",  # noqa: S608
                 tuple(row.values())).lastrowid
 
     # ---- videos ----
@@ -249,7 +249,8 @@ class Store:
         for name, value in (("approved", approved), ("kind", kind), ("reason", reason)):
             if value is not None:
                 with self.lock, self.db:
-                    self.db.execute(f"UPDATE repeat SET {name} = ? WHERE id = ?", (value, repeat))
+                    self.db.execute(f"UPDATE repeat SET {name} = ? WHERE id = ?",  # noqa: S608
+                                    (value, repeat))
 
     def remove_repeat(self, repeat: int):
         self._changed(self.repeat_row(repeat)["job"])

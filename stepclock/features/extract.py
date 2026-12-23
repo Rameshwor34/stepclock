@@ -91,7 +91,7 @@ def frames(path, start=0.0, seconds=None):
     if seconds is not None:
         cmd += ["-frames:v", str(round(seconds * FPS))]
     # Warnings go to a file. A pipe that nobody reads fills up, and then ffmpeg stands still.
-    log = tempfile.TemporaryFile()
+    log = tempfile.TemporaryFile()      # noqa: SIM115, it is closed below in every case
     p = subprocess.Popen([*cmd, "-"], stdout=subprocess.PIPE, stderr=log)
     done = False
     try:
@@ -148,7 +148,9 @@ def features(net, path, start=0.0, seconds=None, batch=8) -> np.ndarray:
             raise RuntimeError(f"no pictures in {path}")
         stream = chain([first] * (LEAD + 1), stream)
 
-    out, xs, keep = [], [], []
+    out: list[np.ndarray] = []
+    xs: list[np.ndarray] = []
+    keep: list[int] = []
 
     def run():
         x = torch.from_numpy(np.stack(xs)).to(w.device).permute(0, 4, 1, 2, 3).float() / 255
