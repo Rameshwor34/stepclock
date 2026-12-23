@@ -17,3 +17,4 @@ node_modules/
 .mypy_cache/
 build/
 dist/
+stepclock.log

@@ -1,0 +1,39 @@
+"""What a double click starts on Windows: the program without a black window next to it.
+
+pythonw.exe runs this. It starts the real program with a console that nobody sees, because
+otherwise ffmpeg would flash up a black window for every video. If something goes wrong, a small
+message says what.
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+from . import window
+
+NO_BLACK_WINDOW, OWN_BLACK_WINDOW = 0x08000000, 0x00000010      # words of Windows
+LOG = Path("stepclock.log")
+
+
+def tell(text: str):
+    import ctypes
+    ctypes.windll.user32.MessageBoxW(None, text, "Stepclock", 0x10)     # type: ignore[attr-defined]
+
+
+def main(more=None) -> int:
+    more = sys.argv[1:] if more is None else more
+    program = [str(Path(sys.executable).with_name("python.exe")), "-m", "stepclock.cli", "app"]
+    if not window.possible():
+        # In the browser. Closing the black window is then the only way to stop the program.
+        return subprocess.call([*program, *more, "--open"], creationflags=OWN_BLACK_WINDOW)
+    old = LOG.exists() and LOG.stat().st_size < 1_000_000
+    with LOG.open("a" if old else "w", encoding="utf-8") as log:
+        code = subprocess.call([*program, "--window", *more], stdout=log,
+                               stderr=subprocess.STDOUT, creationflags=NO_BLACK_WINDOW)
+    if code:
+        said = LOG.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        tell(f"Stepclock has stopped.\n\n{said[-1] if said else ''}\n\nMore in {LOG.resolve()}")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

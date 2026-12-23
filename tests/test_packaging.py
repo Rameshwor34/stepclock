@@ -27,7 +27,13 @@ def test_everything_the_installed_scripts_use_is_copied_by_the_build():
     assert used == {"uv.exe", "version.txt", "requirements.txt", "constraints.txt"}
 
 
-@pytest.mark.parametrize("script", ["start.cmd", "try_installer.ps1"])
+def test_the_installed_program_starts_in_its_own_window():
+    import importlib.util
+    assert r'start "" env\Scripts\pythonw.exe -m stepclock.app.desktop' in text("start.cmd")
+    assert importlib.util.find_spec("stepclock.app.desktop")
+
+
+@pytest.mark.parametrize("script", ["try_installer.ps1"])
 def test_the_scripts_give_commands_that_exist(script):
     calls = re.findall(r'(?:stepclock\.exe|\$program|\$program ")\s*"?((?:app|demo)[^"\n]*)',
                        text(script))
@@ -50,3 +56,8 @@ def test_the_uninstaller_leaves_the_study_alone():
     assert re.findall(r'Name: "([^"]+)"', gone) == [
         rf"{{localappdata}}\Stepclock\{made}" for made in ("env", "python", "cache")]
     assert "PrivilegesRequired=lowest" in text("stepclock.iss")
+
+
+def test_every_file_that_the_installer_script_names_is_there():
+    icon = re.search(r"^SetupIconFile=(.+)$", text("stepclock.iss"), re.M)[1]
+    assert (FOLDER / icon.replace("\\", "/")).resolve().is_file()

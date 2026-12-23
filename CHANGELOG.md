@@ -10,12 +10,14 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - `stepclock split` also takes 23 to 28 factories, and `stepclock benchmark --part calibrate` finds error ranges that hold in new factories.
 - The benchmark shows labelled means: what you would get by averaging your own labels, without any video.
 - Choose a video on the page. The program copies it, blurs faces and shows you the copy before you add it.
-- On Windows, `Stepclock.cmd` starts the program with a double click. `stepclock app --open` does the same elsewhere.
+- On Windows, `Stepclock.cmd` starts the program with a double click, in a window of its own. Closing it stops the program, and it asks first while something runs. Elsewhere, `stepclock app --open` shows the page in the browser.
 - **This computer** on the page lists what is still missing, such as the weights.
 - `stepclock slim` makes the 5 GB weights file about 0.6 GB. `stepclock detector` gets the face detector and checks it.
 - A phone on the same Wi-Fi can send a video to the laptop, after you allow it. It goes on by itself when the connection drops.
 - Downloads of clips, the face detector and the model go on where the connection broke. The page can get the model with one click.
 - An installer for Windows that needs no administrator. It is built and tried on GitHub, and not offered for download yet.
+- Two people can label the exam of the factory study. The average counts as the truth, and the page shows each of them where to look again.
+- `stepclock benchmark --part exam` runs the five tests of the paper in their fixed order and stops at the first failure.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
 
@@ -25,6 +27,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - A second person could see the first person's times for a moment before the second labelling.
 
 ### Different results
+- `stepclock benchmark --part calibrate` now needs `--method`, so that the method is fixed before the exam. The exam of the paper study needs the labels of two people.
 - `stepclock pilot` asks for proof that the program and the stopwatch agree within 5%, with 40 timed cycles in place of 20. Before, a tool that was 5% wrong passed half the time.
 - With the small weights file, features made on a processor can differ in the last digits. On a graphics card they stay the same.
 - Ranges over factories are wider than in 0.1.0, about 1.6 times with 5 factories. For errors, the table shows the typical job and not the plain mean.

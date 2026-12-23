@@ -18,13 +18,16 @@ $Uv = Join-Path $App "uv.exe"
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $Home_ "python"
 $env:UV_CACHE_DIR = Join-Path $Home_ "cache"
 $Version = (Get-Content (Join-Path $App "version.txt") -Raw).Trim()
+$Wheel = (Get-ChildItem (Join-Path $App "stepclock-*.whl") | Select-Object -First 1).FullName
+# The checksum too, so that a newer build with the same version number is not skipped.
+$Ready = "$Version $((Get-FileHash $Wheel -Algorithm SHA256).Hash)"
 
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Green }
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (code $LASTEXITCODE)" } }
 
 try {
     New-Item -ItemType Directory -Force $Home_ | Out-Null
-    if ((Test-Path $Stamp) -and ((Get-Content $Stamp -Raw).Trim() -eq $Version)) { exit 0 }
+    if ((Test-Path $Stamp) -and ((Get-Content $Stamp -Raw).Trim() -eq $Ready)) { exit 0 }
 
     Write-Host "Stepclock $Version gets ready. This happens once and needs the internet."
     Write-Host "With an NVIDIA card it downloads about 3 GB. If it stops, start Stepclock again."
@@ -43,8 +46,7 @@ try {
     Check "Getting PyTorch"
 
     Step "3 of 4  Stepclock and the other packages"
-    $wheel = (Get-ChildItem (Join-Path $App "stepclock-*.whl") | Select-Object -First 1).FullName
-    & $Uv pip install --python $Python $wheel --reinstall-package stepclock `
+    & $Uv pip install --python $Python $Wheel --reinstall-package stepclock `
         -c (Join-Path $App "requirements.txt") -c (Join-Path $App "constraints.txt")
     Check "Getting the packages"
 
@@ -60,8 +62,8 @@ try {
     }
 
     & $Uv cache clean --quiet       # what a broken download left is only useful until here
-    Set-Content $Stamp $Version
-    Write-Host "`nReady. The page opens in your browser." -ForegroundColor Green
+    Set-Content $Stamp $Ready
+    Write-Host "`nReady. Stepclock opens now." -ForegroundColor Green
     exit 0
 } catch {
     Write-Host "`n$_" -ForegroundColor Red

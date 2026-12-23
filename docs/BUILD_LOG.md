@@ -334,3 +334,37 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Limits.** The phone warns once, because the laptop makes its own certificate. It has not been tried with a real phone yet.
 
 **Word to know: QR code.** A picture that holds a text, here the address and the code.
+
+## 32. Two people and one truth
+
+**What.** In the factory study two people label the exam. The average of both counts as the truth.
+
+**Why.** One person's clicks are an opinion. If the program is measured against one person, nobody can say who is wrong.
+
+**How it works.** Neither person sees the other's times or a guess of the model. Where they are more than half a second apart, the page tells both to look again, and gives only the place and not the answers. Every first answer stays stored. How much people differ is always measured on those first answers, because after a second look they agree better than they really do. If they differ too much, the step sheet is unclear. It may be fixed once. After that the job leaves the study.
+
+**Word to know: ground truth.** What a measurement is compared with. It is only as good as the way it was made.
+
+## 33. Five tests in a fixed order
+
+**What.** The factory exam answers five questions, one after the other, and stops at the first no.
+
+**Why.** Ask twenty questions, and one yes will come by luck. So the questions and their order are written down before the exam.
+
+**How it works.** The first asks whether 10 labelled repeats are enough to book less than 5% of the time on the wrong step. The second asks whether the program beats a plain average. Then come 5, 3 and 1 labels. Because it stops at the first no, each question may use the usual 5% risk. We tried it with 1,500 made-up studies of a tool that sits exactly on the limit. About 1 in 20 passed, as it should be. The report also leaves out each factory once, to show whether a single one decides the result.
+
+**Found on the way.** A loop overwrote the name of the chosen method, so the tests would have judged the wrong one. A test that runs the whole study found it.
+
+**Word to know: fixed-sequence test.** Several questions in an order that was set before. After the first no, the rest is not asked.
+
+## 34. A window of its own
+
+**What.** On Windows, a double click opens Stepclock like any other program. No browser tab and no black window.
+
+**Why.** People close browser tabs without thinking, and a black window looks like something is broken.
+
+**How it works.** It is the same page as before, drawn by WebView2, a part of Windows. The page has no more rights than in a browser. Closing the window stops the program. While an exam, a video or a download still runs, it asks first. If the start fails, a small message says why.
+
+**Checked how.** GitHub's Windows computer starts it, takes a picture of the window, closes it, and checks that nothing goes on unseen.
+
+**Word to know: WebView.** A piece of a browser inside another program.

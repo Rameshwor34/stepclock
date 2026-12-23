@@ -1,5 +1,5 @@
 @echo off
-rem Double-click this file to start Stepclock. Close the black window to stop it.
+rem Double-click this file to start Stepclock. Close its window to stop it.
 title Stepclock
 cd /d "%~dp0"
 if not exist .venv\Scripts\stepclock.exe (
@@ -7,5 +7,4 @@ if not exist .venv\Scripts\stepclock.exe (
   pause
   exit /b 1
 )
-.venv\Scripts\stepclock.exe app --open
-if errorlevel 1 pause
+start "" .venv\Scripts\pythonw.exe -m stepclock.app.desktop

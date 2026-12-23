@@ -209,7 +209,7 @@ def forget(a):
 
 def app(a):
     from .app.launch import start
-    start(_work(a), a.port, a.open)
+    start(_work(a), a.port, a.open, a.window)
 
 
 def demo(a):
@@ -401,6 +401,8 @@ def parser():
     c = command(app, "app", "Open the page for labelling and review")
     c.add_argument("--port", type=int, default=8321)
     c.add_argument("--open", action="store_true", help="also open it in the browser")
+    c.add_argument("--window", action="store_true",
+                   help="in a window of its own, on Windows. Closing it stops the program")
     c = command(learn, "learn", "Train on your labels and time the rest of the videos")
     c.add_argument("job")
     c.add_argument("--method", default="step model", choices=["step model", "matching"])

@@ -25,7 +25,7 @@ Expand-Archive build\uv\uv.zip build\uv\open
 Copy-Item (Get-ChildItem build\uv\open -Recurse -Filter uv.exe | Select-Object -First 1).FullName $files
 Get-ChildItem build\uv\open -Recurse -Filter "LICENSE*" | ForEach-Object { Copy-Item $_.FullName "$files\uv-$($_.Name).txt" }
 
-Copy-Item requirements.txt, constraints.txt, packaging\windows\start.cmd, packaging\windows\first_start.ps1, packaging\windows\stepclock.ico $files
+Copy-Item requirements.txt, constraints.txt, packaging\windows\start.cmd, packaging\windows\first_start.ps1, stepclock\app\static\stepclock.ico $files
 Set-Content "$files\version.txt" $version
 
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

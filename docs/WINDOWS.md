@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Weights
 
 This gets 5.15 GB from Meta. If the download stops, run it again and it goes on where it was. **This computer** on the page has a button that does the same. The script then compares the checksum and writes `weights\vitl.small.pt`, about 0.6 GB, with only the part that the program uses. The big file is not needed after that.
 
-To start the program, double-click `Stepclock.cmd` in the project folder. The page opens in your browser. Close the black window to stop.
+To start the program, double-click `Stepclock.cmd` in the project folder. It opens in a window of its own, and closing that window stops it. If something still runs, it asks first. Messages go to `stepclock.log` in the same folder. An older Windows without WebView2 shows the page in your browser instead, with a black window to close.
 
 ## 4. Clips to look at
 

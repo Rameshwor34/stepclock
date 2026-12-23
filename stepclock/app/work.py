@@ -1,4 +1,5 @@
 """What the program does with your data folder. The command line and the web page both use this."""
+import functools
 import os
 import re
 import shutil
@@ -39,6 +40,17 @@ def git_commit() -> str | None:
         return None
 
 
+def _long(f):
+    @functools.wraps(f)
+    def counted(self, *args, **kwargs):
+        self.long += 1
+        try:
+            return f(self, *args, **kwargs)
+        finally:
+            self.long -= 1
+    return counted
+
+
 class Work:
     def __init__(self, root="data", encoder="vitl", weights=None, dev="cpu", batch=8):
         self.root = Path(root).resolve()
@@ -49,6 +61,7 @@ class Work:
         self.store = Store(self.root / "labels" / "stepclock.sqlite")
         self.encoder, self.weights, self.dev, self.batch = encoder, weights, dev, batch
         self.net, self.busy = None, threading.Lock()
+        self.long = 0                                       # learning and exams that run now
         self.errors: dict[int, str] = {}
         self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
                         for what in ("weights", "detector")}
@@ -204,6 +217,13 @@ class Work:
                 out[v["id"]] = sorted(rs, key=lambda r: r.start)
         return out
 
+    def at_work(self) -> bool:
+        """Would closing the program now lose something?"""
+        return (self.long > 0 or self.busy.locked()
+                or any(g["state"] == "working" for g in self.getting.values())
+                or any(state == "blurring" for state, _ in self.arriving.values()))
+
+    @_long
     def learn(self, job: str, method="step model", rounds=300, videos=None) -> dict:
         """Train on every approved repeat outside the exam, then time the rest of the videos."""
         sheet = self.store.job(job)
@@ -254,6 +274,7 @@ class Work:
         from ..ready import ready
         return ready(self, job)
 
+    @_long
     def exam(self, job: str, rounds=300, allow_seen=False, anyway=False) -> str:
         """The one-time exam. anyway: open it although something of the plan is missing."""
         sheet = self.store.job(job)

@@ -70,6 +70,13 @@ jobs:
           path: dist/*.exe
           retention-days: 14
           if-no-files-found: error
+      - uses: actions/upload-artifact@v6     # how the window looked
+        if: always()
+        with:
+          name: window
+          path: dist/window.png
+          retention-days: 14
+          if-no-files-found: ignore
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 20

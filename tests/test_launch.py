@@ -86,4 +86,4 @@ def test_the_page_can_say_what_this_computer_lacks(tmp_path, monkeypatch):
 
 def test_the_file_to_double_click_starts_the_right_program():
     text = Path("Stepclock.cmd").read_text()
-    assert r".venv\Scripts\stepclock.exe app --open" in text and "%~dp0" in text
+    assert r".venv\Scripts\pythonw.exe -m stepclock.app.desktop" in text and "%~dp0" in text

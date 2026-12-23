@@ -5,6 +5,7 @@ computer with a real study, because it checks what the uninstaller does to the d
 $ErrorActionPreference = "Stop"
 if (-not $env:GITHUB_ACTIONS) { throw "This is only for the automatic tests" }
 Set-Location (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
+$here = (Get-Location).Path
 $setup = (Get-ChildItem dist\Stepclock-*-setup.exe | Select-Object -First 1).FullName
 $app = Join-Path $env:LOCALAPPDATA "Programs\Stepclock"
 $home_ = Join-Path $env:LOCALAPPDATA "Stepclock"
@@ -37,6 +38,36 @@ try {
     Must ((Invoke-WebRequest "http://127.0.0.1:8399/" -UseBasicParsing).Content -match "First test") "the page is complete"
 } finally {
     Get-Process stepclock, python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$home_*" } | Stop-Process -Force
+}
+Start-Sleep 2
+
+# The way a person starts it: the last line of start.cmd, with the made-up study.
+Must ((Get-Content "$app\start.cmd" -Raw) -match "pythonw\.exe -m stepclock\.app\.desktop") "a double click starts the window"
+$own = Start-Process "$home_\env\Scripts\pythonw.exe" "-m stepclock.app.desktop --data data-demo --encoder tiny --port 8398" -PassThru
+$null = $own.Handle       # without this line PowerShell forgets the exit code
+function Window { Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Stepclock" } | Select-Object -First 1 }
+try {
+    foreach ($i in 1..60) { if (Window) { break }; if ($own.HasExited) { break }; Start-Sleep 1 }
+    Must (Window) "Stepclock has a window of its own"
+    Start-Sleep 8
+    try {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+        [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+        $picture.Save("$here\dist\window.png")
+    } catch { Write-Host "no picture of the window: $_" }
+    Must (Test-Path "$home_\data-demo\window\EBWebView") "the page is drawn by WebView2"
+    Must ((Invoke-RestMethod "http://127.0.0.1:8398/about").program -eq "Stepclock") "the program answers behind it"
+    (Window).CloseMainWindow() | Out-Null
+    Must ($own.WaitForExit(30000)) "closing the window stops the program"
+    Must ($own.ExitCode -eq 0) "and it ends without an error"
+    $free = $false
+    try { Invoke-RestMethod "http://127.0.0.1:8398/about" -TimeoutSec 3 | Out-Null } catch { $free = $true }
+    Must $free "nothing goes on unseen"
+} finally {
+    if (Test-Path "$home_\stepclock.log") { Get-Content "$home_\stepclock.log" }
+    Get-Process stepclock, python, pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$home_*" } | Stop-Process -Force
 }
 Start-Sleep 2
 

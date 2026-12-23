@@ -20,6 +20,8 @@ jobs:
       - run: pip install pip-audit==2.10.1
       # CVE-2026-137940: Pillow can crash in ImageMath on a crafted picture. We never use ImageMath
       # and Pillow opens no file here. No fixed version existed on 2026-12-23. Remove this then.
+      # Without the words behind the semicolon, so that the packages for Windows are looked at too.
+      - run: sed 's/ *;.*//' requirements.txt constraints.txt > all.txt
       - run: >
-          pip-audit -r requirements.txt -r constraints.txt --disable-pip --no-deps
+          pip-audit -r all.txt --disable-pip --no-deps
           --ignore-vuln CVE-2026-137940
