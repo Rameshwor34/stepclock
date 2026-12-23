@@ -22,22 +22,21 @@ def match(pred, truth, least=.5) -> list[tuple[int, int]]:
     return sorted(out, key=lambda x: x[1])
 
 
-def _step_times(pairs) -> dict:
-    """Is the mean time of each step right? pairs: (found, true) repeats with the same steps.
+def step_times(pred, true) -> dict:
+    """Is the mean time of each step right? Both are lists of {step: seconds}, one per repeat.
 
     An edge that is always late by the same amount makes one step too long and the next too short.
     The time of the whole repeat stays right, and so does the median over all edges. Only the mean
     of each step shows it, and that mean is what goes into the sheet.
     """
-    pairs = [(p.step_times(), t.step_times()) for p, t in pairs if set(p.ends) == set(t.ends)]
-    if not pairs:
+    if not pred or not true:
         return {"step_error_s": {}, "step_error_pct": {}, "misbooked_pct": float("nan")}
-    steps = sorted(set.intersection(*(set(t) for _, t in pairs)))
-    true = {k: float(np.mean([t[k] for _, t in pairs])) for k in steps}
-    off = {k: float(np.mean([p[k] for p, _ in pairs])) - true[k] for k in steps}
-    return {"step_error_s": off, "step_error_pct": {k: 100 * off[k] / true[k] for k in steps},
+    steps = sorted(set.intersection(*map(set, pred), *map(set, true)))
+    mean = {k: float(np.mean([t[k] for t in true])) for k in steps}
+    off = {k: float(np.mean([p[k] for p in pred])) - mean[k] for k in steps}
+    return {"step_error_s": off, "step_error_pct": {k: 100 * off[k] / mean[k] for k in steps},
             # Each misplaced second is missing in one step and too much in another: count it once.
-            "misbooked_pct": 50 * sum(map(abs, off.values())) / sum(true.values())}
+            "misbooked_pct": 50 * sum(map(abs, off.values())) / sum(mean.values())}
 
 
 def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
@@ -52,16 +51,19 @@ def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
     odd |= {i for i, p in enumerate(pred) for t in truth
             if t.kind != "normal" and t.start <= (p.start + p.end) / 2 <= t.end}
 
-    off, inner, missed, invented = {}, [], 0, 0
+    off: dict[int, list[float]] = {}
+    inner, edges, missed, invented = [], [], 0, 0
     for i, j in normal:
         p, t = pred[i], truth[j]
         off.setdefault(0, []).append(p.start - t.start)
+        edges.append((abs(p.start - t.start), p.doubt.get(0)))
         last = max(t.ends)
         for k in t.ends:
             if k not in p.ends:
                 missed += 1
                 continue
             off.setdefault(k, []).append(p.ends[k] - t.ends[k])
+            edges.append((abs(p.ends[k] - t.ends[k]), p.doubt.get(k)))
             if k != last:
                 inner.append(p.ends[k] - t.ends[k])
         invented += len(set(p.ends) - set(t.ends))
@@ -80,6 +82,7 @@ def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
                   if j not in partner and t.kind == "normal")
     invented += sum(len(p.ends) for i, p in enumerate(pred) if i not in used | odd)
     count = sum(t.kind == "normal" for t in truth)
+    whole = [(pred[i], truth[j]) for i, j in normal if set(pred[i].ends) == set(truth[j].ends)]
     return {
         "missed_per_100": 100 * missed / count if count else float("nan"),
         "invented_per_100": 100 * invented / count if count else float("nan"),
@@ -89,9 +92,10 @@ def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
         "edge_median": float(np.median(every)) if len(every) else float("nan"),
         "edge_worst_tenth": float(np.quantile(every, .9)) if len(every) else float("nan"),
         "inner_median": float(np.median(np.abs(inner))) if inner else float("nan"),
-        **_step_times([(pred[i], truth[j]) for i, j in normal]),
+        **step_times([p.step_times() for p, _ in whole], [t.step_times() for _, t in whole]),
         "bias": {k: float(np.mean(v)) for k, v in sorted(off.items())},
         "missed_steps": missed, "invented_steps": invented,
+        "edges": edges,                 # (how far off, the doubt that the method gave)
     }
 
 

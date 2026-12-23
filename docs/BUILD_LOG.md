@@ -226,3 +226,25 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Checked how.** An HTML checker and an accessibility checker find nothing on the three pages. Contrast is at least 4.5 to 1 for all text, except in the few pixels where two thick lines cross. The buttons were pressed by script, and on the published site by hand.
 
 **Word to know: contrast ratio.** How much lighter one colour is than the other, from 1 to 21. The usual limit for text is 4.5.
+
+## 23. A door that other web pages could open
+
+**What.** The program now refuses every change that does not come from its own page.
+
+**Why.** The page runs on your computer at `127.0.0.1`. Any other page open in the same browser can send requests there. Most are stopped by the browser, because they carry data. Opening the exam carries none, so a stranger's page could have used up your one-time exam. Nobody did this. We found it by reading the code with that question in mind, and a test showed that it worked.
+
+**How it works.** A browser names the page that sends a change. If that is not our own address, the answer is "no" and nothing happens. The page can also no longer be shown inside another page, and it may load nothing from the internet.
+
+**Word to know: cross-site request forgery.** Another site makes your browser press a button for you.
+
+## 24. Ranges that a new factory can trust
+
+**What.** Three things for the factory study: a split with 10 calibration factories, a range around each edge that was tested on them, and a new opponent called labelled means.
+
+**Why.** The model says "0.12 seconds of doubt" for an edge. Nobody had checked that. On made-up jobs, 90% of the edges needed 2 to 4 times the doubt. With ordinary, well-behaved errors 1.6 would be enough, so the model is too sure of itself.
+
+**How it works.** In each calibration factory the program finds the smallest multiplier that has 90% of the edges inside, and then takes the largest of the ten. If a new factory resembles them, this is enough in at least 10 of 11 cases. The exam then counts in how many factories it really was. It refuses to start when the calibration came from other code or settings.
+
+**The opponent to fear.** Whoever labels ten repeats can simply average them. That needs no video and no model. The table shows this beside the program, whoever wins.
+
+**Word to know: calibration.** Checking a stated certainty against what really happened, and correcting it.

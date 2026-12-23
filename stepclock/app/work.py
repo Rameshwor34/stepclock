@@ -186,7 +186,7 @@ class Work:
         s = result["exam"][result["chosen"]]
         self.store.finish_exam(opened[0], {
             "method": result["chosen"], "verdict": result["verdict"], "encoder": self.encoder,
-            **{k: v for k, v in s.items() if k != "bias"}, "bias": s["bias"]})
+            **{k: v for k, v in s.items() if k != "edges"}})
         (self.runs / f"{job}.exam{opened[0]:04d}.md").write_text(text, encoding="utf-8")
         return text
 

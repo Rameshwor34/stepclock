@@ -258,14 +258,17 @@ def benchmark(a):
         raise ValueError("tag the frozen commit before opening the factory exam")
     work = _work(a)
     out = work.runs / f"factories-{a.part}-{commit}.json"
-    result = evaluate(work, groups, a.part, a.rounds, commit)
+    ranges = work.runs / f"factories-calibrate-{commit}.json"
+    calibration = json.loads(ranges.read_text(encoding="utf-8")) if ranges.exists() else None
+    result = evaluate(work, groups, a.part, a.rounds, commit, calibration=calibration)
     out.write_text(json.dumps(clean(result), indent=2, allow_nan=False), encoding="utf-8")
     print("The typical job, and the 95% range over whole factories.")
-    print("| Labels | Method | Repeat error, % | Median edge, s | Jobs within limits |")
-    print("|---|---|---|---|---|")
+    print("| Labels | Method | Time on the wrong step, % | Repeat error, % | Median edge, s "
+          "| Repeats found, % | Ranges hold |")
+    print("|---|---|---|---|---|---|---|")
     for record in result["summary"]:
         cells = [str(record["labels"]), record["method"]]
-        for key in ("repeat_error_pct", "edge_median"):
+        for key in ("misbooked_pct", "repeat_error_pct", "edge_median"):
             v = record[key]
             if v is None:
                 cells.append("n/a")
@@ -273,8 +276,15 @@ def benchmark(a):
                 cells.append(f"{v['mean']:.2f} (one factory, no range)")
             else:
                 cells.append(f"{v['mean']:.2f} ({v['low']:.2f} to {v['high']:.2f})")
-        cells.append(f"{record['within_limits']} of {record['jobs']}")
+        found, hold = record["found_pct"], record["ranges_hold"]
+        cells += ["given" if found is None else f"{found:.0f}",
+                  "n/a" if hold is None else f"{hold} of {record['jobs']}"]
         print("| " + " | ".join(cells) + " |")
+    for r in result.get("ranges", []):
+        unit = "multiplier of the doubt" if r["kind"] == "doubt" else "seconds, one fixed width"
+        size = "no range, nothing was found in one factory" if r["size"] is None else (
+            f"{r['size']:.2f} ({unit})")
+        print(f"Range with {r['labels']} labels, {r['method']}: {size}")
     print(out)
 
 
@@ -295,13 +305,13 @@ def parser():
             c.add_argument("--batch", type=int, default=8, help="windows at a time on the GPU")
         return c
 
-    c = sub.add_parser("split", help="Draw the 10/3/5 factory split once")
+    c = sub.add_parser("split", help="Draw the split of 18, or of 23 to 28, factories once")
     c.set_defaults(run=factory_split)
-    c.add_argument("factories", nargs=18)
+    c.add_argument("factories", nargs="+")
     c.add_argument("--out", default="splits/factories.json")
     c = command(benchmark, "benchmark", "Compare methods across held-out factories")
     c.add_argument("--split", default="splits/factories.json")
-    c.add_argument("--part", choices=["tune", "exam"], default="tune")
+    c.add_argument("--part", choices=["tune", "calibrate", "exam"], default="tune")
     command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
     c = command(bench, "bench", "Measure how fast this computer makes features")
     c.set_defaults(rounds=10)

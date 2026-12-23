@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from stepclock.exam import PlainAverage, decide, learning_curve, report, run
+from stepclock.exam import PlainAverage, compare, decide, learning_curve, report, run
 from stepclock.repeats import Repeat
 from stepclock.sheet import parse
 from stepclock.synthetic import made_up_features
@@ -95,6 +95,21 @@ def test_the_curve_shows_what_each_label_buys():
     assert [r["labels"] for r in c] == [1, 5]
     assert set(c[0]) == {"labels", "plain average", "matching", "average of matches", "step model"}
     assert all(np.isfinite(v) for v in c[1].values())
+
+
+def test_the_means_of_the_labelled_repeats_are_an_opponent_too():
+    """Whoever labels 3 repeats has a mean for each step already. The tool has to beat that."""
+    x, t = made_up_features(repeats=16, steps=4, seed=3)
+    odd = Repeat(t[13].start, {1: t[13].ends[1]}, "odd")
+    [row] = compare(x, t[:3], x, [*t[5:13], odd], sheet(4), counts=(3,), rounds=2)
+    s = row["labelled means"]
+    mean = [[np.mean([r.step_times()[k] for r in part]) for k in range(1, 5)]
+            for part in (t[:3], t[5:13])]
+    off = np.subtract(*mean)
+    assert s["misbooked_pct"] == pytest.approx(50 * np.abs(off).sum() / sum(mean[1]))
+    assert s["step_error_s"][2] == pytest.approx(off[1])
+    # It says nothing about where an edge is, so it gets no score there.
+    assert np.isnan([s["edge_median"], s["inner_median"], s["repeat_error_pct"]]).all()
 
 
 def test_a_wrong_step_time_is_named_at_the_top_of_the_report(result):

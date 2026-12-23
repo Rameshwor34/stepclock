@@ -4,17 +4,33 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
+
 from .exam import compare
 from .metrics.bootstrap import by_factory
+from .metrics.ranges import SHARE, calibrate, check
 from .steps.transfer import Transfer
+
+PLANS = {       # number of factories: (prefix of the draw, size of each group in order)
+    18: ("stepclock-v1/", {"learn": 10, "tune": 3, "exam": 5}),
+    # The study for the paper. Nothing is shared between jobs, so no factory is needed to learn
+    # from. Ten factories set the width of the error ranges instead, and more sit the exam.
+    **{n: ("stepclock-paper1-split/", {"tune": 3, "calibrate": 10, "exam": n - 13})
+       for n in range(23, 29)},
+}
+# These two are told where a repeat is, or never look at the video. They can find nothing.
+GIVEN = ("plain average", "labelled means")
 
 
 def split(factories):
+    """Sort the codes by a fixed hash and cut the list, so nobody can pick favourites."""
     names = sorted({f.strip() for f in factories})
-    if len(names) != 18 or not names[0] or len(factories) != 18:
-        raise ValueError("supply exactly 18 distinct nonempty factory codes")
-    names.sort(key=lambda f: hashlib.sha256(("stepclock-v1/" + f).encode()).digest())
-    return {"learn": names[:10], "tune": names[10:13], "exam": names[13:]}
+    if len(names) not in PLANS or len(names) != len(factories) or not names[0]:
+        raise ValueError("supply 18, or 23 to 28, distinct nonempty factory codes")
+    prefix, sizes = PLANS[len(names)]
+    names.sort(key=lambda f: hashlib.sha256((prefix + f).encode()).digest())
+    rest = iter(names)
+    return {group: [next(rest) for _ in range(n)] for group, n in sizes.items()}
 
 
 def load_split(path):
@@ -27,8 +43,11 @@ def load_split(path):
 
 
 def _cases(work, groups, part):
-    """One support video and one evaluation video per job within each target factory."""
+    """Calibration labels carry the split "tune": like those, they are never the exam.
+
+    One support video and one evaluation video per job within each target factory."""
     cases = []
+    wanted = "exam" if part == "exam" else "tune"
     for factory in groups[part]:
         videos = [v for v in work.store.videos() if v["factory"] == factory]
         count = len(cases)
@@ -37,11 +56,11 @@ def _cases(work, groups, part):
                 return [(v, rs) for v in videos
                         if (rs := work.store.repeats(v["id"], job, split=which, approved=1))]
 
-            support, target = labelled("learn"), labelled(part)
+            support, target = labelled("learn"), labelled(wanted)
             if not target and not support:
                 continue
             if len(support) != 1 or len(target) != 1:
-                raise ValueError(f"{factory}/{job} needs one learn and one {part} video")
+                raise ValueError(f"{factory}/{job} needs one learn and one {wanted} video")
             (a, learn), (b, truth) = support[0], target[0]
             if len(learn) != 10 or any(r.kind != "normal" for _, r in learn):
                 raise ValueError(f"{factory}/{job} needs exactly ten normal support repeats")
@@ -71,7 +90,8 @@ def aggregate(records):
     for count, method in sorted({(r["labels"], r["method"]) for r in records}):
         selected = [r for r in records if r["labels"] == count and r["method"] == method]
         summary = {"labels": count, "method": method, "jobs": len(selected)}
-        for metric in ("repeat_error_pct", "edge_median", "inner_median", "edge_worst_tenth"):
+        for metric in ("misbooked_pct", "repeat_error_pct", "edge_median", "inner_median",
+                       "edge_worst_tenth"):
             scores = {(r["factory"], r["job"]): r["scores"][metric] for r in selected}
             if len(scores) != len(selected):
                 raise ValueError("duplicate job in a factory")
@@ -80,15 +100,27 @@ def aggregate(records):
             summary[metric] = by_factory(scores, typical=above_zero) if valid else None
         summary["within_limits"] = sum(r["scores"]["repeat_error_pct"] <= 5
                                        and r["scores"]["edge_median"] <= .5 for r in selected)
-        result.append(summary)
+        result.append(summary | _finding(method, [r["scores"] for r in selected]))
     return result
 
 
-def evaluate(work, groups, part, rounds, commit):
-    if part not in ("tune", "exam") or rounds < 1:
-        raise ValueError("choose tune or exam and at least one training round")
-    store = work.store
-    training = []
+def _finding(method, scores):
+    """The condition beside the main number: are the repeats found, and do the ranges hold?"""
+    if method in GIVEN:
+        return dict.fromkeys(("found_pct", "worst_job_found_pct", "false_per_100", "ranges_hold"))
+    of = sum(s["of"] for s in scores)
+    ranges = [s["range"]["inside"] for s in scores if "range" in s]
+    return {"found_pct": 100 * sum(s["found"] for s in scores) / of,
+            "worst_job_found_pct": 100 * min(s["found"] / s["of"] for s in scores),
+            "false_per_100": 100 * sum(s["false"] for s in scores) / of,
+            "ranges_hold": sum(v >= SHARE for v in ranges) if ranges else None}
+
+
+def _shared_layers(work, groups, rounds):
+    """The first plan keeps ten factories only to train layers that every job shares."""
+    if "learn" not in groups:
+        return None
+    store, training = work.store, []
     for v in store.videos():
         if v["factory"] in groups["learn"]:
             labels = [r for job in store.jobs() for split_name in ("learn", "work")
@@ -97,7 +129,43 @@ def evaluate(work, groups, part, rounds, commit):
     missing = set(groups["learn"]) - {v["factory"] for v in store.videos()}
     if missing:
         raise ValueError(f"missing learning factories: {sorted(missing)}")
-    shared = Transfer.train(training, rounds=rounds, dev=work.dev)
+    return Transfer.train(training, rounds=rounds, dev=work.dev)
+
+
+def _rules(calibration, now):
+    """{(labels, method): range}. The calibration must come from the very same frozen program."""
+    if not calibration:
+        raise ValueError("run the part `calibrate` first. It sets the error ranges for the exam")
+    changed = [k for k, v in now.items() if calibration.get(k) != v]
+    if changed:
+        raise ValueError(f"the calibration used another {', '.join(changed)}. Run it again")
+    return {(r["labels"], r["method"]): r for r in calibration["ranges"]}
+
+
+def _ranges(records):
+    """One range for each method and number of labels, from all calibration factories."""
+    out = []
+    for count, method in sorted({(r["labels"], r["method"]) for r in records}):
+        if method in GIVEN:
+            continue
+        edges = {}
+        for r in records:
+            if (r["labels"], r["method"]) == (count, method):
+                edges.setdefault(r["factory"], []).extend(r["scores"]["edges"])
+        out.append({"labels": count, "method": method, **calibrate(edges)})
+    return out
+
+
+def evaluate(work, groups, part, rounds, commit, calibration=None):
+    """calibration: what this returned for the part `calibrate`. The exam of a plan needs it."""
+    if part not in ("tune", "calibrate", "exam") or rounds < 1:
+        raise ValueError("choose tune, calibrate or exam and at least one training round")
+    if part not in groups:
+        raise ValueError("this split has no calibration factories")
+    now = {"split": groups, "commit": commit, "encoder": work.encoder, "rounds": rounds}
+    rules = _rules(calibration, now) if part == "exam" and "calibrate" in groups else {}
+    store = work.store
+    shared = _shared_layers(work, groups, rounds)
     cases = _cases(work, groups, part)
     run_ids = {}
     if part == "exam":
@@ -111,16 +179,23 @@ def evaluate(work, groups, part, rounds, commit):
         excluded = [{"repeat": i, "kind": r.kind, "reason": store.repeat_row(i)["reason"]}
                     for i, r in truth if r.kind != "normal"]
         noise = store.noise_floor(job, videos={b["id"]})
+        usual = float(np.median([t for _, r in truth if r.kind == "normal"
+                                 for t in r.step_times().values()]))
         for row in rows:
             count = row.pop("labels")
             for method, scores in row.items():
+                if (count, method) in rules:
+                    held = check(rules[count, method], scores["edges"])
+                    scores["range"] = held | {"width_share": held["width_s"] / usual}
                 records.append({"factory": factory, "job": job, "version": sheet.version,
                                 "labels": count, "method": method, "scores": scores,
                                 "excluded": excluded, "camera": [a["camera"], b["camera"]],
                                 "noise_floor": noise,
                                 "different_worker": a["worker"] != b["worker"]})
-    return {"split": groups, "part": part, "commit": commit, "encoder": work.encoder,
-            "rounds": rounds, "runs": run_ids, "summary": aggregate(records), "jobs": records}
+    result = now | {"part": part, "runs": run_ids, "summary": aggregate(records), "jobs": records}
+    if part == "calibrate":
+        result["ranges"] = _ranges(records)
+    return result
 
 
 def clean(value):

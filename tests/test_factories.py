@@ -43,21 +43,27 @@ def test_factory_reservation_is_all_or_nothing(tmp_path):
         store.open_exam(sheet.job)
 
 
+COUNTS = {"misbooked_pct": 2, "found": 18, "of": 20, "false": 1}
+
+
 def test_aggregation_preserves_unmeasurable_jobs():
     rows = [{"factory": factory, "job": "job", "labels": 10, "method": "step model",
              "scores": {"repeat_error_pct": 3, "edge_median": value, "inner_median": .2,
-                        "edge_worst_tenth": .9}}
+                        "edge_worst_tenth": .9, **COUNTS}}
             for factory, value in [("f1", .1), ("f2", float("nan"))]]
     [s] = aggregate(rows)
     assert s["edge_median"] is None and s["within_limits"] == 1
     assert s["inner_median"]["factories"] == 2
+    assert (s["found_pct"], s["worst_job_found_pct"], s["false_per_100"]) == (90, 90, 5)
+    assert s["ranges_hold"] is None             # no calibration was done for these
 
 
 def test_the_table_says_whether_it_shows_the_typical_or_the_mean_job():
     def rows(first):
         return [{"factory": f, "job": "job", "labels": 10, "method": "step model",
                  "scores": {"repeat_error_pct": v, "edge_median": v, "inner_median": v,
-                            "edge_worst_tenth": v}} for f, v in [("f1", first), ("f2", 4.0)]]
+                            "edge_worst_tenth": v, **COUNTS}}
+                for f, v in [("f1", first), ("f2", 4.0)]]
     [s] = aggregate(rows(1.0))
     assert s["edge_median"]["kind"] == "typical" and s["edge_median"]["mean"] == pytest.approx(2)
     [s] = aggregate(rows(0.0))              # a perfect job has no logarithm

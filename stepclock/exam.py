@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import HZ
-from .metrics.edges import f1, score
+from .metrics.edges import f1, score, step_times
 from .repeats import Repeat, row, spans, to_path
 from .sheet import JobSheet
 from .steps.dtw import Warp
@@ -36,6 +36,17 @@ class PlainAverage:
 
     def place(self, start, end) -> Repeat:
         return Repeat(start, {k: start + s * (end - start) for k, s in self.shares.items()})
+
+
+def labelled_means(learn, truth, sheet: JobSheet) -> dict:
+    """The cheapest opponent: the mean step times of the labelled repeats, and no video at all.
+
+    It cannot find a repeat or an edge, so only its step times get a score.
+    """
+    def times(repeats):
+        return [r.step_times() for r in repeats if r.kind == "normal"
+                and set(r.ends) == set(sheet.names)]
+    return score([], truth) | step_times(times(learn), times(truth))
 
 
 def _inside(found, truth):
@@ -205,6 +216,7 @@ def compare(x, learn, test_x, truth, sheet, counts=(1, 3, 5, 10), rounds=300, de
             predicted[reference < 0] = -1
             scores["f1"] = {str(q): f1(predicted, reference, q) for q in (.1, .25, .5)}
             result[name] = scores
+        result["labelled means"] = labelled_means(rs, truth, sheet)
         out.append(result)
     return out
 
@@ -215,5 +227,5 @@ def learning_curve(x, learn, exam, sheet: JobSheet, counts=(1, 3, 5, 10), rounds
     if any(min(r.end, t.end) > max(r.start, t.start) for r in learn for t in exam):
         raise ValueError("learning and evaluation repeats overlap")
     rows = compare(x, learn, x, exam, sheet, counts, rounds, dev, transfer)
-    return [{k: v["inner_median"] if isinstance(v, dict) else v for k, v in result.items()}
-            for result in rows]
+    return [{k: v["inner_median"] if isinstance(v, dict) else v for k, v in result.items()
+             if k != "labelled means"} for result in rows]      # those have no edges
