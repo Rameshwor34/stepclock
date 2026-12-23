@@ -60,6 +60,8 @@ It binds to 127.0.0.1 and refuses requests under any other name.
 | `POST /videos/{id}/repeats` | Adds a labelled repeat |
 | `PATCH /edges/{id}` | Adds a correction and keeps the old value |
 | `PATCH /repeats/{id}` | Approves a repeat, or marks it odd |
+| `POST /repeats/{id}/revise` | Splits a pending guess at a supplied second or dismisses it when `at` is explicitly null |
+| `GET /jobs/{id}/summary` | The reviewed counts and per-step statistics shown beside the video |
 | `GET /jobs/{id}/sheet.xlsx` | Standard times with live formulas, every repeat, and how they were made |
 | `GET /jobs/{id}/sheet.pdf` | Printable summary of the same approved repeats, with default rating and allowance |
 | `GET /jobs/{id}/clip/{edge}` | The two seconds around one edge |

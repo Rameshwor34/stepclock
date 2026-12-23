@@ -47,12 +47,34 @@ def check(work, screenshot=None):
                                        "!document.querySelector('video').seeking")
                 if screenshot:
                     page.screenshot(path=screenshot)
+                page.on("dialog", lambda dialog: dialog.accept())
+                page.evaluate("(t) => { document.querySelector('video').currentTime = t; }",
+                              (truth[4].start + truth[4].end) / 2)
+                page.click("#divide")
+                expect(page.locator("#queue tbody tr")).to_have_count(12)
+                page.click("#dismiss")
+                expect(page.locator("#queue tbody tr")).to_have_count(6)
                 page.click("#accept")
                 expect(page.locator("#totals")).to_contain_text("5 normal")
                 page.click("#approve")
                 expect(page.locator("#totals")).to_contain_text("Approved by QA")
                 page.set_viewport_size({"width": 390, "height": 840})
                 assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                page.click("#new-job")
+                page.fill("[name=code]", "sample_job")
+                page.fill("[name=starts]", "Item arrives")
+                for i, name in enumerate(("Lift", "Place")):
+                    step = page.locator(".job-step").nth(i)
+                    step.locator("[name=name]").fill(name)
+                    step.locator("[name=ends]").fill(f"{name} ends")
+                page.click("#append-step")
+                page.locator(".job-step button").last.click()
+                assert page.evaluate("document.querySelector('dialog').scrollWidth <= "
+                                     "document.querySelector('dialog').clientWidth")
+                page.click("#save-job")
+                expect(page.locator("#job")).to_have_value("sample_job")
+                expect(page.locator("#steps button")).to_have_count(2)
+                expect(page.locator("#starts")).to_contain_text("Item arrives")
                 browser.close()
         finally:
             server.should_exit = True

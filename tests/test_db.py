@@ -177,3 +177,27 @@ def test_pilot_compares_matching_start_to_start_cycles(store, tmp_path):
     path.write_text("repeat,seconds\n21,2\n")
     with pytest.raises(ValueError, match="following"):
         compare_watch(store, "a_job", store.video_id, path)
+
+
+def test_split_is_atomic_and_retains_the_original_model_edges(store):
+    original = store.add_repeat(store.video_id, "a_job", Repeat(0, {1: 4, 2: 10}), source="model")
+    with pytest.raises(ValueError, match="inside"):
+        store.revise_guess(original, "QA", 12)
+    assert len(store.repeats(None, "a_job")) == 1
+    first, second = store.revise_guess(original, "QA", 6)
+    store.clear_guesses(store.video_id, "a_job")
+    assert store.repeats(None, "a_job", approved=1) == []
+    assert store.repeats(None, "a_job", source="person") == []
+    [(i, left), (j, right)] = store.repeats(None, "a_job")
+    assert (i, j) == (first, second)
+    assert left.end == right.start == 6 and right.end == 10
+    assert left.ends[1] == pytest.approx(2.4)
+    assert store.edges(original)[1]["seconds"] == 4
+    assert store.edges(second)[0]["who"] == "QA"
+    with pytest.raises(ValueError, match="pending"):
+        store.revise_guess(original, "QA", 2)
+    store.review(first, approved=1)
+    with pytest.raises(ValueError, match="pending"):
+        store.revise_guess(first, "QA")
+    store.revise_guess(second, "QA")
+    assert [i for i, _ in store.repeats(None, "a_job")] == [first]

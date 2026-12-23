@@ -16,9 +16,35 @@
     </nav>
     <label>Video <select id="video"></select></label>
     <label>Job <select id="job"></select></label>
+    <button id="new-job">New job</button>
     <label>Your initials <input id="who" size="4" maxlength="12" autocomplete="off"></label>
   </header>
   <p id="message" role="status"></p>
+  <dialog id="job-dialog" aria-labelledby="job-title">
+    <form id="job-form">
+      <h2 id="job-title">Create a step sheet</h2>
+      <label>Job code
+        <input name="code" required pattern="[a-z0-9_]+" maxlength="60"
+          title="Use lowercase letters, numbers or underscores" placeholder="pack_shirt" autofocus>
+      </label>
+      <label>What do you see when a repeat starts?
+        <input name="starts" required maxlength="300" placeholder="The hand touches the next shirt">
+      </label>
+      <fieldset>
+        <legend>Steps in order</legend>
+        <div id="job-steps"></div>
+        <button type="button" id="append-step">Add step</button>
+      </fieldset>
+      <label>Reasons to exclude a repeat, one per line
+        <textarea name="reasons" rows="2" placeholder="Dropped item"></textarea>
+      </label>
+      <p id="job-error" role="alert"></p>
+      <div class="bar">
+        <button type="submit" id="save-job">Save and label</button>
+        <button type="button" id="cancel-job">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <main>
     <section id="watch">
@@ -33,6 +59,7 @@
       </div>
       <details id="add">
         <summary>Add a video</summary>
+        <p class="hint">Only add reviewed footage. This form does not blur faces.</p>
         <form id="add-form">
           <label>File in the data folder <input name="path" placeholder="raw/video.mp4" required></label>
           <label>Consent number, or the public data set <input name="consent" required></label>
@@ -83,6 +110,8 @@
         <button id="accept">Repeat is right <kbd>Enter</kbd></button>
         <button id="next">Next <kbd>N</kbd></button>
         <button id="strange">Odd <kbd>X</kbd></button>
+        <button id="divide">Split here <kbd>S</kbd></button>
+        <button id="dismiss">Dismiss guess <kbd>D</kbd></button>
       </div>
       <div class="scroll"><table id="queue"></table></div>
     </section>

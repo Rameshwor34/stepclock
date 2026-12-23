@@ -64,7 +64,7 @@ async function loadVideos() {
 async function loadJobs() {
   jobs = await ask("/jobs");
   options($("job"), jobs.map((j) => [j.job, j.job.replaceAll("_", " ")]));
-  if (!jobs.length) say("No step sheet yet. Add one with: stepclock job configs/jobs/your_job.yaml");
+  if (!jobs.length) say("Choose New job to define the steps and their end cues.");
 }
 
 function useVideo() {
@@ -73,6 +73,7 @@ function useVideo() {
 }
 
 function useJob() {
+  current = null;
   job = jobs.find((j) => j.job === $("job").value) ?? null;
   if (!job) return;
   labeller = new Labeller(job.steps);
@@ -80,6 +81,7 @@ function useJob() {
   options($("reason"), [...job.odd_when, "something else"].map((x) => [x, x]));
   $("pdf").href = `/jobs/${job.job}/sheet.pdf`;
   $("sheet").href = `/jobs/${job.job}/sheet.xlsx`;
+  drawSteps();
   return refresh();
 }
 
@@ -187,8 +189,10 @@ function drawQueue() {
     return tr;
   }));
   const left = new Set(queue.map((e) => e.repeat.id)).size;
-  $("question").textContent = current?.repeat.reason?.startsWith("Check for step ")
-    ? current.repeat.reason + ". Was it skipped? Review before accepting." : "";
+  const reason = current?.repeat.reason ?? "";
+  $("question").textContent = reason.startsWith("Check for step ")
+    ? reason + ". Was it skipped? Review before accepting." : reason;
+  $("divide").disabled = $("dismiss").disabled = !current;
   $("now").textContent = current ? `${edgeName(current)}, at ${clock(current.seconds)}`
     : left ? `${left} repeats to check. The most doubtful edge comes first.`
       : "Nothing to check. Press Learn after you have labelled some repeats.";
@@ -275,6 +279,20 @@ const settle = (body) => safely(async () => {
 });
 const accept = settle({ approved: true });
 const strange = settle({ approved: true, kind: "odd", reason: "marked in review" });
+const revise = (split) => safely(async () => {
+  if (!current) return;
+  const at = split ? now() : null;
+  const id = current.repeat.id;
+  player.pause();
+  const prompt = split ? `Split this guess at ${clock(at)}? Check both new sets of edges.`
+    : "Remove this false detection from the review queue?";
+  if (!window.confirm(prompt)) return;
+  const { proposals } = await ask(`/repeats/${id}/revise`, "POST", { who: who(), at });
+  current = null;
+  await refresh();
+  choose(queue.find((edge) => edge.repeat.id === proposals[0]) ?? queue[0]);
+});
+const divide = revise(true), dismiss = revise(false);
 
 const learn = safely(async () => {
   $("learn").disabled = true;
@@ -292,6 +310,63 @@ const approve = safely(async () => {
   say(`The sheet now says: approved by ${r.approved_by}.`);
 });
 
+// ---- create a job without leaving the video ----
+const dialog = $("job-dialog");
+const stepList = $("job-steps");
+function appendStep() {
+  const row = make("div", undefined, { className: "job-step" });
+  const field = (name, placeholder, maxLength) => {
+    const input = make("input", undefined, { name, placeholder, maxLength, required: true });
+    input.setAttribute("aria-label", placeholder);
+    return input;
+  };
+  const remove = make("button", "Remove", { type: "button" });
+  remove.onclick = () => { if (stepList.childElementCount > 1) row.remove(); };
+  const optional = make("label");
+  optional.append(make("input", undefined, { type: "checkbox", name: "optional" }), " Optional");
+  row.append(field("name", "Step name", 80), field("ends", "Visible end cue", 300), optional, remove);
+  stepList.append(row);
+  return row.querySelector("input");
+}
+$("new-job").onclick = () => {
+  player.pause();
+  $("job-form").reset();
+  $("job-error").textContent = "";
+  stepList.replaceChildren();
+  appendStep();
+  appendStep();
+  dialog.showModal();
+};
+$("append-step").onclick = () => appendStep().focus();
+$("cancel-job").onclick = () => dialog.close();
+$("job-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const data = new FormData(e.target);
+  const code = data.get("code");
+  const steps = [...stepList.children].map((row, i) => ({
+    id: i + 1, name: row.querySelector("[name=name]").value.trim(),
+    ends: row.querySelector("[name=ends]").value.trim(),
+    may_skip: row.querySelector("[name=optional]").checked,
+  }));
+  $("save-job").disabled = true;
+  try {
+    if (jobs.some((j) => j.job === code)) throw new Error("That job code is already in use.");
+    if (steps.at(-1).may_skip) throw new Error("The last step must mark the end of the repeat.");
+    await ask(`/jobs/${code}`, "PUT", {
+      job: code, version: 1, repeat_starts: data.get("starts").trim(), steps,
+      odd_when: data.get("reasons").split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+    });
+    await loadJobs();
+    $("job").value = code;
+    dialog.close();
+    mode = "label";
+    await useJob();
+    await setMode(mode);
+    if (!video()) say("Add a reviewed video below the player to start labelling.");
+  } catch (error) { $("job-error").textContent = error.message; }
+  finally { $("save-job").disabled = false; }
+};
+
 // ---- buttons and keys ----
 const setMode = safely(async (m) => {
   mode = m;
@@ -304,7 +379,7 @@ const setMode = safely(async (m) => {
 const play = () => { stopAt = null; if (player.paused) player.play(); else player.pause(); };
 const move = (by) => jump(player.currentTime + by);
 
-const clicks = { play, begin, odd, undo, learn, approve, around, here, accept, next, strange };
+const clicks = { play, begin, odd, undo, learn, approve, around, here, accept, next, strange, divide, dismiss };
 for (const [id, f] of Object.entries(clicks)) $(id).onclick = () => f();
 $("mode-label").onclick = () => setMode("label");
 $("mode-review").onclick = () => setMode("review");
@@ -332,10 +407,10 @@ $("add-form").onsubmit = safely(async (e) => {
 
 const keys = {
   label: { s: begin, o: odd, Backspace: undo },
-  review: { p: around, e: here, Enter: accept, n: next, x: strange },
+  review: { p: around, e: here, Enter: accept, n: next, x: strange, s: divide, d: dismiss },
 };
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.matches("input, select, textarea")) return;
   let f = keys[mode][e.key] ?? keys[mode][e.key.toLowerCase()];
   if (e.key === " ") f = play;

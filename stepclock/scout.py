@@ -1,5 +1,8 @@
 """Look for repeated motion before committing to a job. No labels or approval required."""
+import json
+import os
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 
@@ -7,6 +10,19 @@ from . import HZ
 from .features.extract import MODELS
 from .steps.period import period
 from .steps.transfer import discover
+
+
+def viewer(result, clip, destination):
+    """Reference a local video. Escape filenames for both URL and script contexts."""
+    template = Path(__file__).parent / "app" / "static" / "scout.html"
+    clip = Path(clip).resolve()
+    try:
+        src = quote(Path(os.path.relpath(clip, destination.parent.resolve())).as_posix())
+    except ValueError:  # Windows drives can differ.
+        src = clip.as_uri()
+    data = json.dumps({**result, "src": src}, allow_nan=False).replace("<", "\\u003c")
+    html = template.read_text(encoding="utf-8").replace("/*STUDY*/null", data)
+    destination.write_text(html, encoding="utf-8")
 
 
 def inspect_features(x, seconds, name):

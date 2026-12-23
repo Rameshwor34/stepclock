@@ -67,12 +67,16 @@ def blur(a):
 
 def scan(a):
     from .scout import scan as inspect_clips
+    from .scout import viewer
     folder = Path(a.data) / "scout"
     print("Unverified motion matches only. Check the clip before defining a job.")
-    for result in inspect_clips(a.files, folder, a.encoder, a.weights or f"weights/{a.encoder}.pt",
-                                _dev(a.dev), a.batch):
+    results = inspect_clips(a.files, folder, a.encoder, a.weights or f"weights/{a.encoder}.pt",
+                            _dev(a.dev), a.batch)
+    for clip, result in zip(a.files, results, strict=True):
         out = folder / f"{result['sha256'][:24]}.{a.encoder}.json"
         out.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        viewer(result, clip, out.with_suffix(".html"))
+        print(f"Review locally: {out.with_suffix('.html')}")
         print(f"{result['file']}  {result['rows']} x {result['width']}  "
               f"period {result['period_s']} s  {result['windows']} matches  {out}", flush=True)
 

@@ -62,6 +62,10 @@ class Approval(BaseModel):
     who: str = Field(min_length=1)
 
 
+class Revision(Approval):
+    at: float | None
+
+
 def make_app(work: Work) -> FastAPI:
     app = FastAPI(title="Stepclock")
     # A page on the internet must not reach this server through a trick with its own address.
@@ -152,6 +156,10 @@ def make_app(work: Work) -> FastAPI:
     def remove(id_: int):
         store.remove_repeat(id_)
         return {"removed": id_}
+
+    @app.post("/repeats/{id_}/revise")
+    def revise(id_: int, b: Revision):
+        return {"proposals": store.revise_guess(id_, b.who, b.at)}
 
     @app.patch("/edges/{id_}")
     def correct(id_: int, b: Correction):

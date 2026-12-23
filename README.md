@@ -86,6 +86,8 @@ Stepclock checks the model's SHA-256 against the OpenCV Zoo file pointer before 
 
 ## Use it on a job
 
+Start `stepclock app` and open [Stepclock](http://127.0.0.1:8321). Choose **New job**, give each step a visible end cue and save. Use **Add a video** below the player to register a reviewed copy already in your data folder. The command-line workflow below also accepts YAML step sheets.
+
 ```
 stepclock scout data/raw/*.mp4                 # contact sheets, to look for a job that repeats
 stepclock job configs/jobs/your_job.yaml       # what the steps are and where each one ends
@@ -102,7 +104,9 @@ In PowerShell, `*` is not expanded for programs, so use `stepclock scout (Get-Ch
 
 In Review, choose **PDF sheet** for a printable summary using rating 1.00 and allowance 12%. Choose **Excel sheet** to enter your own values and inspect each repeat. Changes in Excel stay in that file. Export again after corrections or approval.
 
-- `stepclock scan data-scout/raw/example.blurred.mp4 --data data-scout` checks the feature clock, estimates the motion period and lists unverified matches outside the labelling database. Cached features and results stay under `data-scout/scout`. They need separate cleanup.
+Use **N** to select a pending edge. If a prediction spans two repeats, pause at their boundary and press **S**. Check every edge of both new proposals before accepting. The split places provisional edges in proportion to the original guess. Press **D** to dismiss a false detection. The original prediction remains in the database. Use **X** for a genuine odd repeat so it stays visible in the exclusions.
+
+- `stepclock scan data-scout/raw/example.blurred.mp4 --data data-scout` checks the feature clock, estimates the motion period and lists unverified matches outside the labelling database. Open the generated HTML locally to loop candidate windows or step through the video. Keep the relative paths intact. Cached features, JSON and the viewer stay under `data-scout/scout` and need separate cleanup.
 - `stepclock cameras your_job 1 2` trains on one camera at a time and measures the change in median error on the other view. Supply a head camera ID then a fixed camera ID. Both must be synchronised views of the same participant and site. Use matching hand-labelled learn and later tune repeats. This experiment never trains on exam labels or saves model weights.
 
 ## Field study and data handling

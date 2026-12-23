@@ -64,3 +64,22 @@ td.doubt { color: var(--doubt); }
 #stats tr { cursor: default; }
 #stats td:not(:first-child) { text-align: right; }
 #stats tr.short { background: color-mix(in srgb, var(--doubt) 13%, var(--ground)); }
+dialog { width: min(700px, 94vw); max-height: 90vh; color: var(--ink); background: var(--ground);
+  border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+dialog::backdrop { background: #0c211c70; }
+#job-form, #job-steps, #job-form > label { display: grid; gap: 8px; min-width: 0; }
+#job-form { gap: 14px; }
+#job-form h2, #job-error { margin: 0; }
+#job-error { color: var(--doubt); }
+#job-error:empty { display: none; }
+#job-form fieldset { border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+#job-form input { min-width: 0; }
+#job-form textarea { resize: vertical; font: inherit; color: inherit; background: var(--ground);
+  border: 1px solid var(--line); border-radius: 5px; padding: 6px 9px; }
+.job-step { display: grid; grid-template-columns: 1fr 2fr auto auto; align-items: center; gap: 6px; }
+#append-step { margin-top: 10px; }
+#save-job { background: var(--main); color: var(--on-main); }
+@media (max-width: 650px) {
+  .job-step { grid-template-columns: 1fr auto; }
+  .job-step > input { grid-column: 1 / -1; }
+}

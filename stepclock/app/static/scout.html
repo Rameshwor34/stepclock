@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Stepclock | Motion review</title>
+<style>
+  * { box-sizing: border-box }
+  body { max-width: 1350px; margin: auto; padding: 2rem; background: #f5f7f5;
+    color: #153236; font: 16px/1.45 system-ui,sans-serif }
+  header, nav, .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+  header { justify-content: space-between; color: #12654e; border-bottom: 1px solid #ccd8d4;
+    padding-bottom: 12px; font-size: .88rem; letter-spacing: .04em }
+  h1 { font-size: clamp(1.15rem,2.6vw,1.8rem); overflow-wrap: anywhere; margin-bottom: 4px }
+  h2 { font-size: 1.12rem; margin: 0 0 12px }
+  p { margin: 0 0 18px; color: #425856 }
+  main { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(260px,1fr); gap: 22px }
+  video { width: 100%; background: #162b2a; border-radius: 8px; aspect-ratio: 16/9 }
+  aside { padding: 18px; background: white; border: 1px solid #d8e2de; border-radius: 10px }
+  button { background: white; border: 1px solid #c6d7d1; border-radius: 6px;
+    padding: 9px 12px; cursor: pointer; color: inherit; font: inherit }
+  button:hover, button:focus-visible { border-color: #086b4d }
+  button[aria-pressed=true] { background: #086448; color: white; border-color: #086448 }
+  .row { margin-bottom: 6px; width: 100%; justify-content: space-between;
+    font-variant-numeric: tabular-nums }
+  .row span { font-size: .85rem }
+  #matches { max-height: 55vh; overflow-y: auto }
+  #track { position: relative; margin: 12px 0 20px; background: #dae4df; height: 14px }
+  #track span, #marker { position: absolute; height: 100%; background: #66ac94;
+    border-right: 2px solid white }
+  #marker { background: #142d28; width: 3px; z-index: 2; border: none }
+  nav { margin: 14px 0 }
+  small { color: #526563 }
+  output { font-variant-numeric: tabular-nums }
+  @media(max-width: 850px) { body { padding: 1rem } main { display: block } aside { margin-top: 18px } }
+</style>
+<header><strong>STEPCLOCK / MOTION REVIEW</strong><span>Local file · Unverified</span></header>
+<h1 id="title"></h1>
+<p id="overview"></p>
+<main>
+  <section>
+    <video id="movie" controls muted playsinline preload="metadata"></video>
+    <div id="track"><i id="marker"></i></div>
+    <nav>
+      <button id="back">−1 second</button><button id="forward">+1 second</button>
+      <button id="all">Play full clip</button><output id="clock"></output>
+    </nav>
+    <p>Check for missed faces throughout the clip. Review at least one frame each second and every entrance or turn. Keep this file and the footage on site.</p>
+    <small>Matches may start mid-task. Look for a consistent start cue and visible step endings. This page does not create labels or approve footage.</small>
+  </section>
+  <aside><h2>Motion matches</h2><p>Select a window to loop it.</p><div id="matches"></div></aside>
+</main>
+<script>
+const data = /*STUDY*/null;
+const get = (id) => document.getElementById(id);
+const movie = get("movie");
+movie.src = data.src;
+get("title").textContent = data.file;
+const period = data.period_s == null ? "No clear period" : "Estimated period " + data.period_s.toFixed(1) + " s";
+get("overview").textContent = period + " · " + data.windows + " matches · " +
+  Math.round(100 * data.coverage) + "% coverage · " + data.rows + " feature rows";
+const stamp = (s) => {
+  const ticks = Math.round(10 * s);
+  return Math.floor(ticks / 600) + ":" + ((ticks % 600) / 10).toFixed(1).padStart(4, "0");
+};
+async function play() {
+  try { await movie.play(); }
+  catch (error) {
+    if (error.name !== "AbortError") get("clock").textContent = "Cannot play the local clip.";
+  }
+}
+const percent = (s) => (100 * s / data.seconds) + "%";
+let active = null;
+function select(button, interval) {
+  for (const b of get("matches").children) b.setAttribute("aria-pressed", String(b === button));
+  active = interval;
+}
+for (const [i, interval] of data.matches_s.entries()) {
+  const [a,b] = interval;
+  const block = document.createElement("span");
+  block.style.left = percent(a);
+  block.style.width = percent(b - a);
+  get("track").append(block);
+  const btn = document.createElement("button");
+  btn.className = "row";
+  btn.textContent = (i+1) + ".  " + stamp(a) + " – " + stamp(b);
+  const duration = document.createElement("span");
+  duration.textContent = (b-a).toFixed(1) + " s";
+  btn.append(duration);
+  btn.onclick = () => { select(btn, interval); movie.currentTime = a; play(); };
+  get("matches").append(btn);
+}
+if (!data.windows) get("matches").textContent = "No windows found. Inspect the full clip.";
+movie.ontimeupdate = () => {
+  get("marker").style.left = percent(movie.currentTime);
+  get("clock").textContent = movie.currentTime.toFixed(2) + " s";
+  if (active && !movie.paused && movie.currentTime >= active[1]) movie.currentTime = active[0];
+};
+movie.onended = () => {
+  if (active) { movie.currentTime = active[0]; play(); }
+};
+function step(delta) {
+  select(null, null); movie.pause();
+  movie.currentTime = Math.max(0, Math.min(data.seconds, movie.currentTime + delta));
+}
+get("back").onclick = () => step(-1);
+get("forward").onclick = () => step(1);
+get("all").onclick = () => { select(null,null); movie.currentTime = 0; play(); };
+</script>
+</html>

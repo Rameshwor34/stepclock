@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS edge (          -- step 0 is the start of the repeat
   made TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS factory_exam (
   factory TEXT PRIMARY KEY, git TEXT NOT NULL, made TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS dismissed (
+  original INTEGER PRIMARY KEY REFERENCES repeat(id) ON DELETE CASCADE,
+  who TEXT NOT NULL, at_seconds REAL, made TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS run (
   id INTEGER PRIMARY KEY, job TEXT NOT NULL, version INTEGER NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('model', 'exam')), labels TEXT NOT NULL,
@@ -197,6 +200,7 @@ class Store:
         """[(repeat number, Repeat)] in order of time, for the newest version of the job."""
         sql, args = "SELECT * FROM repeat WHERE job = ? AND version = ?", [job,
                                                                            self.job(job).version]
+        sql += " AND id NOT IN (SELECT original FROM dismissed)"
         for name, value in (("video", video), ("split", split), ("round", round),
                             ("source", source), ("approved", approved)):
             if value is not None:
@@ -252,10 +256,51 @@ class Store:
         with self.lock, self.db:
             self.db.execute("DELETE FROM repeat WHERE id = ?", (repeat,))
 
+    def revise_guess(self, repeat, who, at=None):
+        """Dismiss an unapproved prediction or split it into two proposals for review."""
+        if not who.strip():
+            raise ValueError("initials required")
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            old = self.repeat_row(repeat)
+            if (old["source"] != "model" or old["approved"] or old["split"] != "work"
+                    or old["version"] != self.job(old["job"]).version
+                    or self._all("SELECT 1 FROM dismissed WHERE original = ?", repeat)):
+                raise ValueError("only a pending model guess can be dismissed or split")
+            edges = self.edges(repeat)
+            start, end = edges[0]["seconds"], edges[-1]["seconds"]
+            if at is not None and not start < at < end:
+                raise ValueError("place the playhead inside this repeat")
+            self.db.execute("INSERT INTO dismissed VALUES (?,?,?,?)",
+                            (repeat, who.strip(), at, _now()))
+            if at is None:
+                return []
+            children = []
+            for a, b in ((start, at), (at, end)):
+                child = self.db.execute(
+                    "INSERT INTO repeat (video, job, version, kind, reason, split, round, source, "
+                    "approved, made) VALUES (?, ?, ?, ?, ?, 'work', 1, 'model', 0, ?)",
+                    (old["video"], old["job"], old["version"], old["kind"],
+                     f"Split from repeat {repeat}. Check all edges.", _now())).lastrowid
+                for edge in edges:
+                    # Only the new dividing edge is a human mark. The rest are provisional.
+                    position = a + (edge["seconds"] - start) / (end - start) * (b - a)
+                    if edge == edges[-1]:
+                        position = b
+                    marked = position == at
+                    self.db.execute(
+                        "INSERT INTO edge (repeat, step, seconds, source, who, run, made) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (child, edge["step"], position, "person" if marked else "model",
+                         who.strip() if marked else None, edge["run"], _now()))
+                children.append(child)
+            return children
+
     def clear_guesses(self, video: int, job: str):
         """Drop the guesses that no person touched, before a new model adds its own."""
         with self.lock, self.db:
             self.db.execute("DELETE FROM repeat WHERE video = ? AND job = ? AND approved = 0 AND "
+                            "id NOT IN (SELECT original FROM dismissed) AND "
                             "id NOT IN (SELECT repeat FROM edge WHERE source = 'person')",
                             (video, job))
 
