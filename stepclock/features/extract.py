@@ -16,6 +16,7 @@ import torch
 from .. import FPS
 from ..ingest import cut
 from ..ingest.probe import probe
+from .weights import read
 
 # The official code, at one fixed commit, so an update there cannot change your numbers.
 HUB = "facebookresearch/vjepa2:204698b45b3712590f06245fbfba32d3be539812"
@@ -68,9 +69,7 @@ def encoder(name: str, weights=None, dev="cuda"):
     if weights is None or not Path(weights).exists():
         raise FileNotFoundError(f"no weights at {weights}. Get them from {URL}{MODELS[name][1]}")
     net = network(name)
-    saved = torch.load(weights, map_location="cpu", weights_only=True, mmap=True)["ema_encoder"]
-    net.load_state_dict({k.replace("module.", "").replace("backbone.", ""): v
-                         for k, v in saved.items()})
+    net.load_state_dict(read(weights, name))
     net = net.eval().to(dev)
     return net.half() if str(dev).startswith("cuda") else net.float()
 

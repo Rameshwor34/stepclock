@@ -8,8 +8,12 @@ from pathlib import Path
 
 def _work(a):
     from .app.work import Work
-    return Work(a.data, encoder=a.encoder, weights=a.weights or f"weights/{a.encoder}.pt",
-                dev=_dev(a.dev), batch=a.batch)
+    return Work(a.data, encoder=a.encoder, weights=_weights(a), dev=_dev(a.dev), batch=a.batch)
+
+
+def _weights(a):
+    from .features.weights import find
+    return a.weights or find(a.encoder)
 
 
 def _dev(wanted):
@@ -21,10 +25,18 @@ def _dev(wanted):
 
 def doctor(a):
     from .features.bench import doctor
-    rows = doctor(a.weights or "weights/vitl.pt")
+    rows = doctor(_weights(a))
     for name, ok, text in rows:
         print(f"{'ok  ' if ok else 'MISS'}  {name:8} {text}")
     return 0 if all(ok for _, ok, _ in rows) else 1
+
+
+def slim(a):
+    from .features.weights import FOLDER, slim
+    full = Path(a.weights or Path(FOLDER) / f"{a.encoder}.pt")
+    out = slim(full, a.encoder)
+    print(f"{out}: {out.stat().st_size / 1e9:.2f} GB. The program uses this one from now on.")
+    print(f"{full} is not needed any more. You may delete it.")
 
 
 def bench(a):
@@ -70,7 +82,7 @@ def scan(a):
     from .scout import viewer
     folder = Path(a.data) / "scout"
     print("Unverified motion matches only. Check the clip before defining a job.")
-    results = inspect_clips(a.files, folder, a.encoder, a.weights or f"weights/{a.encoder}.pt",
+    results = inspect_clips(a.files, folder, a.encoder, _weights(a),
                             _dev(a.dev), a.batch)
     for clip, result in zip(a.files, results, strict=True):
         out = folder / f"{result['sha256'][:24]}.{a.encoder}.json"
@@ -313,6 +325,7 @@ def parser():
     c.add_argument("--split", default="splits/factories.json")
     c.add_argument("--part", choices=["tune", "calibrate", "exam"], default="tune")
     command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
+    command(slim, "slim", "Keep only the part of the weights file that is used")
     c = command(bench, "bench", "Measure how fast this computer makes features")
     c.set_defaults(rounds=10)
     c.add_argument("--models", nargs="+", default=["vitb", "vitl"],

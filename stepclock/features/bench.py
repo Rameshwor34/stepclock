@@ -6,11 +6,8 @@ from pathlib import Path
 
 import torch
 
-from ..ingest.probe import fingerprint
 from .extract import CLIP, FPS, HOP, MODELS, SIZE, URL, precision
-
-# The checksum that another open project lists for the ViT-L file. Meta publishes none.
-KNOWN = {"vitl": "7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6"}
+from .weights import trusted
 
 
 def minutes_per_hour(seconds_per_clip: float) -> float:
@@ -62,7 +59,7 @@ def doctor(weights, folder=".") -> list[tuple[str, bool, str]]:
     rows.append(("disk", free > 100, f"{free:.0f} GB free, 100 GB is the comfortable limit"))
     if not weights.exists():
         rows.append(("weights", False, f"not there yet, download {URL}{MODELS['vitl'][1]}"))
-    elif weights.name == "vitl.pt" and fingerprint(weights) != KNOWN["vitl"]:
+    elif weights.name in ("vitl.pt", "vitl.small.pt") and not trusted(weights, "vitl"):
         rows.append(("weights", False, "the checksum differs from the known one: download again"))
     else:
         rows.append(("weights", True, str(weights)))
