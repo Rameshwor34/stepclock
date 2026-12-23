@@ -143,6 +143,8 @@ test("the page says what this computer lacks", async () => {
   $("computer").open = true;
   await until("the list", () => $("computer-rows").textContent.includes("ffmpeg"));
   assert.ok($("computer-rows").querySelector("li.ok"));
+  const missing = [...$("computer-rows").children].find((li) => li.textContent.startsWith("face detector"));
+  assert.match(missing.querySelector("button").textContent, /0\.2 MB/);
 });
 
 test("changing a step saves a new version, and old labels stop counting", async () => {

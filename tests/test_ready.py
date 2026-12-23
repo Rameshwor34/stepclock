@@ -155,6 +155,22 @@ def test_the_clip_helper_checks_what_it_downloads(tmp_path, monkeypatch):
         helper["download"](2, 10, serve(good))
 
 
+def test_one_clip_that_fails_does_not_stop_the_others(tmp_path, monkeypatch, capsys):
+    import runpy
+    helper = runpy.run_path("scripts/scout_public.py")
+    tried = []
+
+    def fetch(worker, clip, folder, web):
+        tried.append(clip)
+        if clip == 11:
+            raise OSError("8 tries brought nothing new")
+    monkeypatch.setitem(helper["main"].__globals__, "fetch", fetch)
+    assert helper["main"](["2", "--clips", "10", "11", "12", "--data", str(tmp_path)]) == 1
+    assert tried == [10, 11, 12]
+    said = capsys.readouterr().out
+    assert "worker 2, clip 11" in said and "again" in said
+
+
 def test_a_clip_that_no_model_timed_gives_new_blind_labels(study):
     """One more weekend: new exam repeats must be possible after a first exam or a first Learn."""
     work, truth = study

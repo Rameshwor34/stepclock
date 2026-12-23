@@ -127,6 +127,17 @@ def make_app(work: Work) -> FastAPI:
         """What is missing on this computer, for the page of someone who just installed it."""
         return [{"name": name, "ok": bool(ok), "tell": tell} for name, ok, tell in work.computer()]
 
+    @app.post("/computer/{what}")
+    def get_it(what: Literal["weights", "detector"], later: BackgroundTasks):
+        """Download what is missing, on the order of the person at the page."""
+        work.order(what)
+        later.add_task(work.get, what)
+        return work.getting[what]
+
+    @app.get("/computer/{what}")
+    def how_far(what: Literal["weights", "detector"]):
+        return work.getting[what]
+
     @app.get("/files")
     def files():
         return work.waiting()

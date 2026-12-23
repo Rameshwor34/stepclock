@@ -31,6 +31,19 @@ def doctor(a):
     return 0 if all(ok for _, ok, _ in rows) else 1
 
 
+def get_weights(a):
+    from .features.weights import get
+    last = [-1]
+
+    def tell(done, total):
+        now = 100 * done // total if total else 0
+        if now != last[0]:
+            last[0] = now
+            print(f"\r{done / 1e9:.2f} of {(total or 0) / 1e9:.2f} GB", end="", flush=True)
+    print("This file comes from Meta. If the line drops, it goes on where it stopped.")
+    print(f"\n{get(a.encoder, tell)} is ready")
+
+
 def slim(a):
     from .features.weights import FOLDER, slim
     full = Path(a.weights or Path(FOLDER) / f"{a.encoder}.pt")
@@ -327,6 +340,7 @@ def parser():
     c.add_argument("--split", default="splits/factories.json")
     c.add_argument("--part", choices=["tune", "calibrate", "exam"], default="tune")
     command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
+    command(get_weights, "weights", "Get the video model from Meta, 5.2 GB, and keep 0.6 GB")
     command(slim, "slim", "Keep only the part of the weights file that is used")
     c = command(bench, "bench", "Measure how fast this computer makes features")
     c.set_defaults(rounds=10)

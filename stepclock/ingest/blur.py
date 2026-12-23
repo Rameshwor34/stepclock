@@ -1,13 +1,12 @@
 """Make a silent, face-blurred copy before adding any footage to the study."""
-import hashlib
 from fractions import Fraction
 from pathlib import Path
-from urllib.request import urlopen
 
 import av
 import cv2
 import numpy as np
 
+from . import download
 from .probe import fingerprint
 
 YUNET = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
@@ -17,16 +16,8 @@ YUNET_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/m
 
 def fetch_detector(path) -> Path:
     """Get the face detector, a file of 0.2 MB. A file with another checksum is not kept."""
-    path = Path(path)
-    if path.is_file() and fingerprint(path) == YUNET:
-        return path
-    with urlopen(YUNET_URL, timeout=60) as r:       # noqa: S310, the address is the one above
-        data = r.read()
-    if hashlib.sha256(data).hexdigest() != YUNET:
-        raise ValueError("the checksum of the face detector differs from the known one")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
-    return path
+    with download.client() as web:
+        return download.to_file(web, YUNET_URL, path, YUNET)
 
 
 def detector(model):

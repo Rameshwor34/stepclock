@@ -39,14 +39,18 @@ def test_detector_failure_removes_partial_output(changing_rate, tmp_path, monkey
 
 def test_the_face_detector_is_fetched_once_and_checked(tmp_path, monkeypatch, capsys):
     import hashlib
-    import io
+
+    import httpx
+
+    from stepclock.ingest import download
     good, sent = b"a small network", []
 
     def answer(data):
-        def urlopen(url, timeout):
-            sent.append(url)
-            return io.BytesIO(data)
-        monkeypatch.setattr(blur, "urlopen", urlopen)
+        def reply(request):
+            sent.append(str(request.url))
+            return httpx.Response(200, content=data)
+        monkeypatch.setattr(download, "client",
+                            lambda: httpx.Client(transport=httpx.MockTransport(reply)))
     monkeypatch.setattr(blur, "YUNET", hashlib.sha256(good).hexdigest())
     file = tmp_path / "weights" / "yunet.onnx"
     answer(b"something else")

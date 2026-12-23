@@ -62,3 +62,64 @@ def test_a_small_file_of_another_model_is_refused(full):
     small = weights.slim(full[0], "vitl")
     with pytest.raises(ValueError, match="vitl and not of vitb"):
         extract.encoder("vitb", small, "cpu")
+
+
+def test_getting_the_model_needs_one_order_and_leaves_only_the_small_file(full, tmp_path,
+                                                                          monkeypatch):
+    import httpx
+
+    from stepclock.ingest import download
+    f, net = full
+    body = f.read_bytes()
+    f.unlink()
+    asked, told = [], []
+
+    def reply(request):
+        asked.append(str(request.url))
+        return httpx.Response(200, content=body)
+    monkeypatch.setattr(download, "client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(reply)))
+    monkeypatch.chdir(tmp_path)
+    out = weights.get("vitl", lambda done, total: told.append(done))
+    assert [p.name for p in (tmp_path / "weights").iterdir()] == ["vitl.small.pt"]
+    assert out == weights.find("vitl") and told[-1] == len(body)
+    assert asked == [extract.URL + extract.MODELS["vitl"][1]]
+    assert torch.equal(extract.encoder("vitl", out, "cpu").weight.half(), net.weight.half())
+    assert weights.get("vitl") == out and len(asked) == 1           # a second order does nothing
+
+
+def test_a_full_file_that_a_person_put_there_is_kept(full, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "weights").mkdir()
+    full[0].rename("weights/vitl.pt")
+    weights.get("vitl")
+    assert {p.name for p in (tmp_path / "weights").iterdir()} == {"vitl.pt", "vitl.small.pt"}
+
+
+def test_the_page_gets_the_model_and_shows_how_far_it_is(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from stepclock.app import work as works
+    from stepclock.app.api import make_app
+    seen = []
+
+    def get(name, tell):
+        tell(50, 200)
+        seen.append(web.get("/computer/weights").json())
+        assert web.post("/computer/weights").status_code == 400         # one at a time
+        return tmp_path / "vitl.small.pt"
+    monkeypatch.setattr(works.model_files, "get", get)
+    web = TestClient(make_app(works.Work(tmp_path)), base_url="http://127.0.0.1")
+    assert web.get("/computer/weights").json() == {"state": "idle", "done": 0, "total": 0,
+                                                   "tell": ""}
+    assert web.post("/computer/weights").status_code == 200
+    assert seen == [{"state": "working", "done": 50, "total": 200, "tell": ""}]
+    assert web.get("/computer/weights").json()["state"] == "ready"
+
+    def broken(name, tell):
+        raise OSError("8 tries brought nothing new")
+    monkeypatch.setattr(works.model_files, "get", broken)
+    web.post("/computer/weights")
+    assert web.get("/computer/weights").json()["state"] == "failed"
+    assert "8 tries" in web.get("/computer/weights").json()["tell"]
+    assert web.post("/computer/anything").status_code == 422

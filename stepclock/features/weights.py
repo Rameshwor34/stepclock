@@ -9,6 +9,7 @@ from pathlib import Path
 
 import torch
 
+from ..ingest import download
 from ..ingest.probe import fingerprint
 
 FOLDER = "weights"
@@ -49,6 +50,25 @@ def slim(path, name: str) -> Path:
     torch.save({"stepclock": name, "source_sha256": source, "encoder": keep}, tmp)
     os.replace(tmp, out)
     return out
+
+
+def get(name: str, tell=lambda done, total: None) -> Path:
+    """Everything the model needs, in one go: Meta's file, the small file and Meta's code.
+
+    A stopped download goes on at the next call. The big file is removed if this call brought it.
+    """
+    from .extract import MODELS, URL, network
+    small, full = small_name(Path(FOLDER) / f"{name}.pt"), Path(FOLDER) / f"{name}.pt"
+    if not small.exists():
+        brought = not full.exists()
+        if brought:
+            with download.client() as web:
+                download.to_file(web, URL + MODELS[name][1], full, KNOWN.get(name), tell)
+        slim(full, name)
+        if brought:
+            full.unlink()
+    network(name)           # keeps the code of the model here, so later no internet is needed
+    return small
 
 
 def trusted(path, name: str) -> bool:

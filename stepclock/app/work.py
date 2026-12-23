@@ -11,6 +11,7 @@ from uuid import uuid4
 import numpy as np
 
 from .. import exam as exams
+from ..features import weights as model_files
 from ..features.extract import encoder, extract_video
 from ..ingest import blur
 from ..ingest.cut import make_proxy
@@ -48,6 +49,8 @@ class Work:
         self.encoder, self.weights, self.dev, self.batch = encoder, weights, dev, batch
         self.net, self.busy = None, threading.Lock()
         self.errors: dict[int, str] = {}
+        self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
+                        for what in ("weights", "detector")}
         self.arriving: dict[str, tuple[str, str]] = {}      # file name: (state, what to say)
 
     # ---- files ----
@@ -79,6 +82,24 @@ class Work:
             return [*rows, ("face detector", True, "ready")]
         except ValueError as e:
             return [*rows, ("face detector", False, str(e))]
+
+    def order(self, what: str):
+        """Mark a download as begun. Two at the same time would write into one file."""
+        if self.getting[what]["state"] == "working":
+            raise ValueError("this download is running already")
+        self.getting[what] = {"state": "working", "done": 0, "total": 0, "tell": ""}
+
+    def get(self, what: str):
+        row = self.getting[what]
+        try:
+            if what == "weights":
+                self.weights = model_files.get(
+                    self.encoder, lambda done, total: row.update(done=done, total=total or 0))
+            else:
+                blur.fetch_detector(DETECTOR)
+            row["state"] = "ready"
+        except Exception as e:                  # shown on the page
+            row.update(state="failed", tell=str(e) or type(e).__name__)
 
     # ---- from anywhere on this computer into the data folder ----
     def expect(self, name: str, hide=True, size=0) -> str:

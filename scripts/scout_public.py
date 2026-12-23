@@ -4,13 +4,14 @@ The open data set holds about 50 clips of 3 minutes for each of 8 workers in one
 """
 import argparse
 import hashlib
+import sys
 from io import BytesIO
 from pathlib import Path
 
-import httpx
-
 from stepclock.ingest.blur import blur_video
 from stepclock.ingest.cut import contact_sheet
+from stepclock.ingest.download import client
+from stepclock.ingest.download import fetch as download_file
 
 REVISION = "8a136de2d005a7041d80d2f78ac0478ce5f2fb54"
 BASE = f"https://huggingface.co/datasets/Voxel51/Egocentric_10K_subset/resolve/{REVISION}/data/"
@@ -28,17 +29,17 @@ HASHES = (
 
 def download(worker, clip, web):
     """One clip in memory, compared with the SHA-256 that belongs to it."""
-    data = web.get(f"{BASE}factory051_worker{worker:03d}_{clip:05d}.mp4")
-    data.raise_for_status()
+    out = BytesIO()
+    answers = download_file(web, f"{BASE}factory051_worker{worker:03d}_{clip:05d}.mp4", out)
     # Clip 10 of each worker is pinned here. For the others, the host names the hash it stores.
     known = HASHES[worker - 1] if clip == 10 else next(
-        (r.headers["x-linked-etag"].strip('"') for r in [*data.history, data]
-         if "x-linked-etag" in r.headers), None)
+        (r.headers["x-linked-etag"].strip('"') for r in answers if "x-linked-etag" in r.headers),
+        None)
     if known is None:
         print("The host gave no hash, so only the fixed revision and HTTPS protect this file.")
-    elif hashlib.sha256(data.content).hexdigest() != known:
+    elif hashlib.sha256(out.getvalue()).hexdigest() != known:
         raise ValueError("the file differs from the one in the fixed data set revision")
-    return data.content
+    return out.getvalue()
 
 
 def fetch(worker, clip, folder, web):
@@ -55,14 +56,26 @@ def fetch(worker, clip, folder, web):
     contact_sheet(dst, folder / f"{name}.jpg", every=2)
 
 
-if __name__ == "__main__":
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workers", nargs="+", type=int, choices=range(1, 9))
     parser.add_argument("--clips", nargs="+", type=int, default=[10], choices=range(52),
                         metavar="0..51", help="clips of one worker follow each other")
     parser.add_argument("--data", type=Path, default=Path("data-scout"))
-    args = parser.parse_args()
-    with httpx.Client(timeout=120, follow_redirects=True) as client:
+    args = parser.parse_args(argv)
+    failed = []
+    with client() as web:
         for w in args.workers:
             for c in args.clips:
-                fetch(w, c, args.data, client)
+                try:
+                    fetch(w, c, args.data, web)
+                except (OSError, ValueError) as e:
+                    print(f"Not fetched: {e}", flush=True)
+                    failed.append(f"worker {w}, clip {c}")
+    if failed:
+        print(f"Missing: {'; '.join(failed)}. Run the same line again. Finished clips are kept.")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

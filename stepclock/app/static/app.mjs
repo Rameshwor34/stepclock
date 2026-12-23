@@ -494,13 +494,45 @@ $("bring-form").onsubmit = safely(async (e) => {
   } finally { $("bring").disabled = false; }
 });
 $("add").ontoggle = safely(async () => { if ($("add").open) await followWaiting(); });
-$("computer").ontoggle = safely(async () => {
+// What the program can download by itself, with one click of the person at the page.
+const GET = { weights: ["weights", "Get the video model (5.2 GB, from Meta)"],
+  "face detector": ["detector", "Get the face detector (0.2 MB)"] };
+
+async function followDownload(what, line) {
+  for (;;) {
+    const d = await ask(`/computer/${what}`);
+    if (d.state === "failed") throw new Error(`${d.tell}. Click again to go on where it stopped`);
+    if (d.state !== "working") return;
+    line.textContent = d.total ? ` ${(d.done / 1e9).toFixed(2)} of ${(d.total / 1e9).toFixed(2)} GB` : " Starting";
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+const drawComputer = safely(async () => {
   if (!$("computer").open) return;
   $("computer-rows").replaceChildren(make("li", "Looking. This can take a moment."));
   const rows = await ask("/computer");
-  $("computer-rows").replaceChildren(...rows.map((r) =>
-    make("li", `${r.name}: ${r.tell}`, { className: r.ok ? "ok" : "" })));
+  $("computer-rows").replaceChildren(...rows.map((r) => {
+    const li = make("li", `${r.name}: ${r.tell}`, { className: r.ok ? "ok" : "" });
+    if (r.ok || !GET[r.name]) return li;
+    const [what, words] = GET[r.name];
+    const button = make("button", words, { type: "button" }), line = make("small", "");
+    const get = (order) => safely(async () => {
+      button.disabled = true;
+      try {
+        if (order) await ask(`/computer/${what}`, "POST");
+        await followDownload(what, line);
+        await drawComputer();
+      } finally { button.disabled = false; }
+    });
+    button.onclick = get(true);
+    li.append(make("br"), button, line);
+    // The page may have been reloaded while a download was running.
+    ask(`/computer/${what}`).then((d) => { if (d.state === "working") get(false)(); });
+    return li;
+  }));
 });
+$("computer").ontoggle = drawComputer;
 
 $("add-form").onsubmit = safely(async (e) => {
   e.preventDefault();
