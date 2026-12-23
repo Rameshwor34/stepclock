@@ -190,3 +190,25 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Checked how.** One test compares it with a calculation by hand. Another runs 3,000 made-up studies with 5 factories and counts how often the range holds the truth. It must be close to 95 in 100. With a single factory the program now gives no range. The old one gave a range of zero width, which looked like certainty.
 
 **Word to know: coverage.** How often a range really holds the truth. A 95% range with 83% coverage is wrong, however good it looks.
+
+## 20. A lock on the exam
+
+**What.** The page counts what the first test still needs: learning, tuning, exam and second labelling. The exam button stays locked until the list is complete. `stepclock ready` prints the same list.
+
+**Why.** The exam opens once. Before this, one early command could use it up with half the labels. And a person had to remember an order with four rules in it.
+
+**How it works.** `ready.py` looks at the labels and asks simple questions. Are there 20 exam repeats? Were they labelled before a model had timed that clip? Do your two labellings agree within 0.3 seconds? The first "no" is the next thing to do. When two labellings disagree, the steps are described badly. **Change steps** then saves a new version of the sheet, and the old labels stop counting.
+
+**Also changed.** You now choose first or second labelling before any times are loaded. A second person used to see the first person's times for a moment, and that is enough to lean towards them.
+
+**Word to know: blind labelling.** You label without seeing any earlier answer, from a person or a program. Otherwise you measure agreement and not truth.
+
+## 21. An error that the exam could not see
+
+**What.** The exam report now shows how wrong the mean time of each step is, and warns at the top when a step is more than 10% off.
+
+**Why.** We made a set of times where the end of one step was always 0.7 seconds late. The repeat time error said 0%. The median edge error said 0.00 seconds. Still, one step was 12% too long and the next 17% too short, and those means are what an engineer reads in the sheet.
+
+**How it works.** The whole repeat stays right, because one step gains what its neighbour loses. A median over all edges ignores one bad edge in five. So the program compares the mean time of every step with yours. It also adds up the seconds that were booked on the wrong step, as a share of all time. The five limits of the test stay as they were.
+
+**Word to know: aggregate.** One number for many. It is easy to read, and it can hide exactly what you need to know.

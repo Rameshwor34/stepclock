@@ -70,3 +70,26 @@ def test_all_steps_of_unmatched_repeats_count_in_the_rate():
     scores = score(job()[:4] + [Repeat(100, {1: 101})], job())
     assert scores["missed_per_100"] == 40
     assert scores["invented_per_100"] == 20
+
+
+def test_a_step_time_that_is_always_wrong_cannot_hide():
+    # Step 1 always ends 0.7 s late, so step 1 is too long and step 2 too short.
+    truth = [Repeat(i * 10, {1: i * 10 + 4, 2: i * 10 + 6, 3: (i + 1) * 10}) for i in range(5)]
+    pred = [Repeat(r.start, {**r.ends, 1: r.ends[1] + .7}) for r in truth]
+    s = score(pred, truth)
+    assert s["repeat_error_pct"] == 0 and s["edge_median"] == 0       # these two see nothing
+    assert s["step_error_s"] == {1: pytest.approx(.7), 2: pytest.approx(-.7), 3: 0}
+    assert s["step_error_pct"] == {1: pytest.approx(17.5), 2: pytest.approx(-35), 3: 0}
+    assert s["misbooked_pct"] == pytest.approx(7)                     # 0.7 of 10 seconds
+
+
+def test_moving_a_whole_repeat_books_no_time_on_the_wrong_step():
+    s = score(job(shift=.7), job())
+    assert s["misbooked_pct"] == pytest.approx(0) and s["edge_median"] == pytest.approx(.7)
+
+
+def test_repeats_with_a_missing_step_do_not_blur_the_step_times():
+    pred = job()
+    del pred[1].ends[1]
+    assert score(pred, job())["misbooked_pct"] == pytest.approx(0)
+    assert np.isnan(score([], job())["misbooked_pct"])

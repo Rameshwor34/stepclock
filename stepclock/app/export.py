@@ -115,6 +115,15 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     return book
 
 
+def _step_fact(sheet, exam):
+    """The step whose mean time was most wrong in the exam. Older exams did not measure it."""
+    off = {int(k): v for k, v in exam.get("step_error_pct", {}).items()}
+    if not off:
+        return []
+    k = max(off, key=lambda k: abs(off[k]))
+    return [("Step time that was most wrong in the exam", f"{sheet.names[k]}, {off[k]:+.0f}%")]
+
+
 def method_facts(sheet, method, count, approved_by):
     exam, noise = method.get("exam"), method.get("noise")
     facts = [("Step sheet", f"{sheet.job}, version {sheet.version}"),
@@ -130,6 +139,7 @@ def method_facts(sheet, method, count, approved_by):
                            f"{exam['false']} false"),
                   ("Edge error in the exam", f"{exam['edge_median']:.2f} s (median)"),
                   ("Largest constant error", f"{worst:+.2f} s"),
+                  *_step_fact(sheet, exam),
                   (f"Expected error of a mean over {max(count, 1)} repeats",
                    f"{measuring_error(exam['edge_median'], worst, max(count, 1)):.2f} s")]
     else:

@@ -95,3 +95,15 @@ def test_the_curve_shows_what_each_label_buys():
     assert [r["labels"] for r in c] == [1, 5]
     assert set(c[0]) == {"labels", "plain average", "matching", "average of matches", "step model"}
     assert all(np.isfinite(v) for v in c[1].values())
+
+
+def test_a_wrong_step_time_is_named_at_the_top_of_the_report(result):
+    from copy import deepcopy
+    bad = deepcopy(result)
+    s = bad["exam"][bad["chosen"]]
+    s["step_error_s"][3], s["step_error_pct"][3] = -.7, -17.2
+    text = report(bad, sheet(5), noise=.1)
+    top = text[:text.index("| Measure")]
+    assert "S3" in top and "17%" in top and "too short" in top
+    assert "too short" not in report(result, sheet(5), noise=.1)
+    assert "## Is each step time right?" in text

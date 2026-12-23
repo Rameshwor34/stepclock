@@ -96,6 +96,7 @@ stepclock job configs/jobs/your_job.yaml       # what the steps are and where ea
 stepclock add raw/video.blurred.mp4 --consent C-001 --camera fixed --factory f1 --worker w1
 stepclock features                             # slow, once for each video
 stepclock app                                  # label repeats at http://127.0.0.1:8321
+stepclock ready your_job                       # what is missing before the exam
 stepclock exam your_job                        # opens once
 stepclock learn your_job                       # times the rest of the video
 stepclock sheet your_job
@@ -110,6 +111,10 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 
 - `stepclock scan data-scout/raw/example.blurred.mp4 --data data-scout` checks the feature clock, estimates the motion period and lists unverified matches outside the labelling database. Open the generated HTML locally to loop candidate windows or step through the video. Keep the relative paths intact. Cached features, JSON and the viewer stay under `data-scout/scout` and need separate cleanup.
 - `stepclock cameras your_job 1 2` trains on one camera at a time and measures the change in median error on the other view. Supply a head camera ID then a fixed camera ID. Both must be synchronised views of the same participant and site. Use matching hand-labelled learn and later tune repeats. This experiment never trains on exam labels or saves model weights.
+
+## The first real test
+
+[docs/FIRST_TEST.md](docs/FIRST_TEST.md) says in simple words what a person has to do, and which open clips to use. The page counts along and keeps the exam locked until everything is there.
 
 ## Field study and data handling
 

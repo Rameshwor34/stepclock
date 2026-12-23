@@ -38,9 +38,9 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Weights
 
 This gets 5.15 GB from Meta. If the download stops, run it again and it goes on where it was. `stepclock doctor` then compares the checksum.
 
-## 4. Eight clips to look at
+## 4. Clips to look at
 
-The [public subset](https://huggingface.co/datasets/Voxel51/Egocentric_10K_subset) contains eight example clips from factory 51. Download the YuNet file as described in the [README](../README.md) first. Choose clip numbers 1 through 8. Each is about 90 MB before blurring. The helper checks the source against its pinned hash and processes it in memory. Only the silent, automatically blurred output and its contact sheet are saved.
+The [public subset](https://huggingface.co/datasets/Voxel51/Egocentric_10K_subset) contains about 50 clips for each of 8 workers in factory 51. This step takes clip 10 of a worker. Download the YuNet file as described in the [README](../README.md) first. Choose worker numbers 1 through 8. Each is about 90 MB before blurring. The helper checks the source against its pinned hash and processes it in memory. Only the silent, automatically blurred output and its contact sheet are saved.
 
 ```powershell
 .venv\Scripts\activate

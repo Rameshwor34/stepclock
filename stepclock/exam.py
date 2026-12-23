@@ -135,6 +135,13 @@ def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
                 "Fix the step sheet first, not the model.**", ""]
     else:
         out += [f"Your two labellings differ by {noise:.2f} s in the median.", ""]
+    chosen = result["exam"][result["chosen"]]
+    wrong = [f"{sheet.names[k]} comes out {abs(p):.0f}% too {'long' if p > 0 else 'short'}"
+             for k, p in chosen["step_error_pct"].items()
+             if abs(p) > 10 and abs(chosen["step_error_s"][k]) > .1]
+    if wrong:
+        out += [f"**Do not trust every step time yet: {', '.join(wrong)}.** The five limits below "
+                "do not see this, because the whole repeat can still be right.", ""]
     out += [f"Method: {result['chosen']}, picked on the tuning repeats before the exam was read. "
             f"It learned from {result['learned_from']} repeats.", "",
             "| Measure | Result | Verdict |", "|---|---|---|",
@@ -147,9 +154,13 @@ def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
             found = ["given", "given", "given"]
         out.append("| " + " | ".join(map(str, [name, *found, f"{s['inner_median']:.2f} s",
                                                f"{s['edge_worst_tenth']:.2f} s"])) + " |")
+    out += ["", "## Is each step time right?", "", "| Step | Mean error | Share |", "|---|---|---|"]
+    out += [f"| {sheet.names[k]} | {chosen['step_error_s'][k]:+.2f} s | {p:+.0f}% |"
+            for k, p in chosen["step_error_pct"].items()]
+    out += ["", f"{chosen['misbooked_pct']:.1f}% of the time is booked on the wrong step."]
     out += ["", "## Always early or always late?", "", "| Edge | Mean error |", "|---|---|"]
     names = {0: "Start of the repeat"} | {k: f"End of {v}" for k, v in sheet.names.items()}
-    bias = result["exam"][result["chosen"]]["bias"]
+    bias = chosen["bias"]
     out += [f"| {names[k]} | {v:+.2f} s |" for k, v in bias.items()]
     return "\n".join(out) + "\n"
 

@@ -22,6 +22,24 @@ def match(pred, truth, least=.5) -> list[tuple[int, int]]:
     return sorted(out, key=lambda x: x[1])
 
 
+def _step_times(pairs) -> dict:
+    """Is the mean time of each step right? pairs: (found, true) repeats with the same steps.
+
+    An edge that is always late by the same amount makes one step too long and the next too short.
+    The time of the whole repeat stays right, and so does the median over all edges. Only the mean
+    of each step shows it, and that mean is what goes into the sheet.
+    """
+    pairs = [(p.step_times(), t.step_times()) for p, t in pairs if set(p.ends) == set(t.ends)]
+    if not pairs:
+        return {"step_error_s": {}, "step_error_pct": {}, "misbooked_pct": float("nan")}
+    steps = sorted(set.intersection(*(set(t) for _, t in pairs)))
+    true = {k: float(np.mean([t[k] for _, t in pairs])) for k in steps}
+    off = {k: float(np.mean([p[k] for p, _ in pairs])) - true[k] for k in steps}
+    return {"step_error_s": off, "step_error_pct": {k: 100 * off[k] / true[k] for k in steps},
+            # Each misplaced second is missing in one step and too much in another: count it once.
+            "misbooked_pct": 50 * sum(map(abs, off.values())) / sum(true.values())}
+
+
 def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
     """Compare found repeats with labels made by hand. Errors are signed: + means too late.
 
@@ -71,6 +89,7 @@ def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
         "edge_median": float(np.median(every)) if len(every) else float("nan"),
         "edge_worst_tenth": float(np.quantile(every, .9)) if len(every) else float("nan"),
         "inner_median": float(np.median(np.abs(inner))) if inner else float("nan"),
+        **_step_times([(pred[i], truth[j]) for i, j in normal]),
         "bias": {k: float(np.mean(v)) for k, v in sorted(off.items())},
         "missed_steps": missed, "invented_steps": invented,
     }

@@ -90,8 +90,9 @@ async function refresh() {
   const request = ++revision;
   if (!job || !video()) return;
   const blind = mode === "label";
-  const round = blind && $("second").checked ? 2 : 1;
-  const list = await ask(`/videos/${video()}/repeats?job=${job.job}&blind=${blind}&round=${round}`);
+  const round = blind ? $("round").value : 1;
+  // A second person must not see the first person's times, not even for a moment.
+  const list = blind && !round ? [] : await ask(`/videos/${video()}/repeats?job=${job.job}&blind=${blind}&round=${round}`);
   if (request !== revision) return;
   repeats = list;
   queue = reviewQueue(repeats);
@@ -231,7 +232,7 @@ function drawStrip() {
 // ---- labelling ----
 async function send(done) {
   await ask(`/videos/${video()}/repeats`, "POST", { ...done, job: job.job, who: who(),
-    split: $("split").value, round: $("second").checked ? 2 : 1 });
+    split: $("split").value, round: Number($("round").value) });
   await refresh();
 }
 
@@ -254,7 +255,14 @@ const mark = safely(async (id) => {
   who();
   await closing(() => labeller.mark(id, now()));
 });
-const begin = safely(async () => { labeller.begin(now()); drawSteps(); });
+const begin = safely(async () => {
+  if (!$("round").value) {
+    $("round").focus();
+    throw new Error("Choose first or second labelling. A second labelling hides the first one");
+  }
+  labeller.begin(now());
+  drawSteps();
+});
 const undo = safely(async () => { labeller.undo(); drawSteps(); });
 const odd = safely(async () => {
   who();
@@ -437,7 +445,13 @@ $("mode-review").onclick = () => setMode("review");
 $("speed").onchange = () => { player.playbackRate = Number($("speed").value); };
 $("video").onchange = safely(async () => { useJob(); await useVideo(); });
 $("job").onchange = safely(async () => useJob());
-$("second").onchange = safely(refresh);
+$("round").onchange = safely(async () => {
+  const second = $("round").value === "2";
+  if (job) labeller = new Labeller(job.steps);
+  $("mode-review").disabled = second;
+  $("mode-review").title = second ? "Review shows the first labelling" : "";
+  await refresh();
+});
 player.ontimeupdate = player.onseeked = drawStrip;
 player.onloadeddata = () => { player.playbackRate = Number($("speed").value); };
 

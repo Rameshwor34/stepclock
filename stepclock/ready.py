@@ -42,7 +42,7 @@ def ready(work, job: str) -> dict:
     _count(rows, "Exam", normal["exam"], NEED["exam"],
            "Label repeats from a later clip for the exam. Do not press Learn before that")
     _count(rows, "Exam, second labelling", twice, NEED["second"],
-           "A day later, tick second labelling and label the same stretch again")
+           "A day later, choose second labelling and label the same stretch again")
 
     noise = store.noise_floor(job)
     if noise is not None:
