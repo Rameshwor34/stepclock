@@ -1,10 +1,12 @@
 import shutil
 import subprocess
 import time
+from io import BytesIO
 
 import openpyxl
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfReader
 
 from stepclock.app.api import make_app
 from stepclock.app.work import Work
@@ -115,9 +117,17 @@ def test_the_sheet_is_a_draft_until_a_person_approves_it(made, tmp_path):
         (tmp_path / "s.xlsx").write_bytes(web.get("/jobs/made_up_box/sheet.xlsx").content)
         ws = openpyxl.load_workbook(tmp_path / "s.xlsx")["Standard times"]
         return " ".join(str(c.value) for row in ws["A1:K6"] for c in row if c.value)
+    def pdf():
+        response = web.get("/jobs/made_up_box/sheet.pdf")
+        assert response.headers["content-type"] == "application/pdf"
+        assert "made_up_box.pdf" in response.headers["content-disposition"]
+        return PdfReader(BytesIO(response.content)).pages[0].extract_text()
+
+    assert "DRAFT" in pdf()
     assert "DRAFT" in status()
     assert "do not use as a target" in status()
     web.post("/jobs/made_up_box/approve", json={"who": "A. Engineer"})
+    assert "APPROVED" in pdf() and "A. Engineer" in pdf()
     assert "DRAFT" not in status() and "A. Engineer" in status()
 
 

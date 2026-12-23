@@ -142,3 +142,9 @@ Newer steps are at the bottom.
 **How it works.** GitHub starts a fresh computer for each push, installs the program and runs the tests. The Windows one uses the same script as your laptop, only without the graphics card.
 
 **Word to know: continuous integration (CI).** Tests that run by themselves after every change, so you learn about a break on the same day.
+
+## 14. Review footage before import and print the study
+
+The blur command runs YuNet locally, expands each detected face box and smooths a low-resolution copy of that region. A five-frame clip made from the scikit-image astronaut sample had one visible face detected throughout. That checks the integration only. Test coverage includes variable frame times, failed detection and overwrite protection.
+
+The PDF and Excel exports read the same reviewed repeats and approval record. Both exclude odd and unfinished repeats, including when all the repeats are excluded. The PDF shows default rating and allowance and the Excel file lets an engineer edit them.

@@ -56,6 +56,15 @@ def bench(a):
     print(f"Written to {out}")
 
 
+def blur(a):
+    from .ingest.blur import blur_video
+    out = Path(a.data) / "raw" / (Path(a.file).stem + ".blurred.mp4")
+    frames, hits = blur_video(a.file, out, a.detector)
+    print(f"{out}: detected faces in {hits} of {frames} frames.")
+    print("Faces can be missed. Check at least one frame per second before adding the copy.")
+    print("The original file is unchanged.")
+
+
 def scout(a):
     from .ingest.cut import contact_sheet
     folder = Path(a.data) / "scout"
@@ -99,7 +108,10 @@ def retire_exam(a):
 
 def sheet(a):
     out = Path(a.out or f"{a.job}.xlsx")
-    _work(a).workbook(a.job).save(out)
+    if out.suffix.lower() == ".pdf":
+        out.write_bytes(_work(a).pdf(a.job))
+    else:
+        _work(a).workbook(a.job).save(out)
     print(out)
 
 
@@ -177,6 +189,11 @@ def parser():
                    choices=["vitb", "vitl", "tiny"])
     c.add_argument("--batch", dest="batch_sizes", type=int, nargs="+", default=[1, 8])
     command(demo, "demo", "Run everything on a made-up video, without a GPU", data="data-demo")
+    c = sub.add_parser("blur", help="Blur faces before import and strip sound and metadata")
+    c.set_defaults(run=blur)
+    c.add_argument("file", help="original video outside the data folder")
+    c.add_argument("--data", default="data")
+    c.add_argument("--detector", default="weights/yunet.onnx", help="local YuNet ONNX model")
     c = command(scout, "scout", "One contact sheet for each clip, to look for a good job")
     c.add_argument("files", nargs="+")
     c.add_argument("--every", type=float, default=2.0, help="seconds between two pictures")
@@ -201,7 +218,7 @@ def parser():
     c.add_argument("--allow-seen", action="store_true",
                    help="accept exam labels that were made after a model had run")
     command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
-    c = command(sheet, "sheet", "Write the Excel sheet")
+    c = command(sheet, "sheet", "Write the Excel sheet or use --out study.pdf for PDF")
     c.add_argument("job")
     c.add_argument("--out")
     command(forget, "forget", "Delete everything of one consent number").add_argument("consent")

@@ -179,6 +179,12 @@ def make_app(work: Work) -> FastAPI:
                         "spreadsheetml.sheet",
                         headers={"content-disposition": f'attachment; filename="{job}.xlsx"'})
 
+    @app.get("/jobs/{job}/sheet.pdf")
+    def pdf(job: str):
+        return Response(work.pdf(job), media_type="application/pdf",
+                        headers={"content-disposition": f'attachment; filename="{job}.pdf"',
+                                 "cache-control": "no-store"})
+
     @app.get("/")
     def page():
         return FileResponse(STATIC / "index.html")

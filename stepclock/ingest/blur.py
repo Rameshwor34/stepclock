@@ -1,0 +1,94 @@
+"""Make a silent, face-blurred copy before adding any footage to the study."""
+from fractions import Fraction
+from pathlib import Path
+
+import av
+import cv2
+import numpy as np
+
+from .probe import fingerprint
+
+YUNET = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+
+
+def detector(model):
+    if not Path(model).is_file() or fingerprint(model) != YUNET:
+        raise ValueError("expected YuNet 2023mar weights. See README for the download and hash")
+    net = cv2.FaceDetectorYN.create(str(model), "", (320, 320), .6)
+
+    def boxes(image):
+        height, width = image.shape[:2]
+        net.setInputSize((width, height))
+        _, faces = net.detect(image)
+        return [] if faces is None else faces[:, :4]
+
+    return boxes
+
+
+def obscure(image, boxes):
+    """Expand each detection and discard fine detail before smoothing."""
+    height, width = image.shape[:2]
+    for x, y, w, h in boxes:
+        left, top = max(0, int(x - w * .35)), max(0, int(y - h * .35))
+        right, bottom = min(width, int(x + w * 1.35)), min(height, int(y + h * 1.35))
+        if right <= left or bottom <= top:
+            continue
+        face = image[top:bottom, left:right]
+        small = cv2.resize(face, (5, 5), interpolation=cv2.INTER_AREA)
+        face[:] = cv2.resize(cv2.GaussianBlur(small, (5, 5), 1), (right - left, bottom - top))
+
+
+def blur_video(src, dst, model):
+    """Decode one frame at a time. Only redacted frames reach the new file."""
+    detect = detector(model)
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with av.open(str(src)) as source:
+        if not source.streams.video:
+            raise ValueError("no video stream")
+        video = source.streams.video[0]
+        handle = dst.open("xb")
+        try:
+            with handle, av.open(handle, "w", format="mp4") as output:
+                return _encode(source.decode(video), output, video.average_rate, detect)
+        except BaseException:
+            dst.unlink(missing_ok=True)
+            raise
+
+
+def _encode(frames, output, rate, detect):
+    target = output.add_stream("libx264", rate=rate or 30, options={"preset": "veryfast"})
+    codec = target.codec_context
+    codec.pix_fmt = "yuv420p"
+    clock = codec.time_base = Fraction(1, 90000)
+    first, previous = None, -1
+    count = hits = 0
+    for frame in frames:
+        if frame.pts is None:
+            raise ValueError("video frame lacks a timestamp")
+        stamp = frame.pts * frame.time_base
+        image = frame.to_ndarray(format="bgr24")
+        if frame.rotation:
+            # Phone display transforms are lost when stripping metadata.
+            image = np.ascontiguousarray(np.rot90(image, frame.rotation // 90))
+        height, width = image.shape[:2]
+        if first is None:
+            first = stamp
+            codec.width, codec.height = width, height
+        if (width, height) != (codec.width, codec.height) or width % 2 or height % 2:
+            raise ValueError("expected fixed, even frame dimensions")
+        boxes = detect(image)
+        hits += int(len(boxes) > 0)
+        obscure(image, boxes)
+        clean = av.VideoFrame.from_ndarray(image, format="bgr24")
+        clean.time_base = clock
+        clean.pts = round((stamp - first) / clock)
+        if clean.pts <= previous:
+            raise ValueError("frame timestamps must increase")
+        previous = clean.pts
+        output.mux(target.encode(clean))
+        count += 1
+    if not count:
+        raise ValueError("no frames decoded")
+    output.mux(target.encode())
+    return count, hits

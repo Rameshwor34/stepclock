@@ -172,14 +172,21 @@ class Work:
         return text
 
     # ---- the sheet for the engineer ----
-    def workbook(self, job: str):
-        from .export import workbook
+    def _report(self, job: str):
         rows = [(id_, r, v["worker"]) for v in self.store.videos()
                 for id_, r in self.store.repeats(v["id"], job, approved=1)]
         runs = self.store.runs(job)
         exam = next((r for r in reversed(runs) if r["kind"] == "exam" and r["scores"]), None)
         model = next((r for r in reversed(runs) if r["kind"] == "model"), None)
-        return workbook(self.store.job(job), rows, {
+        return (self.store.job(job), rows, {
             "exam": exam["scores"] if exam else None, "noise": self.store.noise_floor(job),
             "run": model and f"run {model['id']}, {model['scores']['method']}, code {model['git']}",
             "encoder": self.encoder}, self.store.approved_by(job))
+
+    def workbook(self, job: str):
+        from .export import workbook
+        return workbook(*self._report(job))
+
+    def pdf(self, job: str) -> bytes:
+        from .pdf import report
+        return report(*self._report(job))

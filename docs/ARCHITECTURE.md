@@ -61,6 +61,7 @@ It binds to 127.0.0.1 and refuses requests under any other name.
 | `PATCH /edges/{id}` | Adds a correction and keeps the old value |
 | `PATCH /repeats/{id}` | Approves a repeat, or marks it odd |
 | `GET /jobs/{id}/sheet.xlsx` | Standard times with live formulas, every repeat, and how they were made |
+| `GET /jobs/{id}/sheet.pdf` | Printable summary of the same approved repeats, with default rating and allowance |
 | `GET /jobs/{id}/clip/{edge}` | The two seconds around one edge |
 
 ## Different from the first plan
@@ -68,4 +69,4 @@ It binds to 127.0.0.1 and refuses requests under any other name.
 - Repeats hold no start and end of their own. Both are edges, so there is one place to correct them.
 - `cut.py` does not write 5-minute copies, for the reason above.
 - `work.py` was added. The command line and the web page both use it, so they cannot drift apart.
-- `blur.py` is missing. Its detector could not be downloaded where this was built, and a blur that nobody tested on faces is worse than none, because people would trust it.
+- `stepclock blur` runs before registration. The operator checks its output and passes the reviewed file to `add`. This keeps the original out of the proxy, feature and clip paths. Direct imports bypass blur.

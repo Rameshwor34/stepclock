@@ -78,6 +78,7 @@ function useJob() {
   labeller = new Labeller(job.steps);
   $("starts").textContent = `A repeat starts: ${job.repeat_starts}`;
   options($("reason"), [...job.odd_when, "something else"].map((x) => [x, x]));
+  $("pdf").href = `/jobs/${job.job}/sheet.pdf`;
   $("sheet").href = `/jobs/${job.job}/sheet.xlsx`;
   return refresh();
 }

@@ -40,7 +40,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     # ---- sheet 2: every repeat, the normal ones on top so that the formulas can point at them ----
     names = ["Repeat", "Kind", "Starts at, s", *[f"{s.id}. {s.name}, s" for s in sheet.steps]]
     _head(two, 1, names, [9, 12, 12] + [16] * len(sheet.steps))
-    for n, (i, r) in enumerate(normal + left_out, 2):
+    # Leave row 2 empty when there are only excluded repeats.
+    for n, (i, r) in enumerate(normal + left_out, 2 if normal else 3):
         times = r.step_times()
         for c, value in enumerate([i, r.kind, round(r.start, 2),
                                    *[round(times[s.id], 2) if s.id in times else None
@@ -87,10 +88,23 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     one.freeze_panes = "A8"
 
     # ---- sheet 3: how the numbers came about ----
+    facts = method_facts(sheet, method, len(normal), approved_by)
+    _head(three, 1, ["What", "Value"], [36, 80])
+    for n, (a, b) in enumerate(facts, 2):
+        three.cell(n, 1, a)
+        three.cell(n, 2, _safe(b)).alignment = Alignment(wrap_text=True)
+    for ws in book:
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    return book
+
+
+def method_facts(sheet, method, count, approved_by):
     exam, noise = method.get("exam"), method.get("noise")
     facts = [("Step sheet", f"{sheet.job}, version {sheet.version}"),
-             ("A repeat starts", _safe(sheet.repeat_starts)),
-             *[(f"Step {s.id} ends", _safe(s.ends)) for s in sheet.steps],
+             ("A repeat starts", sheet.repeat_starts),
+             *[(f"Step {s.id} ends", s.ends) for s in sheet.steps],
              ("Last model", method.get("run") or "none, all times were labelled by hand"),
              ("Video features", method.get("encoder") or "none"),
              ("Two labellings by hand differ by", f"{noise:.2f} s (median)" if noise is not None
@@ -101,17 +115,9 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
                            f"{exam['false']} false"),
                   ("Edge error in the exam", f"{exam['edge_median']:.2f} s (median)"),
                   ("Largest constant error", f"{worst:+.2f} s"),
-                  (f"Expected error of a mean over {max(len(normal), 1)} repeats",
-                   f"{measuring_error(exam['edge_median'], worst, max(len(normal), 1)):.2f} s")]
+                  (f"Expected error of a mean over {max(count, 1)} repeats",
+                   f"{measuring_error(exam['edge_median'], worst, max(count, 1)):.2f} s")]
     else:
         facts.append(("Exam", "none yet, so the error of the model is unknown"))
-    facts.append(("Approved by", _safe(approved_by) if approved_by else "nobody yet"))
-    _head(three, 1, ["What", "Value"], [36, 80])
-    for n, (a, b) in enumerate(facts, 2):
-        three.cell(n, 1, a)
-        three.cell(n, 2, b).alignment = Alignment(wrap_text=True)
-    for ws in book:
-        ws.page_setup.orientation = "landscape"
-        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
-    return book
+    facts.append(("Approved by", approved_by if approved_by else "nobody yet"))
+    return facts
