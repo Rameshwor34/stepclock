@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stepclock guide</title>
+  <meta name="description" content="How to install Stepclock, run its demo, and do a first time study: step sheet, labelling, exam, review, blur, consent and deletion.">
+  <link rel="canonical" href="https://rameshwor34.github.io/stepclock/guide.html">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="mat">
+  <div class="top">
+    <a class="brand" href="index.html"><img src="assets/icon.svg" alt="" width="30" height="30">Stepclock</a>
+    <nav aria-label="Main">
+      <a href="index.html#how">How it works</a>
+      <a href="index.html#tested">What is tested</a>
+      <a href="guide.html" aria-current="page">Guide</a>
+      <a href="https://github.com/Rameshwor34/stepclock">GitHub</a>
+    </nav>
+  </div>
+  <div class="lead"><div class="inner">
+    <h1>Guide</h1>
+    <p>From an empty folder to your first study. Start with the demo, because it needs no camera, no graphics card and no labels of your own.</p>
+  </div></div>
+</header>
+
+<div style="padding-inline: var(--gutter)"><div class="inner guide">
+  <nav aria-label="On this page"><ul>
+    <li><a href="#demo">Run the demo</a></li>
+    <li><a href="#windows">Windows with NVIDIA</a></li>
+    <li><a href="#docker">Docker</a></li>
+    <li><a href="#job">Pick a good job</a></li>
+    <li><a href="#film">Film it</a></li>
+    <li><a href="#blur">Blur and check</a></li>
+    <li><a href="#study">Your first study</a></li>
+    <li><a href="#keys">Keys</a></li>
+    <li><a href="#exam">The exam</a></li>
+    <li><a href="#data">Delete videos</a></li>
+    <li><a href="#trouble">If something fails</a></li>
+    <li><a href="#terms">Words to know</a></li>
+  </ul></nav>
+
+  <main id="main"><article>
+    <section id="demo">
+      <h2>Run the demo</h2>
+      <p>You need Python 3.12 or 3.13, git and ffmpeg. The demo draws a video of a block that is moved, lifted and painted 40 times, so the true times are known. Then it runs every part of the program on it.</p>
+      <div class="code"><pre tabindex="0"><code>git clone https://github.com/Rameshwor34/stepclock
+cd stepclock
+pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+pip install --no-deps -e .
+stepclock demo
+stepclock app --data data-demo --encoder tiny</code></pre></div>
+      <p>Open http://127.0.0.1:8321 on the same computer to see the page for labelling and review. The Excel sheet is in <code>data-demo/runs</code>.</p>
+      <p><code>tiny</code> is a simple stand-in for the video model. It only looks at colours and motion, so its results say nothing about how the real model does.</p>
+    </section>
+
+    <section id="windows">
+      <h2>Windows with an NVIDIA card</h2>
+      <p>You need about 15 GB of free disk to start, and 100 GB to work comfortably. Install Python and ffmpeg first, then open a new PowerShell window so that it finds both.</p>
+      <div class="code"><pre tabindex="0"><code>winget install Python.Python.3.13
+winget install ffmpeg</code></pre></div>
+      <p>In the project folder, one script does the rest. It makes a private Python in <code>.venv</code>, runs the tests and measures your graphics card. The first run downloads about 3 GB.</p>
+      <div class="code"><pre tabindex="0"><code>powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1</code></pre></div>
+      <p>The trained video model is another 5.15 GB from Meta. If the download stops, run the line again and it goes on where it was.</p>
+      <div class="code"><pre tabindex="0"><code>powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Weights</code></pre></div>
+      <p>More detail is in <a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/WINDOWS.md">the Windows page of the repository</a>.</p>
+    </section>
+
+    <section id="docker">
+      <h2>Docker</h2>
+      <p>This works on Linux, or on Docker Desktop with WSL 2. It builds the demo study and keeps it for the next start. Use plain Python if you want the graphics card.</p>
+      <div class="code"><pre tabindex="0"><code>docker compose up --build</code></pre></div>
+      <p>When the demo has finished, open http://127.0.0.1:8321. <code>docker compose down</code> stops it and keeps the study.</p>
+    </section>
+
+    <section id="job">
+      <h2>Pick a good job</h2>
+      <p>A good first job takes 10 to 60 seconds and has 4 to 7 steps of 1.5 seconds or more. Every step must end with something you can see.</p>
+      <p>Write that down in a step sheet. “Starts to fold” is a feeling, and two people will time it differently. “Hand lets go of the shirt” is an event.</p>
+      <div class="code"><pre tabindex="0"><code>job: pack_shirt
+version: 1
+repeat_starts: "first frame where a hand touches the next shirt"
+steps:
+  - {id: 1, name: Take the shirt,    ends: "shirt lies flat, hand lets go"}
+  - {id: 2, name: Pick up the bag,   ends: "bag has left the pile"}
+  - {id: 3, name: Put shirt in bag,  ends: "last frame where the shirt still moves in"}
+  - {id: 4, name: Fold the opening,  ends: "fold is flat"}
+  - {id: 5, name: Tape and seal,     ends: "hand leaves the tape for the last time"}
+odd_when:
+  - talks to someone
+  - drops an item</code></pre></div>
+      <p>You can also choose <strong>New job</strong> in the browser and fill in a form instead.</p>
+    </section>
+
+    <section id="film">
+      <h2>Film it</h2>
+      <ul>
+        <li>Get permission from the workshop and from each person separately. Explain the purpose, who will see the study, how to stop, and when the video is deleted.</li>
+        <li>Keep signed papers somewhere else. In Stepclock, use only a consent number.</li>
+        <li>Put a phone on a stand, sideways, at 1080p and 30 pictures a second. Show both hands and the whole bench. Do not record sound.</li>
+        <li>Film 40 repeats. Time at least 20 of them in a row with a stopwatch too, so you can compare later.</li>
+      </ul>
+      <p>Until you have consent and a way to check the footage, film only yourself or use the demo.</p>
+    </section>
+
+    <section id="blur">
+      <h2>Blur and check</h2>
+      <p>Blurring is a separate command, and you run it before you add a video. Download the face detector once. These lines are for PowerShell, in the project folder.</p>
+      <div class="code"><pre tabindex="0"><code>New-Item -ItemType Directory -Force weights
+curl.exe -fL https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx -o weights/yunet.onnx
+stepclock blur D:\recordings\video.mp4</code></pre></div>
+      <p>It writes a silent copy to <code>data/raw/video.blurred.mp4</code> and leaves the original where it was.</p>
+      <p class="warn"><strong>The blur can miss people.</strong> Watch the copy before you use it. Check at least one picture a second, and every time someone comes in, turns or is half hidden. Throw away a copy that is not safe.</p>
+    </section>
+
+    <section id="study">
+      <h2>Your first study</h2>
+      <p>Run these in order. The step in the browser is where most of your time goes.</p>
+      <div class="code"><pre tabindex="0"><code>stepclock job configs/jobs/your_job.yaml       # save the step sheet
+stepclock add raw/video.blurred.mp4 --consent C-001 --camera fixed --factory f1 --worker w1
+stepclock features                             # slow, once for each video
+stepclock app                                  # label repeats in the browser
+stepclock exam your_job                        # opens once
+stepclock learn your_job                       # times the rest of the video
+stepclock sheet your_job                       # writes the Excel sheet
+stepclock sheet your_job --out data/runs/study.pdf</code></pre></div>
+      <p>After <code>learn</code>, go back to the browser and choose <strong>Review</strong>. Check the edges, most doubtful first. Then approve the sheet and export it again.</p>
+    </section>
+
+    <section id="keys">
+      <h2>Keys</h2>
+      <p>The keys do different things in the two modes. Buttons on the page do the same.</p>
+      <h3>In both modes</h3>
+      <ul class="keys"><li><kbd>Space</kbd> play or pause</li><li><kbd>←</kbd> <kbd>→</kbd> one picture</li><li><kbd>Shift</kbd> with an arrow, one second</li></ul>
+      <h3>Label</h3>
+      <ul class="keys"><li><kbd>S</kbd> a repeat starts</li><li><kbd>1</kbd> to <kbd>9</kbd> that step ends</li><li><kbd>O</kbd> odd, ends here</li><li><kbd>Backspace</kbd> undo</li></ul>
+      <h3>Review</h3>
+      <ul class="keys"><li><kbd>N</kbd> next edge</li><li><kbd>P</kbd> play around it</li><li><kbd>E</kbd> the edge is here</li><li><kbd>Enter</kbd> repeat is right</li><li><kbd>X</kbd> odd repeat</li><li><kbd>S</kbd> split in two</li><li><kbd>D</kbd> dismiss a false one</li></ul>
+      <p>Use <kbd>X</kbd> for a real repeat where something unusual happened, so it stays visible in the list of exclusions. Use <kbd>D</kbd> only when there was no repeat at all.</p>
+    </section>
+
+    <section id="exam">
+      <h2>The exam</h2>
+      <p>The exam tells you whether the times can be trusted on this job. It opens once, so prepare it before any model has run.</p>
+      <ol>
+        <li>Watch 20 repeats and write the step sheet. Label 3 repeats, improve the sheet, and raise its version.</li>
+        <li>Label 10 repeats for learning and 5 for tuning.</li>
+        <li>Label 20 exam repeats from a later part of the shift.</li>
+        <li>A day later, label 10 of them again with “second labelling” ticked. Then run <code>stepclock exam</code>.</li>
+      </ol>
+      <p>If your own two labellings differ by more than 0.3 seconds in the median, the steps are defined badly. Fix the step sheet, not the model. The limits for pass and stop are on <a href="index.html#tested">the first page</a>.</p>
+    </section>
+
+    <section id="data">
+      <h2>Delete videos</h2>
+      <div class="code"><pre tabindex="0"><code>stepclock retention        # which videos are due for deletion
+stepclock forget C-001     # deletes the videos of this consent number and their study data</code></pre></div>
+      <p><code>retention</code> only shows a list. It uses the date you agreed on, or 30 days after you added the video, whichever comes first.</p>
+      <p><code>forget</code> cannot reach original recordings, copies you never added, contact sheets or sheets you exported. Keep track of those yourself.</p>
+    </section>
+
+    <section id="trouble">
+      <h2>If something fails</h2>
+      <ul>
+        <li><strong>“running scripts is disabled”:</strong> start the script with the full line from <a href="#windows">the Windows part</a>.</li>
+        <li><strong>MISS gpu:</strong> the CPU version of PyTorch is installed, or the NVIDIA driver is old. Update the driver and run the setup again.</li>
+        <li><strong>MISS weights:</strong> normal until you have downloaded the trained model.</li>
+        <li><strong>Weights refuse to load:</strong> delete <code>weights\vitl.pt</code> and get it again.</li>
+        <li><strong>Does not fit into the memory of the GPU:</strong> use a smaller <code>--batch</code>. The program starts with 8.</li>
+        <li><strong>It stopped at night:</strong> run <code>stepclock features</code> again. Finished parts are kept.</li>
+      </ul>
+      <p>Still stuck? <a href="https://github.com/Rameshwor34/stepclock/issues">Open an issue on GitHub</a>. Never attach footage of people.</p>
+    </section>
+
+    <section id="terms">
+      <h2>Words to know</h2>
+      <dl class="words-list">
+        <dt>Repeat</dt><dd>The job done once, from its start to the end of its last step.</dd>
+        <dt>Edge</dt><dd>The moment where one step ends and the next begins.</dd>
+        <dt>Doubt</dt><dd>How far off an edge could be, in seconds.</dd>
+        <dt>Standard time</dt><dd>Observed time × rating × (1 + allowance). The rating says how fast the filmed person worked compared with normal. The allowance adds time for rest.</dd>
+        <dt>Features</dt><dd>Rows of numbers that describe a moment of the video. Moments that look alike get rows that are alike.</dd>
+        <dt>Matching</dt><dd>Lining up a marked repeat with a new one, where time may stretch or shrink. It needs no training.</dd>
+        <dt>Step model</dt><dd>A small network that learns from your labels which step each moment belongs to.</dd>
+        <dt>Bias</dt><dd>An error that always points the same way. More data never removes it, so you have to look for it.</dd>
+        <dt>Data leak</dt><dd>When something about the exam slips into the learning. The score looks great, and the program fails on the next job.</dd>
+      </dl>
+      <p><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/BUILD_LOG.md">The build log</a> explains each part of the program the same way, in the order it was built.</p>
+    </section>
+  </article></main>
+</div></div>
+
+<footer class="mat foot">
+  <div class="inner">
+    <div><p><strong>Stepclock</strong> is built by <a href="https://github.com/Rameshwor34">Rameshwor Poudel</a>.</p>
+      <p class="note">There is no licence file yet, so all rights stay with the author. This site sets no cookies and has no trackers.</p></div>
+    <ul><li><a href="index.html">First page</a></li><li><a href="https://github.com/Rameshwor34/stepclock">Code on GitHub</a></li></ul>
+    <ul><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ARCHITECTURE.md">Architecture</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ROADMAP.md">Roadmap</a></li></ul>
+  </div>
+</footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

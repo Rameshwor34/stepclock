@@ -1,5 +1,7 @@
 # Stepclock
 
+[![Open the Stepclock website](docs/assets/website-badge.svg)](https://rameshwor34.github.io/stepclock/)
+
 Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, says how sure it is, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
 
 **Limits first.** Timing accuracy has only been tested on made-up data. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur is a separate command and can miss people. Keep testing with yourself or synthetic footage until you have consent and a review process.
@@ -68,7 +70,7 @@ flowchart LR
 | `stepclock/exam.py` | Three methods against fixed limits: pass, one more weekend, or stop |
 | `configs/jobs` | The step sheets. Each says what you *see* when a step ends |
 
-More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/BUILD_LOG.md](docs/BUILD_LOG.md) explains every step in plain words.
+The [website](https://rameshwor34.github.io/stepclock/) shows the same steps with a drawn video that you can time yourself. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/BUILD_LOG.md](docs/BUILD_LOG.md) explains every step in plain words.
 
 ## Blur before import
 

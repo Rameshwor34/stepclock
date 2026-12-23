@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stepclock</title>
+  <meta name="description" content="Stepclock times every step of a repeated job from video, on one laptop. You mark a few repeats, it finds and times the rest, and an engineer approves the sheet.">
+  <link rel="canonical" href="https://rameshwor34.github.io/stepclock/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Stepclock">
+  <meta property="og:description" content="Times every step of a repeated job from video, on one laptop. Tested for accuracy on made-up data only so far.">
+  <meta property="og:url" content="https://rameshwor34.github.io/stepclock/">
+  <meta property="og:image" content="https://rameshwor34.github.io/stepclock/assets/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="mat">
+  <div class="top">
+    <a class="brand" href="index.html"><img src="assets/icon.svg" alt="" width="30" height="30">Stepclock</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#tested">What is tested</a>
+      <a href="guide.html">Guide</a>
+      <a href="https://github.com/Rameshwor34/stepclock">GitHub</a>
+    </nav>
+  </div>
+  <div style="padding-inline: var(--gutter)"><div class="inner">
+    <div class="hero">
+      <div class="words">
+        <h1>Stepclock times every step of a repeated job, from video</h1>
+        <p>You mark a few repeats by hand. It finds the others, times each step, says how sure it is, and writes a standard-time sheet for an engineer to check. It runs on one laptop, and no video leaves it.</p>
+        <div class="row">
+          <a class="button main" href="#start">Try it on your laptop</a>
+          <a class="button" href="#how">See how it works</a>
+        </div>
+        <p class="limit">No real factory job has been timed yet. So far its accuracy has only been tested on made-up data.</p>
+      </div>
+      <div class="screen">
+        <div id="scene"></div>
+        <div class="now"><span id="step-now">A drawn video with known times</span><output id="step-time"></output></div>
+      </div>
+    </div>
+    <div class="timeline">
+      <div class="ruler" id="ruler" aria-hidden="true"></div>
+      <div class="lane" id="lane" role="img" aria-label="One repeat laid out in time, cut into five steps: slide in, lift, turn red, lower and slide out"></div>
+      <div class="controls">
+        <button id="play" type="button">Pause</button>
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Move through this repeat">
+        <p class="note">The ruler shows seconds. The strip takes the colour of the block, and each cut is the end of a step. This is the made-up job from Stepclock's own demo, drawn again in your browser.</p>
+      </div>
+    </div>
+  </div></div>
+</header>
+
+<main id="main">
+  <section class="band" id="how" aria-labelledby="how-title">
+    <div class="inner stack">
+      <div class="head" style="margin: 0">
+        <h2 id="how-title">How a study goes</h2>
+        <p>A time study asks one plain question: how long does each part of this job take? Here is the whole way from a video to a sheet, with real output from the program on its drawn video.</p>
+      </div>
+
+      <article class="stage">
+        <div class="words">
+          <h3><span>1</span>You mark a few repeats</h3>
+          <p>First you write down what you <em>see</em> when each step ends, such as “block reaches the top”. Then you play the video and press a key at each of those moments.</p>
+          <p>Try it here. Start the repeat, then press the button each time a step ends. In the real program you can also move one picture at a time, so your marks get finer than this.</p>
+        </div>
+        <div class="try mat">
+          <div class="screen"><div id="mark-scene"></div>
+            <div class="now"><span id="mark-now">Ready when you are</span><output id="mark-time"></output></div></div>
+          <button id="mark" type="button" class="main">Start the repeat</button>
+          <div id="marks" aria-live="polite"></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="band mat" aria-labelledby="find-title">
+    <div class="inner stage" style="display: block">
+      <div class="found">
+        <div class="words">
+          <h3 id="find-title"><span>2</span>It finds the other repeats</h3>
+          <p id="find-text">With three repeats marked, matching found all 37 others in this drawn video.</p>
+        </div>
+        <div class="row" role="group" aria-label="How many repeats were marked by hand">
+          <button type="button" data-hand="1" aria-pressed="false">1 marked</button>
+          <button type="button" data-hand="3" aria-pressed="true">3 marked</button>
+        </div>
+      </div>
+      <div class="rows" id="rows" role="img" aria-label="Forty repeats as rows, lined up at their start, each cut into its five steps"></div>
+      <p class="note">Each row is one repeat, lined up at its start. Yellow numbers were marked by hand, the rest were found. No two rows are cut at the same places, because no two repeats take the same time.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="inner stack">
+      <article class="stage">
+        <div class="words">
+          <h3><span>3</span>You check what it is unsure about</h3>
+          <p>The step model gives every edge a doubt in seconds: how far off could this be? Review shows the most doubtful edge first, plays the two seconds around it, and waits for you.</p>
+          <p>A correction is added next to the old value and never replaces it, so you can always see who decided what.</p>
+          <ul class="keys" aria-label="Keys in Review">
+            <li><kbd>N</kbd> next edge</li><li><kbd>P</kbd> play around it</li>
+            <li><kbd>E</kbd> the edge is here</li><li><kbd>Enter</kbd> repeat is right</li>
+          </ul>
+          <p class="soft">Whether the doubt points at the real mistakes still has to be shown on labels from a real job.</p>
+        </div>
+        <figure>
+          <svg viewBox="0 0 640 300" role="img" aria-label="Drawing: a narrow hill over one edge means sure, a wide hill over another edge means not sure" class="drawing">
+            <g>
+              <path d="M96 210C150 210 156 52 170 52S190 210 244 210Z" fill="var(--link)" opacity=".28"/>
+              <path d="M96 210C150 210 156 52 170 52S190 210 244 210" fill="none" stroke="var(--link)" stroke-width="3"/>
+              <path d="M284 210C390 210 400 132 450 132S510 210 616 210Z" fill="var(--doubt)" opacity=".28"/>
+              <path d="M284 210C390 210 400 132 450 132S510 210 616 210" fill="none" stroke="var(--doubt)" stroke-width="3"/>
+              <rect x="0" y="212" width="169" height="46" fill="#2b35d8"/><rect x="171" y="212" width="278" height="46" fill="#8492f7"/><rect x="451" y="212" width="189" height="46" fill="#f58a7d"/>
+              <text x="170" y="34" text-anchor="middle" fill="var(--ink)" font-weight="640">Sure of this edge</text>
+              <text x="450" y="114" text-anchor="middle" fill="var(--ink)" font-weight="640">Not sure: ask a person</text>
+              <text x="14" y="241" fill="#fff">Step 1</text><text x="185" y="241" fill="#0d1246">Step 2</text><text x="465" y="241" fill="#3d0905">Step 3</text>
+              <text x="0" y="288" fill="var(--soft)">Time</text><path d="M46 282H632m-9-6 9 6-9 6" fill="none" stroke="var(--soft)" stroke-width="2"/>
+            </g>
+          </svg>
+          <figcaption>A drawing to explain the idea, not a measurement.</figcaption>
+        </figure>
+      </article>
+
+      <article class="stage">
+        <div class="words">
+          <h3><span>4</span>An engineer approves the sheet</h3>
+          <p>The sheet gives the mean time of each step, how many repeats you need for a mean within 5%, and the standard time. It comes out as Excel and as PDF.</p>
+          <p>The rating says how fast the filmed person worked compared with normal, and only a person can judge that. Change it here and watch the standard time follow, as it does in the Excel file.</p>
+          <p class="soft">Every sheet says DRAFT until a person approves it. If a label changes later, it is a draft again.</p>
+        </div>
+        <div class="paper">
+          <div class="title"><span>made up box</span><b>DRAFT</b></div>
+          <div class="inputs">
+            <label for="rating">Rating <input id="rating" type="number" min="0.5" max="1.5" step="0.05" value="1.00" inputmode="decimal"></label>
+            <label for="allowance">Allowance, % <input id="allowance" type="number" min="0" max="50" step="1" value="12" inputmode="numeric"></label>
+          </div>
+          <table class="right">
+            <thead><tr><th scope="col">Step</th><th scope="col">Mean, s</th><th scope="col">Have / need</th><th scope="col">Standard, s</th></tr></thead>
+            <tbody id="sheet"></tbody>
+            <tfoot><tr><td>Whole repeat</td><td id="sum-mean"></td><td></td><td id="sum-standard"></td></tr></tfoot>
+          </table>
+          <p class="note" style="margin-top: 12px">Standard time = mean × rating × (1 + allowance). The 3 marked and 37 found repeats from above, before anyone corrected them. In Excel, each step has its own rating.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="band tint" id="tested" aria-labelledby="tested-title">
+    <div class="inner stack">
+      <div class="head" style="margin: 0">
+        <h2 id="tested-title">What is tested, and what is not</h2>
+        <p class="plain">Every accuracy number here comes from made-up data. It shows that the code works. It says nothing about real factories.</p>
+      </div>
+      <div class="charts">
+        <figure>
+          <h3>One edge lands too early, again and again</h3>
+          <svg id="edges" role="img" aria-label="Error of each found edge in seconds. Five of the six edges scatter around zero, the end of Turn red sits about 0.22 seconds early"></svg>
+          <figcaption>Each dot is one of the 37 found repeats from step 2. Half of all edges are within 0.05 s, but the end of “Turn red” comes about 0.22 s early. That makes the step look shorter than it is, so a person has to check the edges and not only the average.</figcaption>
+        </figure>
+        <figure>
+          <h3>With one label matching leads, with ten the step model does</h3>
+          <svg id="curve" role="img" aria-label="Error by number of labelled repeats for three methods. The table below holds the same numbers"></svg>
+          <p class="tip" id="curve-tip" aria-live="polite"></p>
+          <figcaption>Median error of the edges inside a repeat, averaged over five made-up jobs, for three of the seven methods compared. The plain average gives each step its usual share of the time, and is told where every repeat starts and ends.</figcaption>
+          <details><summary>All seven methods as a table</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="Error in seconds for seven methods"><table class="right"><thead><tr><th scope="col">Method</th><th scope="col">1 label</th><th scope="col">3</th><th scope="col">5</th><th scope="col">10</th></tr></thead><tbody id="curve-table"></tbody></table></div>
+          </details>
+        </figure>
+      </div>
+
+      <div class="status">
+        <div><h3>Works on made-up data</h3><ul>
+          <li>The whole way from a drawn video to the Excel and PDF sheets</li>
+          <li>In that demo, 20 of 20 unseen repeats found, with edges off by 0.06 s</li>
+          <li>All tests, on Linux and Windows without a graphics card</li></ul></div>
+        <div><h3>Checked, but not for accuracy</h3><ul>
+          <li>The trained video model turned a 3-minute public clip into 1,350 rows of numbers on a laptop with an RTX 5060</li>
+          <li>The face blur, on one short clip. It can miss people, so you must look at every copy</li></ul></div>
+        <div><h3>Not tried yet</h3><ul>
+          <li>An exam on a real job, labelled by a person beforehand</li>
+          <li>A pilot with a fixed camera in a real workshop</li>
+          <li>Use by an engineer who did not build it</li></ul></div>
+      </div>
+
+      <div style="display: grid; gap: 18px">
+        <h3>The exam it has to pass on a real job</h3>
+        <p>These limits were written down before any real exam. It opens once, on 20 repeats that no method has seen, and the worst row decides.</p>
+        <table class="wide">
+          <thead><tr><th scope="col">On 20 unseen repeats</th><th scope="col">Pass</th><th scope="col">One more weekend</th><th scope="col">Stop</th></tr></thead>
+          <tbody>
+            <tr><td>Repeats found</td><td data-l="Pass">18 or more, at most 1 false</td><td data-l="One more weekend">16 or 17</td><td data-l="Stop">15 or fewer</td></tr>
+            <tr><td>Error in the time of one repeat</td><td data-l="Pass">5% or less</td><td data-l="One more weekend">5 to 8%</td><td data-l="Stop">over 8%</td></tr>
+            <tr><td>Step edge, median error</td><td data-l="Pass">0.5 s or less</td><td data-l="One more weekend">0.5 to 0.8 s</td><td data-l="Stop">over 0.8 s</td></tr>
+            <tr><td>Against the plain average</td><td data-l="Pass">a quarter better</td><td data-l="One more weekend">better</td><td data-l="Stop">no better</td></tr>
+            <tr><td>Video that had to be labelled</td><td data-l="Pass">30 min or less</td><td data-l="One more weekend">30 to 45 min</td><td data-l="Stop">more</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="rules-title">
+    <div class="inner">
+      <div class="head"><h2 id="rules-title">Rules that are built in</h2></div>
+      <div class="rules">
+        <div><h3>It times the job, not the person</h3><p>No names, no ranking, no speed for one worker. A sheet made from one person says so, and warns against using it as a target.</p></div>
+        <div><h3>A person decides</h3><p>The program never guesses the rating, and nothing is final until someone approves it.</p></div>
+        <div><h3>Consent comes first</h3><p>No video goes in without a consent number. One command removes the registered videos of that number and their study data.</p></div>
+        <div><h3>It stays on the laptop</h3><p>The program answers only the computer it runs on, and uploads nothing.</p></div>
+        <div><h3>Nothing is overwritten</h3><p>A corrected edge is added as a new row. The old value stays, with who set it and when.</p></div>
+        <div><h3>The exam is honest</h3><p>Exam labels have to be made before a model runs on the job, and the exam opens once.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band tint" id="start" aria-labelledby="start-title">
+    <div class="inner start">
+      <div>
+        <h2 id="start-title">Try it on your laptop</h2>
+        <p>You need Python 3.12 or 3.13, git and ffmpeg. You do not need a graphics card, and you do not need to film anybody.</p>
+        <p>The demo draws the video you saw above and runs everything on it: features, labels, exam and Excel sheet. That takes about a minute. The last line then opens the study in your browser.</p>
+        <p><a href="guide.html">The guide</a> covers Windows with an NVIDIA card, Docker, and your own first study.</p>
+      </div>
+      <div>
+        <div class="code"><pre tabindex="0"><code>git clone https://github.com/Rameshwor34/stepclock
+cd stepclock
+pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+pip install --no-deps -e .
+stepclock demo
+stepclock app --data data-demo --encoder tiny</code></pre></div>
+        <p class="note">Then open http://127.0.0.1:8321 on the same computer.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="mat foot">
+  <div class="inner">
+    <div><p><strong>Stepclock</strong> is built by <a href="https://github.com/Rameshwor34">Rameshwor Poudel</a>.</p>
+      <p class="note">The code is open to read. There is no licence file yet, so all rights stay with the author. The video model is V-JEPA 2.1 by Meta. The step model follows MS-TCN.</p>
+      <p class="note">This site sets no cookies and has no trackers.</p></div>
+    <ul><li><a href="guide.html">Guide</a></li><li><a href="https://github.com/Rameshwor34/stepclock">Code on GitHub</a></li><li><a href="https://github.com/Rameshwor34/stepclock/issues">Report a problem</a></li></ul>
+    <ul><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/BUILD_LOG.md">Build log, in plain words</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ARCHITECTURE.md">Architecture</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ROADMAP.md">Roadmap</a></li></ul>
+  </div>
+</footer>
+<script src="assets/data.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

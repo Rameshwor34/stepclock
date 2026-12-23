@@ -166,3 +166,15 @@ Each point averages five within-job medians. Each bar spans the smallest to larg
 The two strategies start with three labels. One asks for a random remaining repeat and the other asks for the prediction with the highest sum of boundary doubts. A simulated annotator supplies the corresponding true repeat. The first passing count uses the Phase 1 limits on a separate synthetic block. This is an exploratory curve with repeated evaluation, separate from the one-time exam.
 
 With five synthetic jobs and 100 training rounds, both passed at three labels on all jobs at noise 1.25. At noise 2.25, the random strategy took 3, 5, 3, more than 10, and 3 labels. Highest doubt took 3, 6, 3, 6 and 3. Counting a failure as 11, that saves 0.8 labels per job. The target was two. This experiment stays out of the labelling workflow.
+
+## 18. The website
+
+**What.** Two pages in `docs/`: a first page that shows how a study goes, and a guide from install to first study. `scripts/site_data.py` makes every number of the study shown there.
+
+**Why.** A README tells people what the program does. A page can let them do it: mark five steps yourself, and you know what an edge is and why nobody hits it exactly.
+
+**How it works.** GitHub Pages serves the files in `docs/` as they are, so there is no build step. The picture is drawn in the browser with the same positions as `stepclock/demo.py`. The numbers come from matching on that drawn video with three marked repeats. A test checks that all links lead somewhere, that nothing is loaded from another server, and that the times still belong to the demo.
+
+**Found on the way.** With one marked repeat, matching found 21 of the 39 others. With three it found all 37. The end of step 3 came about 0.22 seconds early almost every time, so the mean of that step is too short. The median error of 0.05 seconds hides this completely. That is the bias from step 6 of this log, seen in practice.
+
+**Word to know: static site.** Pages that are finished files. No program runs on the server, so there is little that can break.
