@@ -1,4 +1,6 @@
 """The Excel file for the engineer. Its times are formulas, so every number can be followed."""
+from typing import Any
+
 from openpyxl import Workbook
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -34,8 +36,8 @@ def step_statistics(sheet, normal):
     results = []
     for step in sheet.steps:
         values = [round(t[step.id], 2) for t in observations if step.id in t]
-        stats = {"n": len(values), "mean": None, "median": None, "spread_pct": None,
-                 "needed": None, "standard": None}
+        stats: dict[str, Any] = {"n": len(values), "mean": None, "median": None, "spread_pct": None,
+                                 "needed": None, "standard": None}
         if values:
             stats.update(summary(values) if sum(values) else {"mean": 0., "median": 0.})
             stats["standard"] = standard_time(stats["mean"])

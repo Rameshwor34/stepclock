@@ -36,11 +36,13 @@ The speed test uses the real model with random weights. They cost the same time 
 powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Weights
 ```
 
-This gets 5.15 GB from Meta. If the download stops, run it again and it goes on where it was. `stepclock doctor` then compares the checksum.
+This gets 5.15 GB from Meta. If the download stops, run it again and it goes on where it was. The script then compares the checksum and writes `weights\vitl.small.pt`, about 0.6 GB, with only the part that the program uses. The big file is not needed after that.
+
+To start the program, double-click `Stepclock.cmd` in the project folder. The page opens in your browser. Close the black window to stop.
 
 ## 4. Clips to look at
 
-The [public subset](https://huggingface.co/datasets/Voxel51/Egocentric_10K_subset) contains about 50 clips for each of 8 workers in factory 51. This step takes clip 10 of a worker. Download the YuNet file as described in the [README](../README.md) first. Choose worker numbers 1 through 8. Each is about 90 MB before blurring. The helper checks the source against its pinned hash and processes it in memory. Only the silent, automatically blurred output and its contact sheet are saved.
+The [public subset](https://huggingface.co/datasets/Voxel51/Egocentric_10K_subset) contains about 50 clips for each of 8 workers in factory 51. This step takes clip 10 of a worker. The setup script already got the face detector. Choose worker numbers 1 through 8. Each is about 90 MB before blurring. The helper checks the source against its pinned hash and processes it in memory. Only the silent, automatically blurred output and its contact sheet are saved.
 
 ```powershell
 .venv\Scripts\activate
@@ -63,5 +65,5 @@ The full data set, Egocentric-10K, asks you to log in and accept its conditions.
 ## If something fails
 
 - **"running scripts is disabled":** start the script with the full line from step 2.
-- **Weights refuse to load:** delete `weights\vitl.pt` and get it again.
+- **Weights refuse to load:** delete `weights\vitl.small.pt` and `weights\vitl.pt`, then run step 3 again.
 - **A long run at night:** plug the laptop in and set Windows to never sleep. Finished parts are kept, so after a stop you run `stepclock features` again.

@@ -37,8 +37,8 @@ def made_up_features(repeats=20, steps=5, noise=1.0, seed=0, width=32, spread=.1
                 at.append(begin + share * (rep.ends[k] - begin))
                 look.append(shape[k] + (share - .5) * .6 * shape[(k + 1) % (steps + 1)])
             begin = rep.ends[k]
-    look = np.array(look)
-    x = np.stack([np.interp(t, at, look[:, d]) for d in range(width)], 1)
+    looks = np.array(look)
+    x = np.stack([np.interp(t, at, looks[:, d]) for d in range(width)], 1)
     e = np.random.default_rng([seed, 2]).normal(size=x.shape)
     for i in range(1, n):
         e[i] = .6 * e[i - 1] + .8 * e[i]

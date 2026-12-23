@@ -57,7 +57,7 @@ function jump(t) {
 async function loadVideos() {
   const list = await ask("/videos");
   options($("video"), list.map((v) => [v.id, `${v.id}  ${v.path}${v.state === "ready" ? "" : `  (${v.state})`}`]));
-  if (!list.length) say("No video yet. Put one into the data folder and add it below the player.");
+  if (!list.length) { say("No video yet. Choose one below the player."); $("add").open = true; }
   return list;
 }
 
@@ -455,10 +455,58 @@ $("round").onchange = safely(async () => {
 player.ontimeupdate = player.onseeked = drawStrip;
 player.onloadeddata = () => { player.playbackRate = Number($("speed").value); };
 
+// ---- bring a video in ----
+async function drawWaiting() {
+  const files = await ask("/files");
+  $("waiting").replaceChildren(...files.map((f) => {
+    const li = make("li");
+    li.append(make("strong", f.name));
+    if (f.state === "ready") {
+      const use = make("button", "Use this one", { type: "button" });
+      use.onclick = () => { $("add-form").elements.path.value = f.path; $("add-form").elements.consent.focus(); };
+      li.append(make("a", "Watch", { href: `/files/${encodeURIComponent(f.name)}`, target: "_blank", className: "button" }), use);
+    }
+    const tell = f.state === "blurring" ? "Blurring. This can take several minutes." : f.tell;
+    if (tell) li.append(make("small", tell, { className: f.state === "failed" ? "question" : "hint" }));
+    return li;
+  }));
+  return files.some((f) => f.state === "blurring");
+}
+
+async function followWaiting() {
+  while (await drawWaiting()) await new Promise((r) => setTimeout(r, 1500));
+}
+
+$("bring-form").onsubmit = safely(async (e) => {
+  e.preventDefault();
+  const file = $("pick").files[0];
+  if (!file) return;
+  $("bring").disabled = true;
+  say("Copying the video. Keep this page open.");
+  try {
+    const where = new URLSearchParams({ name: file.name, blur: $("hide").checked });
+    const r = await fetch(`/files?${where}`, { method: "POST", body: file });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The video could not be copied");
+    say("");
+    $("bring-form").reset();
+    await followWaiting();
+  } finally { $("bring").disabled = false; }
+});
+$("add").ontoggle = safely(async () => { if ($("add").open) await followWaiting(); });
+$("computer").ontoggle = safely(async () => {
+  if (!$("computer").open) return;
+  $("computer-rows").replaceChildren(make("li", "Looking. This can take a moment."));
+  const rows = await ask("/computer");
+  $("computer-rows").replaceChildren(...rows.map((r) =>
+    make("li", `${r.name}: ${r.tell}`, { className: r.ok ? "ok" : "" })));
+});
+
 $("add-form").onsubmit = safely(async (e) => {
   e.preventDefault();
   const { id } = await ask("/videos", "POST", Object.fromEntries(new FormData(e.target)));
   await loadVideos();
+  await drawWaiting();
   $("video").value = id;
   await useVideo();
   const wait = setInterval(safely(async () => {

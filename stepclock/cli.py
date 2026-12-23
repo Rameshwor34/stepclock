@@ -195,11 +195,8 @@ def forget(a):
 
 
 def app(a):
-    import uvicorn
-
-    from .app.api import make_app
-    print(f"Open http://127.0.0.1:{a.port} in your browser. Ctrl+C stops the program.")
-    uvicorn.run(make_app(_work(a)), host="127.0.0.1", port=a.port, log_level="warning")
+    from .app.launch import start
+    start(_work(a), a.port, a.open)
 
 
 def demo(a):
@@ -361,8 +358,9 @@ def parser():
     c.add_argument("--delete-after", help="the agreed date, such as 2027-06-30")
     c = command(features, "features", "Turn videos into features. Safe to stop and start again")
     c.add_argument("videos", nargs="*", type=int)
-    command(app, "app", "Open the page for labelling and review").add_argument(
-        "--port", type=int, default=8321)
+    c = command(app, "app", "Open the page for labelling and review")
+    c.add_argument("--port", type=int, default=8321)
+    c.add_argument("--open", action="store_true", help="also open it in the browser")
     c = command(learn, "learn", "Train on your labels and time the rest of the videos")
     c.add_argument("job")
     c.add_argument("--method", default="step model", choices=["step model", "matching"])

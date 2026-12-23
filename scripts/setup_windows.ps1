@@ -55,6 +55,12 @@ if ($Weights -and -not (Test-Path weights\vitl.pt)) {
     Check "The download"
     Move-Item weights\vitl.part weights\vitl.pt
 }
+if ((Test-Path weights\vitl.pt) -and -not (Test-Path weights\vitl.small.pt)) {
+    & $python -m stepclock.cli slim
+    Check "Making the small weights file"
+}
+& $python -m stepclock.cli detector      # 0.2 MB. Without it only blurring does not work
+if ($LASTEXITCODE -ne 0) { Write-Host "No face detector yet. Run: .venv\Scripts\stepclock detector" -ForegroundColor Yellow }
 
 Step "5 of 6  Tests"
 & $python -m pytest -q
@@ -66,5 +72,5 @@ if (-not $Cpu) {
     & $python -m stepclock.cli bench
     Check "The speed measurement"
 }
-Write-Host "`nReady. Try: .venv\Scripts\stepclock demo" -ForegroundColor Green
+Write-Host "`nReady. Double-click Stepclock.cmd to start, or try: .venv\Scripts\stepclock demo" -ForegroundColor Green
 exit 0

@@ -1,0 +1,8 @@
+{
+  "name": "stepclock-page-tests",
+  "private": true,
+  "description": "Only for the tests. The program itself needs no Node and no packages.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "devDependencies": { "jsdom": "31.3.0" }
+}

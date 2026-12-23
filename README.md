@@ -6,7 +6,7 @@
 
 Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, says how sure it is, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
 
-**Limits first.** Timing accuracy has only been tested on made-up data. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur is a separate command and can miss people. Keep testing with yourself or synthetic footage until you have consent and a review process.
+**Limits first.** Timing accuracy has only been tested on made-up data. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur can miss people, so a person has to watch every copy. Keep testing with yourself or synthetic footage until you have consent and a review process.
 
 ## Where it stands
 
@@ -19,6 +19,7 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 | **Trained ViT-L** | A 180.03-second public clip yielded 1,350 rows of 1,024 finite numbers. See [Windows setup](docs/WINDOWS.md) |
 | **Not tried yet** | A blind human-labelled factory exam or workshop pilot |
 | **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped internal steps. No validation on factory mistakes yet |
+| **Started** | A Windows app: double-click start, choosing a video on the page, a small weights file. No installer yet |
 | **Not built yet** | Real fixed-camera pilot, public label release and field benchmark |
 
 A browser test exercises Review on a temporary local study. First-time usability with an independent engineer remains open.
@@ -29,7 +30,7 @@ You need Python 3.12 or 3.13 and ffmpeg.
 
 ```
 pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+pip install -r requirements.txt -c constraints.txt
 pip install --no-deps -e .
 stepclock demo
 stepclock app --data data-demo --encoder tiny
@@ -37,7 +38,7 @@ stepclock app --data data-demo --encoder tiny
 
 `demo` draws a video of a block that is moved, lifted and painted 40 times, where the true times are known. It then runs everything: features, labels, exam and Excel sheet. That takes about a minute.
 
-**On a Windows laptop with an NVIDIA card:** see [docs/WINDOWS.md](docs/WINDOWS.md). One script sets everything up and measures your GPU.
+**On a Windows laptop with an NVIDIA card:** see [docs/WINDOWS.md](docs/WINDOWS.md). One script sets everything up and measures your GPU. After that, double-click `Stepclock.cmd`.
 
 ### Run the generated study with Docker
 
@@ -76,11 +77,10 @@ The [website](https://rameshwor34.github.io/stepclock/) shows the same steps wit
 
 ## Blur before import
 
-Get consent first. Keep originals outside the study folder. Download the [YuNet 2023mar model](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) once from the repository root in PowerShell.
+Get consent first. Keep originals outside the study folder. On the page, open **Add a video** and choose the file. The program blurs a copy and deletes the copy that shows faces. The command line does the same. It needs the [YuNet 2023mar model](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), which `stepclock detector` gets and checks.
 
 ```powershell
-New-Item -ItemType Directory -Force weights
-curl.exe -fL https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx -o weights/yunet.onnx
+stepclock detector
 stepclock blur D:\recordings\video.mp4
 ```
 
@@ -90,7 +90,7 @@ Stepclock checks the model's SHA-256 against the OpenCV Zoo file pointer before 
 
 ## Use it on a job
 
-Start `stepclock app` and open [Stepclock](http://127.0.0.1:8321). Choose **New job**, give each step a visible end cue and save. Use **Add a video** below the player to register a reviewed copy already in your data folder. The command-line workflow below also accepts YAML step sheets.
+Start `stepclock app` and open [Stepclock](http://127.0.0.1:8321). Choose **New job**, give each step a visible end cue and save. Use **Add a video** below the player to copy a video in, watch the blurred copy and register it. Open **This computer** there to see what is still missing. The command-line workflow below also accepts YAML step sheets.
 
 ```
 stepclock scout data/raw/*.mp4                 # contact sheets, to look for a job that repeats

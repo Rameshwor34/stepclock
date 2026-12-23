@@ -248,3 +248,29 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **The opponent to fear.** Whoever labels ten repeats can simply average them. That needs no video and no model. The table shows this beside the program, whoever wins.
 
 **Word to know: calibration.** Checking a stated certainty against what really happened, and correcting it.
+
+## 25. Checks that run by themselves
+
+**What.** GitHub now also checks types, common security mistakes, the share of code that the tests run, and the page as a whole. A weekly job asks whether a package we use has a known weakness. New files say how to report a bug and what changed in each version.
+
+**Why.** Tests only find what someone thought of. The first measurement showed it: the program that opens the factory exam was half untested, and that is code that may run only once.
+
+**How it works.** The type check reads the code without running it and finds a number where a text is expected. The page test starts the real server and presses the real buttons in a stand-in for a browser. All packages behind our packages are now fixed to one version, except those of torch, which depend on the graphics card.
+
+**Found on the way.** One package has a known weakness without a repair. It needs a function that we never call, so it is on a short list of exceptions with the reason next to it. And a test run was thrown away because a newer one started while a package server hung. Each commit now gets its own answer.
+
+**Word to know: coverage of tests.** The share of the code that the tests run at least once. High coverage does not prove that the code is right. Low coverage proves that nobody looked.
+
+## 26. A program that starts with a double click
+
+**What.** The first step from a set of commands to an app for Windows. `Stepclock.cmd` starts the program and opens the page. On the page you choose a video, and the program makes a blurred copy.
+
+**Why.** An engineer in a factory does not open a terminal. Before this, a new video needed two commands and the right folder.
+
+**How it works.** The video goes from the browser to a file on the same computer. Every picture is searched for faces. The blurred copy gets its name only when it is complete, and the copy with faces is deleted in every case, also after a crash. You watch the result before you add it, because the program misses some faces. A second double click finds the running program and only opens the page.
+
+**Also smaller.** Meta's file holds two models and the leftovers of their training. We use one model, in half precision. That is 0.6 GB in place of 5.15 GB, which an installer can carry.
+
+**Not done yet.** An installer, a window of its own, and any test on a computer that never had Python.
+
+**Word to know: half precision.** Numbers with 16 bits in place of 32. They take half the space and are exact enough here.

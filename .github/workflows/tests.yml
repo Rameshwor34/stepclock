@@ -35,7 +35,9 @@ jobs:
       - name: Tests, with the share of the code that they run
         run: pytest -q --cov --cov-report=term --cov-fail-under=85
       - name: Logic of the page
-        run: node --test tests/test_labels.mjs
+        run: |
+          npm ci --prefix tests/page --no-audit --no-fund
+          node --test tests/test_labels.mjs tests/page/page.test.mjs
   windows:
     # The same script that sets up a laptop, without the graphics card.
     runs-on: windows-latest

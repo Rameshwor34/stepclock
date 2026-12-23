@@ -7,7 +7,7 @@ Code from others is not accepted at the moment. The project has no licence yet, 
 ## How this repository works
 
 1. Every change comes with a test that failed before it.
-2. These five checks must pass. GitHub runs them on Linux, and the tests on Windows and in Docker too.
+2. These six checks must pass. GitHub runs them on Linux, and the tests on Windows and in Docker too.
 
    ```
    pip install -r requirements.txt -c constraints.txt
@@ -15,7 +15,8 @@ Code from others is not accepted at the moment. The project has no licence yet, 
    ruff check .
    mypy
    pytest -q --cov --cov-fail-under=85
-   node --test tests/test_labels.mjs
+   npm ci --prefix tests/page
+   node --test tests/test_labels.mjs tests/page/page.test.mjs
    ```
 
 3. Nobody changes a test limit, a factory split or an exam result to make a number look better. The limits of the exam are in `stepclock/exam.py` and in the [roadmap](docs/ROADMAP.md).

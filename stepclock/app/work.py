@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import threading
+from contextlib import suppress
 from pathlib import Path, PureWindowsPath
 from uuid import uuid4
 
@@ -69,6 +70,16 @@ class Work:
         return [self.root / v["path"], self.proxy_file(v["id"]),
                 *self.feat.glob(f"v{v['id']:04d}.*")]
 
+    def computer(self) -> list[tuple[str, bool, str]]:
+        from ..features.bench import doctor
+        rows = [r for r in doctor(self.weights or f"weights/{self.encoder}.pt", self.root)
+                if r[0] != "weights" or self.encoder != "tiny"]     # tiny has nothing to load
+        try:
+            blur.detector(DETECTOR)
+            return [*rows, ("face detector", True, "ready")]
+        except ValueError as e:
+            return [*rows, ("face detector", False, str(e))]
+
     # ---- from anywhere on this computer into the data folder ----
     def expect(self, name: str, hide=True, size=0) -> str:
         """Check everything before the first byte arrives. Returns the name it will get."""
@@ -110,7 +121,8 @@ class Work:
     def clear_incoming(self):
         """A crash can leave a copy that still shows faces. It must not stay."""
         for f in self.incoming.glob("*.part"):
-            f.unlink(missing_ok=True)
+            with suppress(PermissionError):     # Windows: another Stepclock is writing it now
+                f.unlink(missing_ok=True)
 
     def waiting(self) -> list[dict]:
         """Files that are here but do not belong to the study yet."""

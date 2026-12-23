@@ -133,5 +133,5 @@ class StepModel:
         d = torch.load(path, map_location=dev, weights_only=True)
         net = Head(len(d["mean"]), len(d["trans"])).to(dev)
         net.load_state_dict(d["net"])
-        return cls(net.eval(), *(d[k].cpu().numpy() for k in ("mean", "std", "trans")),
-                   d["required"], d["trained_on"])
+        mean, std, trans = (d[k].cpu().numpy() for k in ("mean", "std", "trans"))
+        return cls(net.eval(), mean, std, trans, d["required"], d["trained_on"])

@@ -61,8 +61,16 @@
       </div>
       <details id="add">
         <summary>Add a video</summary>
-        <p class="hint">Only add reviewed footage. This form does not blur faces.</p>
+        <form id="bring-form">
+          <label>1. Choose a video on this computer
+            <input id="pick" type="file" accept="video/*,.mkv" required></label>
+          <label class="check"><input id="hide" type="checkbox" checked> Blur faces</label>
+          <button id="bring">Copy it in</button>
+          <p class="hint">Your original is not changed. The video stays on this computer.</p>
+        </form>
+        <ul id="waiting" aria-label="Files that are not added yet"></ul>
         <form id="add-form">
+          <p class="hint">2. Watch the copy for missed faces, then add it to the study.</p>
           <label>File in the data folder <input name="path" placeholder="raw/video.mp4" required></label>
           <label>Consent number, or the public data set <input name="consent" required></label>
           <label>Camera <select name="camera"><option value="fixed">fixed</option>
@@ -72,6 +80,10 @@
           <label>Agreed deletion date <input name="delete_after" type="date"></label>
           <button>Add</button>
         </form>
+      </details>
+      <details id="computer">
+        <summary>This computer</summary>
+        <ul id="computer-rows" class="checks"></ul>
       </details>
     </section>
 
@@ -84,7 +96,7 @@
       </div>
       <details id="plan">
         <summary id="progress">First test</summary>
-        <ul id="plan-rows"></ul>
+        <ul id="plan-rows" class="checks"></ul>
         <p id="again"></p>
         <button id="open-exam" disabled>Open the exam, once</button>
         <pre id="report" hidden></pre>

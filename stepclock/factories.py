@@ -46,7 +46,7 @@ def _cases(work, groups, part):
     """Calibration labels carry the split "tune": like those, they are never the exam.
 
     One support video and one evaluation video per job within each target factory."""
-    cases = []
+    cases: list[tuple] = []
     wanted = "exam" if part == "exam" else "tune"
     for factory in groups[part]:
         videos = [v for v in work.store.videos() if v["factory"] == factory]
@@ -148,7 +148,7 @@ def _ranges(records):
     for count, method in sorted({(r["labels"], r["method"]) for r in records}):
         if method in GIVEN:
             continue
-        edges = {}
+        edges: dict[str, list] = {}
         for r in records:
             if (r["labels"], r["method"]) == (count, method):
                 edges.setdefault(r["factory"], []).extend(r["scores"]["edges"])

@@ -59,6 +59,7 @@ ignore = ["B905", "S603", "S607"]
 [tool.mypy]
 packages = ["stepclock"]
 ignore_missing_imports = true
+check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 

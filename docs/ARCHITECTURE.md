@@ -5,16 +5,16 @@ Four parts that only talk through files and one small database. Each can be test
 ```
 stepclock/              the repository
   stepclock/            the Python package
-    ingest/   cut.py  probe.py
-    features/ extract.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
+    ingest/   cut.py  probe.py  blur.py
+    features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
     steps/    model.py  decode.py  dtw.py  period.py
-    metrics/  edges.py  timing.py  bootstrap.py
-    app/      api.py  work.py  db.py  export.py  static/
+    metrics/  edges.py  timing.py  bootstrap.py  ranges.py
+    app/      api.py  work.py  db.py  export.py  pdf.py  launch.py  static/
     exam.py  repeats.py  sheet.py  demo.py  synthetic.py  licences.py  cli.py
   configs/jobs/         the step sheets
   splits/               who is in the exam, from phase 4 on
   scripts/  hooks/  tests/  docs/
-data/                   never in git: raw/  proxy/  feat/  labels/  runs/  scout/
+data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  runs/  scout/
 ```
 
 ## Decisions, and why

@@ -73,7 +73,7 @@ class Store:
         with self.lock, self.db:
             return self.db.execute(     # the names come from this file, never from outside
                 f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(row))})",  # noqa: S608
-                tuple(row.values())).lastrowid
+                tuple(row.values())).lastrowid or 0
 
     # ---- videos ----
     def add_video(self, *, path, sha256, fps, seconds, camera, factory, worker, consent,
@@ -185,7 +185,7 @@ class Store:
                 "INSERT INTO repeat (video, job, version, kind, reason, split, round, source, "
                 "approved, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (video, job, sheet.version, r.kind, reason, split, round, source,
-                 int(source == "person"), _now())).lastrowid
+                 int(source == "person"), _now())).lastrowid or 0
             self.db.executemany(
                 "INSERT INTO edge (repeat, step, seconds, doubt, source, who, run, made) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -346,7 +346,7 @@ class Store:
 
     def reserve_factories(self, factories, cases, commit):
         """One transaction so concurrent or failed requests cannot reopen a held-out factory."""
-        selected = {}
+        selected: dict[str, set[int]] = {}
         for _, job, _, _, _, truth in cases:
             selected.setdefault(job, set()).update(i for i, _ in truth)
         ids = {}

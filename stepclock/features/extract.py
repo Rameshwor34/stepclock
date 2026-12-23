@@ -92,6 +92,7 @@ def frames(path, start=0.0, seconds=None):
     # Warnings go to a file. A pipe that nobody reads fills up, and then ffmpeg stands still.
     log = tempfile.TemporaryFile()      # noqa: SIM115, it is closed below in every case
     p = subprocess.Popen([*cmd, "-"], stdout=subprocess.PIPE, stderr=log)
+    assert p.stdout is not None         # noqa: S101, for the type checker: we asked for a pipe
     done = False
     try:
         size = SIZE * SIZE * 3

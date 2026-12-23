@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .. import __version__
 from ..ingest.cut import clip
 from ..repeats import Repeat
 from ..sheet import parse
@@ -116,6 +117,15 @@ def make_app(work: Work) -> FastAPI:
             work.make_features(video)
         except Exception as e:                  # shown on the page, next to the video
             work.errors[video] = str(e)
+
+    @app.get("/about")
+    def about():
+        return {"program": "Stepclock", "version": __version__}
+
+    @app.get("/computer")
+    def computer():
+        """What is missing on this computer, for the page of someone who just installed it."""
+        return [{"name": name, "ok": bool(ok), "tell": tell} for name, ok, tell in work.computer()]
 
     @app.get("/files")
     def files():
