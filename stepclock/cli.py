@@ -174,6 +174,42 @@ def curve(a):
         print(f"| {one['labels']} | " + " | ".join(cells) + " |")
 
 
+def factory_split(a):
+    from .factories import split
+    result = split(a.factories)
+    with Path(a.out).open("x", encoding="utf-8") as f:
+        print(json.dumps(result, indent=2), file=f)
+    print(f"Commit {a.out} before training on these factories.")
+
+
+def benchmark(a):
+    from .app.work import git_commit
+    from .factories import clean, evaluate, load_split
+    groups = load_split(a.split)
+    commit = git_commit()
+    if not commit or commit.endswith("+"):
+        raise ValueError("commit the split and all code before running this benchmark")
+    subprocess.run(["git", "ls-files", "--error-unmatch", "--", a.split], check=True,
+                   stdout=subprocess.DEVNULL)
+    if a.part == "exam" and not subprocess.check_output(
+            ["git", "tag", "--points-at", "HEAD"], text=True).strip():
+        raise ValueError("tag the frozen commit before opening the factory exam")
+    work = _work(a)
+    out = work.runs / f"factories-{a.part}-{commit}.json"
+    result = evaluate(work, groups, a.part, a.rounds, commit)
+    out.write_text(json.dumps(clean(result), indent=2, allow_nan=False), encoding="utf-8")
+    print("| Labels | Method | Repeat error, % | Median edge, s | Jobs within limits |")
+    print("|---|---|---|---|---|")
+    for record in result["summary"]:
+        cells = [str(record["labels"]), record["method"]]
+        for key in ("repeat_error_pct", "edge_median"):
+            v = record[key]
+            cells.append(f"{v['mean']:.2f} ({v['low']:.2f} to {v['high']:.2f})" if v else "n/a")
+        cells.append(f"{record['within_limits']} of {record['jobs']}")
+        print("| " + " | ".join(cells) + " |")
+    print(out)
+
+
 def parser():
     p = argparse.ArgumentParser(prog="stepclock", description="Times each step of a repeated job.")
     sub = p.add_subparsers(dest="command", required=True)
@@ -191,6 +227,13 @@ def parser():
             c.add_argument("--batch", type=int, default=8, help="windows at a time on the GPU")
         return c
 
+    c = sub.add_parser("split", help="Draw the 10/3/5 factory split once")
+    c.set_defaults(run=factory_split)
+    c.add_argument("factories", nargs=18)
+    c.add_argument("--out", default="splits/factories.json")
+    c = command(benchmark, "benchmark", "Compare methods across held-out factories")
+    c.add_argument("--split", default="splits/factories.json")
+    c.add_argument("--part", choices=["tune", "exam"], default="tune")
     command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
     c = command(bench, "bench", "Measure how fast this computer makes features")
     c.set_defaults(rounds=10)

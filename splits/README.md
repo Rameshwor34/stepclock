@@ -1,5 +1,11 @@
-# Who is in the exam
+# Whole-factory evaluation
 
-`factories.json` will say which factories are for learning, which for tuning and which for the exam. It is written in phase 4 by a fixed rule, and committed **before** any training on them. That way nobody can move a difficult factory out of the exam later.
+Use a dedicated study folder for this experiment. Register videos with stable factory codes. Keep workers, workstations and cameras in their own factories. Check identities before assigning codes. The program partitions by factory code and cannot recognize a person or detect a renamed site.
 
-It does not exist yet, because no factory has been scouted. Until then the split is made inside one job: each repeat is marked learn, tune or exam when it is labelled.
+1. Scout and choose 18 factories. Run `stepclock split` followed by their 18 codes separated by spaces. The order of the arguments makes no difference. The program sorts by the SHA-256 of a fixed prefix and the code, then takes 10 learning, 3 tuning and 5 exam sites. It refuses to replace a file.
+2. Review and commit `splits/factories.json` before training. Use anonymous codes. No real split ships with this repository.
+3. For each learning factory, add features and approved learn/work labels. For each tuning or exam job, supply exactly ten normal hand-labelled learn repeats in one video and independent hand labels marked tune or exam in one video. When using the same video, put evaluation after learning. Different videos can compare a new worker or camera. Use distinct job codes for separate comparisons. Include odd repeats with reasons.
+4. Run `stepclock benchmark --part tune` with the same encoder used for features. Freeze settings, commit and tag the code before blind exam labelling. Keep the database. Run `stepclock benchmark --part exam` once. This records the opening before prediction, even if evaluation later fails. An ordinary job exam and a factory exam cannot reuse the same exam labels. Do not run Learn on held-out jobs before labelling.
+5. Inspect the printed table and local JSON in `data/runs`. The report includes per-job errors, edge bias, missed and invented steps per 100 repeats, F1 at three overlap thresholds, exclusions, camera direction, worker changes and repeat labelling differences. The interval resamples whole factories 5,000 times. Unmeasurable job errors make the corresponding aggregate unavailable. The plain average receives true repeat bounds and cannot establish detection performance.
+
+The commands check the current local database and Git checkout. Keep the original split, labels, settings and frozen revision together. A fresh database cannot know about exams in another database.

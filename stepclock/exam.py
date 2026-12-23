@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import HZ
-from .metrics.edges import score
+from .metrics.edges import f1, score
 from .repeats import Repeat, row, spans, to_path
 from .sheet import JobSheet
 from .steps.dtw import Warp
@@ -185,8 +185,16 @@ def compare(x, learn, test_x, truth, sheet, counts=(1, 3, 5, 10), rounds=300, de
             guesses["augmented"] = fit(support, test_x, True)
             guesses["shared"] = fit(transfer.transform(support), transfer.transform(test_x))
             guesses["edge detector"] = transfer.refine(test_x, guesses["step model"])
-        out.append({"labels": c, **{name: score(_inside(pred, truth), truth)
-                                     for name, pred in guesses.items()}})
+        result = {"labels": c}
+        reference = to_path(truth, len(test_x))
+        for name, pred in guesses.items():
+            found = _inside(pred, truth)
+            scores = score(found, truth)
+            predicted = to_path([Repeat(r.start, r.ends) for r in found], len(test_x))
+            predicted[reference < 0] = -1
+            scores["f1"] = {str(q): f1(predicted, reference, q) for q in (.1, .25, .5)}
+            result[name] = scores
+        out.append(result)
     return out
 
 

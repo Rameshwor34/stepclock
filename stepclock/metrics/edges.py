@@ -58,8 +58,14 @@ def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
 
     every = np.abs([e for v in off.values() for e in v])
     used = {i for i, _ in normal}
+    missed += sum(len(t.ends) for j, t in enumerate(truth)
+                  if j not in partner and t.kind == "normal")
+    invented += sum(len(p.ends) for i, p in enumerate(pred) if i not in used | odd)
+    count = sum(t.kind == "normal" for t in truth)
     return {
-        "found": len(normal), "of": sum(t.kind == "normal" for t in truth),
+        "missed_per_100": 100 * missed / count if count else float("nan"),
+        "invented_per_100": 100 * invented / count if count else float("nan"),
+        "found": len(normal), "of": count,
         "false": len(pred) - len(used | odd),
         "repeat_error_pct": 100 * float(np.mean(np.abs(times))) if times else float("nan"),
         "edge_median": float(np.median(every)) if len(every) else float("nan"),

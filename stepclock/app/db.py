@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS edge (          -- step 0 is the start of the repeat
   step INTEGER NOT NULL, seconds REAL NOT NULL, doubt REAL,
   source TEXT NOT NULL CHECK (source IN ('person', 'model')), who TEXT, run INTEGER,
   made TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS factory_exam (
+  factory TEXT PRIMARY KEY, git TEXT NOT NULL, made TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS run (
   id INTEGER PRIMARY KEY, job TEXT NOT NULL, version INTEGER NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('model', 'exam')), labels TEXT NOT NULL,
@@ -263,6 +265,30 @@ class Store:
                              "ones: run `stepclock retire-exam`, which moves the old ones to learn")
         return self.add_run(job, "exam", {}, list(ids))
 
+    def reserve_factories(self, factories, cases, commit):
+        """One transaction so concurrent or failed requests cannot reopen a held-out factory."""
+        selected = {}
+        for _, job, _, _, _, truth in cases:
+            selected.setdefault(job, set()).update(i for i, _ in truth)
+        ids = {}
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            for factory in factories:
+                if self._all("SELECT 1 FROM factory_exam WHERE factory = ?", factory):
+                    raise ValueError(f"factory {factory} was opened before")
+                self.db.execute("INSERT INTO factory_exam VALUES (?,?,?)",
+                                (factory, commit, _now()))
+            for job, labels in selected.items():
+                if any(labels.intersection(r["labels"]) for r in self.runs(job)
+                       if r["kind"] == "exam"):
+                    raise ValueError(f"exam labels for {job} were opened before")
+                ids[job] = self.db.execute(
+                    "INSERT INTO run (job, version, kind, labels, scores, git, made) "
+                    "VALUES (?, ?, 'exam', ?, '{}', ?, ?)",
+                    (job, self.job(job).version, json.dumps(sorted(labels)), commit, _now())
+                ).lastrowid
+        return ids
+
     def finish_exam(self, run: int, scores: dict):
         with self.lock, self.db:
             self.db.execute("UPDATE run SET scores = ? WHERE id = ?", (json.dumps(scores), run))
@@ -275,11 +301,13 @@ class Store:
                 "UPDATE repeat SET split = 'learn' WHERE id = ? AND split = 'exam'",
                 [(i,) for i in known]).rowcount
 
-    def noise_floor(self, job: str) -> float | None:
+    def noise_floor(self, job: str, videos=None) -> float | None:
         """Median difference in seconds between your first and your second labelling."""
         from ..metrics.edges import match
         gaps = []
         for v in self.videos():
+            if videos is not None and v["id"] not in videos:
+                continue
             one, two = ([r for _, r in self.repeats(v["id"], job, round=n, source="person")]
                         for n in (1, 2))
             for i, j in match(two, one):

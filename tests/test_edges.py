@@ -64,3 +64,9 @@ def test_f1_counts_steps_that_overlap_enough():
 def test_nothing_found_gives_no_score_instead_of_a_crash():
     s = score([], job())
     assert s["found"] == 0 and np.isnan(s["edge_median"])
+
+
+def test_all_steps_of_unmatched_repeats_count_in_the_rate():
+    scores = score(job()[:4] + [Repeat(100, {1: 101})], job())
+    assert scores["missed_per_100"] == 40
+    assert scores["invented_per_100"] == 20
