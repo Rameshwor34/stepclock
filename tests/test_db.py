@@ -161,20 +161,23 @@ def test_retention_uses_earlier_deadline_and_forgetting_reopens_sheet(store):
 
 def test_pilot_compares_matching_start_to_start_cycles(store, tmp_path):
     from stepclock.pilot import compare_watch
-    for n in range(21):
+    for n in range(41):
         store.add_repeat(store.video_id, "a_job", Repeat(2 * n, {1: 2 * n + .8, 2: 2 * n + 1.8}))
     path = tmp_path / "watch.csv"
-    path.write_text("repeat,seconds\n" + "".join(f"{n},2.04\n" for n in range(1, 21)))
+    path.write_text("repeat,seconds\n" + "".join(f"{n},2.04\n" for n in range(1, 41)))
     with pytest.raises(ValueError, match="approve"):
         compare_watch(store, "a_job", store.video_id, path)
     store.approve_job("a_job", "QA")
     results = compare_watch(store, "a_job", store.video_id, path)
     assert results["bias_s"] == pytest.approx(-.04)
     assert results["pilot_target_met"]
+    path.write_text("repeat,seconds\n" + "".join(f"{n},2.04\n" for n in range(1, 21)))
+    few = compare_watch(store, "a_job", store.video_id, path)
+    assert few["proven_within_5_pct"] and not few["pilot_target_met"]       # 20 pairs are too few
     path.write_text("repeat,seconds\n1,2\n1,2\n")
     with pytest.raises(ValueError, match="duplicated"):
         compare_watch(store, "a_job", store.video_id, path)
-    path.write_text("repeat,seconds\n21,2\n")
+    path.write_text("repeat,seconds\n41,2\n")
     with pytest.raises(ValueError, match="following"):
         compare_watch(store, "a_job", store.video_id, path)
 
