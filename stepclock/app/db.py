@@ -317,11 +317,18 @@ class Store:
                 for r in rows]
 
     def exam_seen_by_a_model(self, job: str) -> list[int]:
-        """Exam repeats that were labelled after a model had already run on this job."""
-        return [r["id"] for r in self._all(
-            "SELECT id FROM repeat WHERE job = ? AND version = ? AND split = 'exam' AND round = 1 "
-            "AND made > (SELECT min(made) FROM run WHERE job = ?) ORDER BY id",
-            job, self.job(job).version, job)]
+        """Exam repeats labelled on a video after a model had already timed that video.
+
+        Older runs did not write down their videos, so they count for every video. An exam shows
+        nobody where the edges are, so it spoils nothing.
+        """
+        runs = [r for r in self.runs(job) if r["kind"] == "model"]
+        rows = self._all(
+            "SELECT id, video, made FROM repeat WHERE job = ? AND version = ? AND split = 'exam' "
+            "AND round = 1 ORDER BY id", job, self.job(job).version)
+        return [e["id"] for e in rows if any(
+            r["made"] < e["made"] and e["video"] in r["scores"].get("videos", [e["video"]])
+            for r in runs)]
 
     def open_exam(self, job: str) -> int:
         """Record that the exam was opened. A second look at the same repeats is refused."""

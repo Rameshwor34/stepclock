@@ -121,13 +121,14 @@ class Work:
                                     rounds, dev=self.dev)
         ids = [i for s in ("learn", "work", "tune")
                for i, _ in self.store.repeats(None, job, split=s, approved=1)]
-        run = self.store.add_run(job, "model", {"method": method}, ids, git_commit(), file)
+        timed = [v for v in videos or [v["id"] for v in self.store.videos()]
+                 if self.feature_file(v).exists()]
+        run = self.store.add_run(job, "model", {"method": method, "videos": timed}, ids,
+                                 git_commit(), file)
         if method != "matching":
             model.save(self.runs / f"{job}.run{run:04d}.pt", self.sources(learn))
         found = 0
-        for v in videos or [v["id"] for v in self.store.videos()]:
-            if not self.feature_file(v).exists():
-                continue
+        for v in timed:
             self.store.clear_guesses(v, job)
             mine = [r for _, r in self.store.repeats(v, job)]
             x = self.x(v)
@@ -150,7 +151,12 @@ class Work:
     def sources(self, videos) -> list[str]:
         return sorted({self.store.video(v)["consent"] for v in videos})
 
-    def exam(self, job: str, rounds=300, allow_seen=False) -> str:
+    def ready(self, job: str) -> dict:
+        from ..ready import ready
+        return ready(self, job)
+
+    def exam(self, job: str, rounds=300, allow_seen=False, anyway=False) -> str:
+        """The one-time exam. anyway: open it although something of the plan is missing."""
         sheet = self.store.job(job)
         late = self.store.exam_seen_by_a_model(job)
         if late and not allow_seen:
@@ -159,6 +165,11 @@ class Work:
         parts = {s: self._labelled(job, s) for s in ("learn", "tune", "exam")}
         if not parts["exam"]:
             raise ValueError("there are no exam repeats yet")
+        lacking = [f"{r['name']}: {r['tell']}" for r in self.ready(job)["rows"]
+                   if not r["ok"] and not (allow_seen and "a model timed" in r["name"])]
+        if lacking and not anyway:
+            raise ValueError("the exam stays closed, because it opens only once. "
+                             + ". ".join(lacking))
         videos = [{"x": self.x(v)} | {s: p.get(v, []) for s, p in parts.items()}
                   for v in sorted(set().union(*parts.values()))]
         opened = []
@@ -168,6 +179,8 @@ class Work:
         text += f"\nFeatures: {self.encoder}. Code: {git_commit() or 'no git'}.\n"
         if self.encoder == "tiny":
             text += "`tiny` is a stand-in without learning. This tests the program, not the idea.\n"
+        if lacking:
+            text += f"**Opened although this was missing:** {'. '.join(lacking)}.\n"
         if late:
             text += f"**{len(late)} exam labels were made after a model had run.**\n"
         s = result["exam"][result["chosen"]]

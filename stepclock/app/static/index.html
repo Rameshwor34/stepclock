@@ -17,12 +17,14 @@
     <label>Video <select id="video"></select></label>
     <label>Job <select id="job"></select></label>
     <button id="new-job">New job</button>
+    <button id="edit-job">Change steps</button>
     <label>Your initials <input id="who" size="4" maxlength="12" autocomplete="off"></label>
   </header>
   <p id="message" role="status"></p>
   <dialog id="job-dialog" aria-labelledby="job-title">
     <form id="job-form">
       <h2 id="job-title">Create a step sheet</h2>
+      <p id="job-note" class="hint"></p>
       <label>Job code
         <input name="code" required pattern="[a-z0-9_]+" maxlength="60"
           title="Use lowercase letters, numbers or underscores" placeholder="pack_shirt" autofocus>
@@ -79,6 +81,13 @@
           <option value="tune">tuning</option><option value="exam">the exam</option></select></label>
         <label><input type="checkbox" id="second"> second labelling</label>
       </div>
+      <details id="plan">
+        <summary id="progress">First test</summary>
+        <ul id="plan-rows"></ul>
+        <p id="again"></p>
+        <button id="open-exam" disabled>Open the exam, once</button>
+        <pre id="report" hidden></pre>
+      </details>
       <p id="starts"></p>
       <ol id="steps"></ol>
       <div class="bar">

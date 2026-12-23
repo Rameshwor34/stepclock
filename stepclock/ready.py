@@ -1,0 +1,93 @@
+"""Is everything there for the one-time exam? The exam cannot be taken back, so look first."""
+import math
+
+from .metrics.edges import match
+
+NEED = {"learn": 10, "tune": 5, "exam": 20, "second": 10}
+MOST_WOBBLE = .3        # seconds between your two labellings, in the median
+MOST_MINUTES = 30       # of video to label for learning and tuning
+
+
+def _count(rows, name, have, need, tell):
+    rows.append({"name": name, "have": have, "need": need, "ok": have >= need,
+                 "tell": f"{have} of {need}" + ("" if have >= need else f". {tell}")})
+
+
+def _check(rows, name, ok, tell):
+    rows.append({"name": name, "ok": ok, "tell": "yes" if ok else tell})
+
+
+def ready(work, job: str) -> dict:
+    """Everything the first test needs, in the order to do it, and what comes next."""
+    from .exam import minutes
+    store, sheet = work.store, work.store.job(job)
+    part = {s: {} for s in ("learn", "tune", "exam")}
+    second = {}
+    for v in (v["id"] for v in store.videos()):
+        for s, videos in part.items():
+            found = [r for _, r in store.repeats(v, job, split=s, source="person")]
+            if found:
+                videos[v] = found
+        if v in part["exam"]:
+            second[v] = [r for _, r in store.repeats(v, job, split="exam", round=2,
+                                                     source="person")]
+    normal = {s: sum(r.kind == "normal" for rs in videos.values() for r in rs)
+              for s, videos in part.items()}
+    twice = sum(len(match(second[v], rs)) for v, rs in part["exam"].items())
+
+    rows = []
+    _count(rows, "Learning", normal["learn"], NEED["learn"],
+           "Label more repeats for learning")
+    _count(rows, "Tuning", normal["tune"], NEED["tune"], "Label more repeats for tuning")
+    _count(rows, "Exam", normal["exam"], NEED["exam"],
+           "Label repeats from a later clip for the exam. Do not press Learn before that")
+    _count(rows, "Exam, second labelling", twice, NEED["second"],
+           "A day later, tick second labelling and label the same stretch again")
+
+    noise = store.noise_floor(job)
+    if noise is not None:
+        _check(rows, "Your two labellings agree", noise <= MOST_WOBBLE,
+               f"They differ by {noise:.2f} s in the median, more than {MOST_WOBBLE} s. Make the "
+               "end cues clearer with Change steps, then label again")
+    late = store.exam_seen_by_a_model(job)
+    _check(rows, "Exam labelled before a model timed the clip", not late,
+           f"{len(late)} exam repeats were labelled after a model had timed their clip. "
+           "Label new ones on a clip that you add now")
+    mixed = [v for v, rs in part["exam"].items() for s in ("learn", "tune")
+             if v in part[s] and min(r.start for r in rs) < max(r.end for r in part[s][v])]
+    _check(rows, "Exam comes later in its video", not mixed,
+           f"In video {', '.join(map(str, sorted(set(mixed))))} the exam repeats must come after "
+           "the ones for learning and tuning")
+    used = sorted(set().union(*part.values()))
+    missing = [str(v) for v in used if not work.feature_file(v).exists()]
+    _check(rows, "Features are ready", bool(used) and not missing,
+           f"Make the features of video {', '.join(missing)}" if missing else "Label first")
+    spent = minutes([{s: part[s].get(v, []) for s in ("learn", "tune")} for v in used],
+                    "learn", "tune")
+    _check(rows, f"At most {MOST_MINUTES} minutes labelled to learn and tune",
+           spent <= MOST_MINUTES, f"It is {spent:.0f} minutes, so this row cannot pass any more")
+
+    exam_ids = {i for i, _ in store.repeats(None, job, split="exam")}
+    opened = any(exam_ids & set(r["labels"]) for r in store.runs(job) if r["kind"] == "exam")
+    first = next((r for r in rows if not r["ok"]), None)
+    if opened:
+        next_step = "This exam was opened already. Its report is in the runs folder"
+    elif first:
+        next_step = f"{first['name']}: {first['tell']}"
+    else:
+        next_step = "Everything is there. Open the exam"
+    return {"job": job, "version": sheet.version, "rows": rows, "opened": opened,
+            "ready": first is None and not opened, "next": next_step,
+            "again": _again(part["exam"]) if normal["exam"] >= NEED["exam"] > 0
+            and twice < NEED["second"] else []}
+
+
+def _again(exam: dict) -> list[tuple[int, int, int]]:
+    """Where to label a second time: (video, from, to). Rounded to 5 s, so no edge is given away."""
+    out, left = [], NEED["second"]
+    for v, rs in sorted(exam.items()):
+        rs = [r for r in sorted(rs, key=lambda r: r.start) if r.kind == "normal"][:left]
+        if rs:
+            out.append((v, 5 * math.floor(rs[0].start / 5), 5 * math.ceil(rs[-1].end / 5)))
+            left -= len(rs)
+    return out

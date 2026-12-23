@@ -1,4 +1,7 @@
-"""Fetch one pinned public example at a time. The source media stays in memory."""
+"""Fetch public example clips and blur them. The source video stays in memory.
+
+The open data set holds about 50 clips of 3 minutes for each of 8 workers in one factory.
+"""
 import argparse
 import hashlib
 from io import BytesIO
@@ -23,26 +26,43 @@ HASHES = (
 )
 
 
-def fetch(number, folder):
-    name = f"factory051_worker{number:03d}_00010"
+def download(worker, clip, web):
+    """One clip in memory, compared with the SHA-256 that belongs to it."""
+    data = web.get(f"{BASE}factory051_worker{worker:03d}_{clip:05d}.mp4")
+    data.raise_for_status()
+    # Clip 10 of each worker is pinned here. For the others, the host names the hash it stores.
+    known = HASHES[worker - 1] if clip == 10 else next(
+        (r.headers["x-linked-etag"].strip('"') for r in [*data.history, data]
+         if "x-linked-etag" in r.headers), None)
+    if known is None:
+        print("The host gave no hash, so only the fixed revision and HTTPS protect this file.")
+    elif hashlib.sha256(data.content).hexdigest() != known:
+        raise ValueError("the file differs from the one in the fixed data set revision")
+    return data.content
+
+
+def fetch(worker, clip, folder, web):
+    name = f"factory051_worker{worker:03d}_{clip:05d}"
     dst = folder / "raw" / f"{name}.blurred.mp4"
     if dst.exists():
-        raise FileExistsError(f"{dst} exists. Review it before proceeding.")
+        print(f"{dst} is there already. Review it before you use it.")
+        return
     print(f"Fetching {name}.mp4", flush=True)
-    data = httpx.get(BASE + name + ".mp4", timeout=120, follow_redirects=True)
-    data.raise_for_status()
-    if hashlib.sha256(data.content).hexdigest() != HASHES[number - 1]:
-        raise ValueError("unexpected file content for the pinned dataset revision")
+    data = download(worker, clip, web)
     print("Blurring faces on this machine. This may take several minutes.", flush=True)
-    frames, hits = blur_video(BytesIO(data.content), dst, "weights/yunet.onnx")
+    frames, hits = blur_video(BytesIO(data), dst, "weights/yunet.onnx")
     print(f"{dst}: detections in {hits} of {frames} frames. Review for missed faces.")
     contact_sheet(dst, folder / f"{name}.jpg", every=2)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("clips", nargs="+", type=int, choices=range(1, 9))
+    parser.add_argument("workers", nargs="+", type=int, choices=range(1, 9))
+    parser.add_argument("--clips", nargs="+", type=int, default=[10], choices=range(52),
+                        metavar="0..51", help="clips of one worker follow each other")
     parser.add_argument("--data", type=Path, default=Path("data-scout"))
     args = parser.parse_args()
-    for clip in args.clips:
-        fetch(clip, args.data)
+    with httpx.Client(timeout=120, follow_redirects=True) as client:
+        for w in args.workers:
+            for c in args.clips:
+                fetch(w, c, args.data, client)

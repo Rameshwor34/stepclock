@@ -179,6 +179,15 @@ def make_app(work: Work) -> FastAPI:
             clip(work.proxy_file(r["video"]), out, e["seconds"])
             return Response(out.read_bytes(), media_type="video/mp4")
 
+    @app.get("/jobs/{job}/ready")
+    def ready(job: str):
+        return work.ready(job)
+
+    @app.post("/jobs/{job}/exam")
+    def exam(job: str):
+        """Opens once, and only when the ready list is complete."""
+        return {"report": work.exam(job)}
+
     @app.get("/jobs/{job}/summary")
     def summary(job: str):
         return work.summary(job)

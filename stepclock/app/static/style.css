@@ -83,3 +83,10 @@ dialog::backdrop { background: #0c211c70; }
   .job-step { grid-template-columns: 1fr auto; }
   .job-step > input { grid-column: 1 / -1; }
 }
+#plan-rows { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+#plan-rows li { padding-left: 18px; position: relative; }
+#plan-rows li::before { content: "\25CB"; position: absolute; left: 0; color: var(--doubt); }
+#plan-rows li.ok::before { content: "\2713"; color: var(--main); }
+#again { margin: 0 0 8px; }
+#report { overflow: auto; max-height: 45vh; padding: 10px; background: var(--panel);
+  border-radius: 5px; font: 13px/1.5 ui-monospace, Consolas, monospace; }

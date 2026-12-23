@@ -159,10 +159,10 @@ def test_exam_from_the_command_line_opens_once(made):
     if work.store.runs("made_up_box"):      # a model has run before these labels were made
         with pytest.raises(ValueError, match="after a model"):
             work.exam("made_up_box", rounds=60)
-    text = work.exam("made_up_box", rounds=60, allow_seen=True)
+    text = work.exam("made_up_box", rounds=60, allow_seen=True, anyway=True)
     assert text.startswith("# Exam of made_up_box")
     with pytest.raises(ValueError, match="once"):
-        work.exam("made_up_box", rounds=60, allow_seen=True)
+        work.exam("made_up_box", rounds=60, allow_seen=True, anyway=True)
 
 
 def test_study_summary_agrees_with_the_approved_normal_repeats(tmp_path):
@@ -180,3 +180,12 @@ def test_study_summary_agrees_with_the_approved_normal_repeats(tmp_path):
     assert data["normal"] == 2 and data["excluded"] == 1
     assert data["steps"][0]["mean"] == 2
     assert data["steps"][0]["standard"] == pytest.approx(2.24)
+
+
+def test_the_page_can_ask_what_is_missing_and_an_unready_exam_stays_closed(tmp_path):
+    web = TestClient(make_app(Work(tmp_path, encoder="tiny")), base_url="http://127.0.0.1")
+    web.put("/jobs/made_up_box", json=SHEET.as_dict())
+    r = web.get("/jobs/made_up_box/ready").json()
+    assert r["ready"] is False and r["rows"][0]["tell"].startswith("0 of 10")
+    assert web.post("/jobs/made_up_box/exam").status_code == 400
+    assert web.get("/jobs/nothing/ready").status_code == 404

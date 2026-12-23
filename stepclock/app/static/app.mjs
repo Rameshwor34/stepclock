@@ -104,6 +104,21 @@ async function refresh() {
     const data = await ask(`/jobs/${job.job}/summary`);
     if (request === revision) drawSummary(data);
   }
+  const state = await ask(`/jobs/${job.job}/ready`);
+  if (request === revision) drawPlan(state);
+}
+
+// What the first test still needs, so nobody has to count or remember the order.
+let plan = null;
+function drawPlan(state) {
+  plan = state;
+  $("progress").textContent = state.opened ? "First test: the exam was opened"
+    : `First test: ${state.rows.slice(0, 4).map((r) => `${r.name.toLowerCase()} ${r.have} of ${r.need}`).join(" · ")}`;
+  $("plan-rows").replaceChildren(...state.rows.map((r) =>
+    make("li", `${r.name}: ${r.tell}`, { className: r.ok ? "ok" : "" })));
+  $("again").textContent = state.again.map(([v, a, b]) =>
+    `Label again in video ${v}, from ${clock(a).slice(0, -3)} to ${clock(b).slice(0, -3)}.`).join(" ");
+  $("open-exam").disabled = !state.ready;
 }
 
 function drawSummary({ approved_by, normal, excluded, steps }) {
@@ -294,7 +309,21 @@ const revise = (split) => safely(async () => {
 });
 const divide = revise(true), dismiss = revise(false);
 
+const openExam = safely(async () => {
+  if (!window.confirm("The exam opens once for these repeats. Open it now?")) return;
+  $("open-exam").disabled = true;
+  say("The exam is running. This can take a few minutes.");
+  const { report } = await ask(`/jobs/${job.job}/exam`, "POST");
+  $("report").textContent = report;
+  $("report").hidden = false;
+  await refresh();
+  say(report.split("\n")[0].replace("# ", ""));
+});
+
 const learn = safely(async () => {
+  const blind = plan && !plan.opened && plan.rows.some((r) => r.name === "Exam" && !r.ok);
+  if (blind && !window.confirm("The exam repeats are not all labelled yet. Exam labels that you "
+    + "make after learning do not count, because they are not blind. Learn anyway?")) return;
   $("learn").disabled = true;
   say("Learning from your labels. This can take a minute.");
   try {
@@ -328,15 +357,35 @@ function appendStep() {
   stepList.append(row);
   return row.querySelector("input");
 }
-$("new-job").onclick = () => {
+let changing = null;            // the sheet that is being changed, or null for a new job
+function openSheet(sheet) {
+  changing = sheet;
+  const form = $("job-form");
   player.pause();
-  $("job-form").reset();
+  form.reset();
   $("job-error").textContent = "";
+  $("job-title").textContent = sheet ? "Change the steps" : "Create a step sheet";
+  $("job-note").textContent = sheet ? `This becomes version ${sheet.version + 1}. Labels of version `
+    + `${sheet.version} are kept but no longer count, so you label again.` : "";
+  form.elements.code.readOnly = Boolean(sheet);
   stepList.replaceChildren();
-  appendStep();
-  appendStep();
+  if (sheet) {
+    form.elements.code.value = sheet.job;
+    form.elements.starts.value = sheet.repeat_starts;
+    form.elements.reasons.value = sheet.odd_when.join("\n");
+  }
+  for (const s of sheet?.steps ?? [null, null]) {
+    appendStep();
+    if (!s) continue;
+    const row = stepList.lastElementChild;
+    row.querySelector("[name=name]").value = s.name;
+    row.querySelector("[name=ends]").value = s.ends;
+    row.querySelector("[name=optional]").checked = s.may_skip;
+  }
   dialog.showModal();
-};
+}
+$("new-job").onclick = () => openSheet(null);
+$("edit-job").onclick = () => { if (job) openSheet(job); else say("Choose New job first."); };
 $("append-step").onclick = () => appendStep().focus();
 $("cancel-job").onclick = () => dialog.close();
 $("job-form").onsubmit = async (e) => {
@@ -350,10 +399,10 @@ $("job-form").onsubmit = async (e) => {
   }));
   $("save-job").disabled = true;
   try {
-    if (jobs.some((j) => j.job === code)) throw new Error("That job code is already in use.");
+    if (!changing && jobs.some((j) => j.job === code)) throw new Error("That job code is already in use.");
     if (steps.at(-1).may_skip) throw new Error("The last step must mark the end of the repeat.");
     await ask(`/jobs/${code}`, "PUT", {
-      job: code, version: 1, repeat_starts: data.get("starts").trim(), steps,
+      job: code, version: changing ? changing.version + 1 : 1, repeat_starts: data.get("starts").trim(), steps,
       odd_when: data.get("reasons").split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
     });
     await loadJobs();
@@ -363,6 +412,7 @@ $("job-form").onsubmit = async (e) => {
     await useJob();
     await setMode(mode);
     if (!video()) say("Add a reviewed video below the player to start labelling.");
+    else if (changing) say(`Saved as version ${changing.version + 1}. Label the repeats again.`);
   } catch (error) { $("job-error").textContent = error.message; }
   finally { $("save-job").disabled = false; }
 };
@@ -379,7 +429,8 @@ const setMode = safely(async (m) => {
 const play = () => { stopAt = null; if (player.paused) player.play(); else player.pause(); };
 const move = (by) => jump(player.currentTime + by);
 
-const clicks = { play, begin, odd, undo, learn, approve, around, here, accept, next, strange, divide, dismiss };
+const clicks = { play, begin, odd, undo, learn, approve, around, here, accept, next, strange, divide, dismiss,
+  "open-exam": openExam };
 for (const [id, f] of Object.entries(clicks)) $(id).onclick = () => f();
 $("mode-label").onclick = () => setMode("label");
 $("mode-review").onclick = () => setMode("review");

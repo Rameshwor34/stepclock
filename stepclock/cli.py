@@ -115,7 +115,19 @@ def learn(a):
 
 
 def exam(a):
-    print(_work(a).exam(a.job, a.rounds, a.allow_seen))
+    print(_work(a).exam(a.job, a.rounds, a.allow_seen, a.anyway))
+
+
+def ready(a):
+    r = _work(a).ready(a.job)
+    print(f"{r['job']}, version {r['version']}")
+    for row in r["rows"]:
+        print(f"{'ok  ' if row['ok'] else 'open'}  {row['name']}: {row['tell']}")
+    for video, start, end in r["again"]:
+        print(f"      Second labelling: video {video}, from {start // 60}:{start % 60:02d} "
+              f"to {end // 60}:{end % 60:02d}")
+    print(f"Next: {r['next']}")
+    return 0 if r["ready"] else 1
 
 
 def retire_exam(a):
@@ -327,6 +339,9 @@ def parser():
     c.add_argument("job")
     c.add_argument("--allow-seen", action="store_true",
                    help="accept exam labels that were made after a model had run")
+    c.add_argument("--anyway", action="store_true",
+                   help="open it although the ready list is not complete")
+    command(ready, "ready", "What is still missing before the exam").add_argument("job")
     command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
     c = command(sheet, "sheet", "Write the Excel sheet or use --out study.pdf for PDF")
     c.add_argument("job")
