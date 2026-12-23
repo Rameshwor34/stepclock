@@ -14,9 +14,10 @@ from .period import period
 RADIUS = int(HZ)  # 15 candidate positions, about two seconds
 
 
-def discover(x):
+def discover(x, seconds=None):
     """Unlabelled windows. Their phase is arbitrary until someone labels a start."""
-    seconds = period(x)
+    if seconds is None:
+        seconds = period(x)
     if seconds is None:
         return []
     z = np.asarray(x, np.float32)

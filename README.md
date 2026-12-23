@@ -2,7 +2,7 @@
 
 Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, says how sure it is, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
 
-**Limits first.** Timing has only been tested on made-up data. It has not seen a real factory video or the trained weights of the video model. Face blur is a separate command and can miss people. Keep testing with yourself or synthetic footage until you have consent and a review process.
+**Limits first.** Timing accuracy has only been tested on made-up data. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur is a separate command and can miss people. Keep testing with yourself or synthetic footage until you have consent and a review process.
 
 ## Where it stands
 
@@ -11,12 +11,13 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 | **Built** | Reading video, features, step model, matching, doubt for each edge, scores, the exam, labelling and review page, API, Excel and PDF sheets, local face blur |
 | **Tested on made-up data** | The timing workflow from a drawn video to the Excel and PDF sheets, with a small stand-in for the video model |
 | **Tested on Windows** | All tests and the setup script, on a GitHub computer without a graphics card |
-| **Tested with random weights only** | The code that runs V-JEPA 2.1 ViT-B and ViT-L. Shapes and row counts checked on CPU and an RTX 5060 Laptop GPU |
-| **Not tried yet** | The trained weights, any real job, any real worker. So there is no accuracy number for real work |
+| **Tested with random weights only** | V-JEPA 2.1 ViT-B on CPU and an RTX 5060 Laptop GPU |
+| **Trained ViT-L** | A 180.03-second public clip yielded 1,350 rows of 1,024 finite numbers. See [Windows setup](docs/WINDOWS.md) |
+| **Not tried yet** | A blind human-labelled factory exam or workshop pilot |
 | **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped internal steps. No validation on factory mistakes yet |
 | **Not built yet** | Real fixed-camera pilot, public label release and field benchmark |
 
-The labelling page was tested by a script that presses its keys against the real server. Nobody has judged its look or feel yet.
+A browser test exercises Review on a temporary local study. First-time usability with an independent engineer remains open.
 
 ## Try it without a graphics card
 
@@ -100,6 +101,9 @@ stepclock sheet your_job --out data/runs/study.pdf
 In PowerShell, `*` is not expanded for programs, so use `stepclock scout (Get-ChildItem data\raw\*.mp4)`.
 
 In Review, choose **PDF sheet** for a printable summary using rating 1.00 and allowance 12%. Choose **Excel sheet** to enter your own values and inspect each repeat. Changes in Excel stay in that file. Export again after corrections or approval.
+
+- `stepclock scan data-scout/raw/example.blurred.mp4 --data data-scout` checks the feature clock, estimates the motion period and lists unverified matches outside the labelling database. Cached features and results stay under `data-scout/scout`. They need separate cleanup.
+- `stepclock cameras your_job 1 2` trains on one camera at a time and measures the change in median error on the other view. Supply a head camera ID then a fixed camera ID. Both must be synchronised views of the same participant and site. Use matching hand-labelled learn and later tune repeats. This experiment never trains on exam labels or saves model weights.
 
 ## Field study and data handling
 

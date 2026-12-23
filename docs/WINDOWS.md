@@ -40,15 +40,17 @@ This gets 5.15 GB from Meta. If the download stops, run it again and it goes on 
 
 ## 4. Eight clips to look at
 
-An open copy of eight clips from one factory needs no account. About 90 MB each:
+The [public subset](https://huggingface.co/datasets/Voxel51/Egocentric_10K_subset) contains eight example clips from factory 51. Download the YuNet file as described in the [README](../README.md) first. Choose clip numbers 1 through 8. Each is about 90 MB before blurring. The helper checks the source against its pinned hash and processes it in memory. Only the silent, automatically blurred output and its contact sheet are saved.
 
 ```powershell
 .venv\Scripts\activate
-hf download Voxel51/Egocentric_10K_subset --repo-type dataset --include "data/factory051_worker00?_00010.mp4" --local-dir data/raw/f51
-stepclock scout (Get-ChildItem data\raw\f51 -Recurse -Filter *.mp4) --every 2
+python scripts/scout_public.py 1
+stepclock scan data-scout/raw/factory051_worker001_00010.blurred.mp4 --data data-scout
 ```
 
-Open the pictures in `data\scout`. A good first job takes 10 to 60 seconds, has 4 to 7 steps of 1.5 seconds or more, and every step ends with something you can see.
+Inspect the image in `data-scout` and review the video locally for missed faces. Scouting outputs are separate from registered studies. Keep them private and remove them when the study ends. Motion matches have arbitrary starting phases and may include non-work motion. A proposed period with zero matches does not confirm a repeated job.
+
+A good first job takes 10 to 60 seconds, has 4 to 7 steps of 1.5 seconds or more, and every step ends with something you can see.
 
 The full data set, Egocentric-10K, asks you to log in and accept its conditions. Only you can do that.
 

@@ -16,7 +16,14 @@ def period(x, low=8, high=90) -> float | None:
     lags = np.arange(int(low * HZ), min(int(high * HZ), len(z) // 2))
     if len(lags) < 8:
         return None
-    r = np.array([(z[:-k] * z[k:]).sum(1).mean() for k in lags])
+    # The inverse transform of the summed power spectra gives the dot products
+    # for every lag at once. Pad against wrap-around and tile wide GPU features.
+    size = 1 << (len(z) + int(lags[-1]) - 1).bit_length()
+    power = np.zeros(size // 2 + 1)
+    for col in range(0, z.shape[1], 32):
+        spectrum = np.fft.rfft(z[:, col:col + 32], n=size, axis=0)
+        power += (np.abs(spectrum) ** 2).sum(1)
+    r = np.fft.irfft(power, n=size)[lags] / (len(z) - lags)
     r = np.convolve(r, np.ones(7) / 7, "same")
     if r.max() < .02:
         return None

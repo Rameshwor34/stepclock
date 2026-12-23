@@ -65,6 +65,18 @@ def blur(a):
     print("The original file is unchanged.")
 
 
+def scan(a):
+    from .scout import scan as inspect_clips
+    folder = Path(a.data) / "scout"
+    print("Unverified motion matches only. Check the clip before defining a job.")
+    for result in inspect_clips(a.files, folder, a.encoder, a.weights or f"weights/{a.encoder}.pt",
+                                _dev(a.dev), a.batch):
+        out = folder / f"{result['sha256'][:24]}.{a.encoder}.json"
+        out.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
+        print(f"{result['file']}  {result['rows']} x {result['width']}  "
+              f"period {result['period_s']} s  {result['windows']} matches  {out}", flush=True)
+
+
 def scout(a):
     from .ingest.cut import contact_sheet
     folder = Path(a.data) / "scout"
@@ -113,6 +125,13 @@ def sheet(a):
     else:
         _work(a).workbook(a.job).save(out)
     print(out)
+
+
+def cameras(a):
+    from .cameras import camera_gap
+    from .factories import clean
+    report = camera_gap(_work(a), a.job, a.head, a.fixed, a.rounds)
+    print(json.dumps(clean(report), indent=2, allow_nan=False))
 
 
 def pilot(a):
@@ -276,6 +295,8 @@ def parser():
     c = command(scout, "scout", "One contact sheet for each clip, to look for a good job")
     c.add_argument("files", nargs="+")
     c.add_argument("--every", type=float, default=2.0, help="seconds between two pictures")
+    c = command(scan, "scan", "Check feature coverage and find unlabelled motion cycles")
+    c.add_argument("files", nargs="+")
     c = command(job, "job", "Save a step sheet")
     c.add_argument("file")
     c = command(add, "add", "Add a video that lies in the data folder")
@@ -305,6 +326,10 @@ def parser():
     c.add_argument("job")
     c.add_argument("video", type=int)
     c.add_argument("csv", help="repeat,seconds with repeat IDs from the Excel file")
+    c = command(cameras, "cameras", "Compare two synchronised views using development labels")
+    c.add_argument("job")
+    c.add_argument("head", type=int)
+    c.add_argument("fixed", type=int)
     command(forget, "forget", "Remove videos and labels for one consent number").add_argument(
         "consent")
     c = command(labels, "labels", "Prepare a local public-dataset annotation package")
