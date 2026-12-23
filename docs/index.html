@@ -201,7 +201,8 @@
         <div><h3>Not tried yet</h3><ul>
           <li>An exam on a real job, labelled by a person beforehand</li>
           <li>A pilot with a fixed camera in a real workshop</li>
-          <li>Use by an engineer who did not build it</li></ul></div>
+          <li>Use by an engineer who did not build it</li>
+          <li>Setting it up without the command line. There is no installer yet</li></ul></div>
       </div>
 
       <div style="display: grid; gap: 18px">
@@ -241,13 +242,13 @@
         <h2 id="start-title">Try it on your laptop</h2>
         <p>You need Python 3.12 or 3.13, git and ffmpeg. You do not need a graphics card, and you do not need to film anybody.</p>
         <p>The demo draws the video you saw above and runs everything on it: features, labels, exam and Excel sheet. That takes about a minute. The last line then opens the study in your browser.</p>
-        <p><a href="guide.html">The guide</a> covers Windows with an NVIDIA card, Docker, and your own first study.</p>
+        <p><a href="guide.html">The guide</a> covers Docker, your own first study, and Windows with an NVIDIA card, where a double click starts the program after one setup script.</p>
       </div>
       <div>
         <div class="code"><pre tabindex="0"><code>git clone https://github.com/Rameshwor34/stepclock
 cd stepclock
 pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+pip install -r requirements.txt -c constraints.txt
 pip install --no-deps -e .
 stepclock demo
 stepclock app --data data-demo --encoder tiny</code></pre></div>
@@ -262,7 +263,7 @@ stepclock app --data data-demo --encoder tiny</code></pre></div>
     <div><p><strong>Stepclock</strong> is built by <a href="https://github.com/Rameshwor34">Rameshwor Poudel</a>.</p>
       <p class="note">The code is open to read. There is no licence file yet, so all rights stay with the author. The video model is V-JEPA 2.1 by Meta. The step model follows MS-TCN.</p>
       <p class="note">This site sets no cookies and has no trackers.</p></div>
-    <ul><li><a href="guide.html">Guide</a></li><li><a href="https://github.com/Rameshwor34/stepclock">Code on GitHub</a></li><li><a href="https://github.com/Rameshwor34/stepclock/issues">Report a problem</a></li></ul>
+    <ul><li><a href="guide.html">Guide</a></li><li><a href="https://github.com/Rameshwor34/stepclock">Code on GitHub</a></li><li><a href="https://github.com/Rameshwor34/stepclock/issues">Report a problem</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/CHANGELOG.md">What is new</a></li></ul>
     <ul><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/BUILD_LOG.md">Build log, in plain words</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ARCHITECTURE.md">Architecture</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ROADMAP.md">Roadmap</a></li></ul>
   </div>
 </footer>

@@ -64,7 +64,7 @@
       <div class="code"><pre tabindex="0"><code>git clone https://github.com/Rameshwor34/stepclock
 cd stepclock
 pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+pip install -r requirements.txt -c constraints.txt
 pip install --no-deps -e .
 stepclock demo
 stepclock app --data data-demo --encoder tiny</code></pre></div>
@@ -77,10 +77,11 @@ stepclock app --data data-demo --encoder tiny</code></pre></div>
       <p>You need about 15 GB of free disk to start, and 100 GB to work comfortably. Install Python and ffmpeg first, then open a new PowerShell window so that it finds both.</p>
       <div class="code"><pre tabindex="0"><code>winget install Python.Python.3.13
 winget install ffmpeg</code></pre></div>
-      <p>In the project folder, one script does the rest. It makes a private Python in <code>.venv</code>, runs the tests and measures your graphics card. The first run downloads about 3 GB.</p>
+      <p>In the project folder, one script does the rest. It makes a private Python in <code>.venv</code>, gets the face detector, runs the tests and measures your graphics card. The first run downloads about 3 GB.</p>
       <div class="code"><pre tabindex="0"><code>powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1</code></pre></div>
-      <p>The trained video model is another 5.15 GB from Meta. If the download stops, run the line again and it goes on where it was.</p>
+      <p>The trained video model is another 5.15 GB from Meta. If the download stops, run the line again and it goes on where it was. The script then writes <code>weights\vitl.small.pt</code>, about 0.6 GB, with only the part that the program uses. After that you may delete the big file.</p>
       <div class="code"><pre tabindex="0"><code>powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Weights</code></pre></div>
+      <p><strong>To start the program, double-click <code>Stepclock.cmd</code></strong> in the project folder. The page opens in your browser. Close the black window to stop.</p>
       <p>More detail is in <a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/WINDOWS.md">the Windows page of the repository</a>.</p>
     </section>
 
@@ -123,9 +124,9 @@ odd_when:
 
     <section id="blur">
       <h2>Blur and check</h2>
-      <p>Blurring is a separate command, and you run it before you add a video. Download the face detector once. These lines are for PowerShell, in the project folder.</p>
-      <div class="code"><pre tabindex="0"><code>New-Item -ItemType Directory -Force weights
-curl.exe -fL https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx -o weights/yunet.onnx
+      <p>On the page, open <strong>Add a video</strong> under the player and choose the file. The program makes a copy without sound, blurs the faces it finds, and deletes the copy that shows them. Your original is not changed. Watch the blurred copy, then add it to the study.</p>
+      <p>The command line does the same. The first line gets the face detector and is needed only once. The setup script for Windows has already done it.</p>
+      <div class="code"><pre tabindex="0"><code>stepclock detector
 stepclock blur D:\recordings\video.mp4</code></pre></div>
       <p>It writes a silent copy to <code>data/raw/video.blurred.mp4</code> and leaves the original where it was.</p>
       <p class="warn"><strong>The blur can miss people.</strong> Watch the copy before you use it. Check at least one picture a second, and every time someone comes in, turns or is half hidden. Throw away a copy that is not safe.</p>
@@ -133,7 +134,7 @@ stepclock blur D:\recordings\video.mp4</code></pre></div>
 
     <section id="study">
       <h2>Your first study</h2>
-      <p>Run these in order. The step in the browser is where most of your time goes.</p>
+      <p>Run these in order. The step in the browser is where most of your time goes. You can also save the step sheet and add the video on the page.</p>
       <div class="code"><pre tabindex="0"><code>stepclock job configs/jobs/your_job.yaml       # save the step sheet
 stepclock add raw/video.blurred.mp4 --consent C-001 --camera fixed --factory f1 --worker w1
 stepclock features                             # slow, once for each video
@@ -185,8 +186,9 @@ stepclock forget C-001     # deletes the videos of this consent number and their
       <ul>
         <li><strong>“running scripts is disabled”:</strong> start the script with the full line from <a href="#windows">the Windows part</a>.</li>
         <li><strong>MISS gpu:</strong> the CPU version of PyTorch is installed, or the NVIDIA driver is old. Update the driver and run the setup again.</li>
-        <li><strong>MISS weights:</strong> normal until you have downloaded the trained model.</li>
-        <li><strong>Weights refuse to load:</strong> delete <code>weights\vitl.pt</code> and get it again.</li>
+        <li><strong>MISS weights:</strong> normal until you have downloaded the trained model. The page shows the same under <strong>This computer</strong>.</li>
+        <li><strong>Weights refuse to load:</strong> delete <code>weights\vitl.small.pt</code> and <code>weights\vitl.pt</code>, then get the model again.</li>
+        <li><strong>Blurring does not work:</strong> run <code>stepclock detector</code> to get the face detector.</li>
         <li><strong>Does not fit into the memory of the GPU:</strong> use a smaller <code>--batch</code>. The program starts with 8.</li>
         <li><strong>It stopped at night:</strong> run <code>stepclock features</code> again. Finished parts are kept.</li>
       </ul>
@@ -216,7 +218,7 @@ stepclock forget C-001     # deletes the videos of this consent number and their
     <div><p><strong>Stepclock</strong> is built by <a href="https://github.com/Rameshwor34">Rameshwor Poudel</a>.</p>
       <p class="note">There is no licence file yet, so all rights stay with the author. This site sets no cookies and has no trackers.</p></div>
     <ul><li><a href="index.html">First page</a></li><li><a href="https://github.com/Rameshwor34/stepclock">Code on GitHub</a></li></ul>
-    <ul><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ARCHITECTURE.md">Architecture</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ROADMAP.md">Roadmap</a></li></ul>
+    <ul><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ARCHITECTURE.md">Architecture</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ROADMAP.md">Roadmap</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/CHANGELOG.md">What is new</a></li></ul>
   </div>
 </footer>
 <script src="assets/site.js"></script>

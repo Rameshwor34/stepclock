@@ -274,3 +274,15 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Not done yet.** An installer, a window of its own, and any test on a computer that never had Python.
 
 **Word to know: half precision.** Numbers with 16 bits in place of 32. They take half the space and are exact enough here.
+
+## 27. A website that keeps up with the program
+
+**What.** The guide on the website now shows the double-click start, how to add a video on the page, and the small weights file. New tests compare the website with the README and the program, and press its buttons.
+
+**Why.** The program changed twice in one day, and the guide was behind both times. Nobody notices that by reading, because an old guide still looks fine.
+
+**How it works.** The tests take the install lines from the README and the button names from the page, and the website must show the same. Another test plays the marking game in a stand-in for a browser, with a clock that the test moves, and checks that a late mark is called late. One more calculates the contrast of the text colours in light and in dark.
+
+**Not covered.** Tests see only what they compare. If the program does something new under an old name, a person still has to update the guide. The stand-in also has no layout.
+
+**Word to know: drift.** Two texts that said the same and slowly stop doing so, because only one of them is changed.

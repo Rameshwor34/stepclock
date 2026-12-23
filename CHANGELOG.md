@@ -14,7 +14,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - **This computer** on the page lists what is still missing, such as the weights.
 - `stepclock slim` makes the 5 GB weights file about 0.6 GB. `stepclock detector` gets the face detector and checks it.
 - **Change steps** saves a new version of a step sheet.
-- A website with a playable demo.
+- A website with a playable demo and a guide.
 
 ### Repaired
 - The 95% range over factories held the truth only about 83 times in 100 with 5 factories. It now does so about 95 times.

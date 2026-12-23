@@ -100,6 +100,44 @@ def test_the_guide_has_the_commands_of_the_program():
     assert used - {"scout"} <= shown
 
 
+@pytest.mark.parametrize("name", PAGES)
+def test_the_site_installs_like_the_readme(name):
+    def lines(file):
+        found = re.findall(r"^(?:git clone|python -m venv|pip install) .*$",
+                           (ROOT / file).read_text(encoding="utf-8"), re.M)
+        return [line.split("#")[0].strip() for line in found]
+    assert lines(f"docs/{name}") == lines("README.md")[:len(lines(f"docs/{name}"))]
+    assert "-c constraints.txt" in " ".join(lines(f"docs/{name}"))
+
+
+def test_the_guide_names_what_the_page_shows():
+    page = (ROOT / "stepclock" / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    guide = (DOCS / "guide.html").read_text(encoding="utf-8")
+    for name in ("New job", "Change steps", "Add a video", "This computer"):
+        assert f"<strong>{name}</strong>" in guide and f">{name}<" in page, name
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_text_can_be_read_in_light_and_dark(dark):
+    """The web standard asks for a contrast of 4.5 to 1 between text and what is behind it."""
+    css = (DOCS / "assets" / "site.css").read_text(encoding="utf-8")
+    css = css.split(":root {")[1].split("}")[0]        # the drawn paper sheet is always light
+    colour = {k: b if dark and b else a for k, a, b in
+              re.findall(r"--([\w-]+): (?:light-dark\()?(#\w+)(?:, (#\w+)\))?", css)}
+
+    def light(name):
+        h = colour[name].lstrip("#")
+        h = h if len(h) == 6 else "".join(c * 2 for c in h)
+        parts = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        parts = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in parts]
+        return .2126 * parts[0] + .7152 * parts[1] + .0722 * parts[2]
+
+    pairs = [(t, b) for t in ("ink", "soft", "link", "doubt", "bad") for b in ("ground", "tint")]
+    for text, back in [*pairs, *((t, "mat") for t in ("on-mat", "on-mat-soft", "yellow"))]:
+        a, b = sorted((light(text), light(back)), reverse=True)
+        assert (a + .05) / (b + .05) >= 4.5, (text, back)
+
+
 def test_the_readme_opens_the_website():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     badge = re.search(r"\[!\[[^\]]+\]\(([^)]+)\)\]\(([^)]+)\)", readme)
