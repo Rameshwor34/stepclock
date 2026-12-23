@@ -4,6 +4,7 @@ import mimetypes
 import tempfile
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
@@ -20,6 +21,21 @@ STATIC = Path(__file__).parent / "static"
 # Some Windows machines say that .js is plain text, and then the browser refuses to run it.
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
+
+HEADERS = {
+    "content-security-policy": "default-src 'self'; img-src 'self' data:; form-action 'self'; "
+                               "base-uri 'none'; frame-ancestors 'none'",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+}
+
+
+def _from_elsewhere(request) -> bool:
+    """Did another web page send this? A browser always names the page that sends a change."""
+    origin = request.headers.get("origin")
+    if origin is not None:
+        return urlsplit(origin)[:2] != (request.url.scheme, request.headers.get("host"))
+    return request.headers.get("sec-fetch-site", "none") not in ("same-origin", "none")
 
 
 class NewVideo(BaseModel):
@@ -67,7 +83,21 @@ class Revision(Approval):
 
 
 def make_app(work: Work) -> FastAPI:
-    app = FastAPI(title="Stepclock")
+    # Without the usual help pages: they load their code from the internet.
+    app = FastAPI(title="Stepclock", docs_url=None, redoc_url=None)
+
+    @app.middleware("http")
+    async def guard(request, answer):
+        """Some orders need no body, such as opening the exam. A browser lets any web page send
+        those to this computer, so the server has to refuse them itself."""
+        if request.method not in ("GET", "HEAD") and _from_elsewhere(request):
+            r = Response(_detail("this came from another site, so nothing was done"), 403,
+                         media_type="application/json")
+        else:
+            r = await answer(request)
+        r.headers.update(HEADERS)
+        return r
+
     # A page on the internet must not reach this server through a trick with its own address.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     store = work.store
