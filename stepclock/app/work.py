@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from .. import __version__
 from .. import exam as exams
 from ..features import weights as model_files
 from ..features.extract import encoder, extract_video
@@ -274,7 +275,7 @@ class Work:
         result = exams.run(videos, sheet, rounds, self.dev,
                            before_exam=lambda: opened.append(self.store.open_exam(job)))
         text = exams.report(result, sheet, self.store.noise_floor(job))
-        text += f"\nFeatures: {self.encoder}. Code: {git_commit() or 'no git'}.\n"
+        text += f"\nFeatures: {self.encoder}. Code: {git_commit() or f'version {__version__}'}.\n"
         if self.encoder == "tiny":
             text += "`tiny` is a stand-in without learning. This tests the program, not the idea.\n"
         if lacking:

@@ -214,7 +214,7 @@ def app(a):
 
 def demo(a):
     from .demo import demo
-    demo(a.data, Path(__file__).parent.parent / "configs" / "jobs" / "made_up_box.yaml")
+    demo(a.data, Path(__file__).parent / "made_up_box.yaml")
 
 
 def curve(a):

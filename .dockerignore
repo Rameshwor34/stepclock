@@ -5,6 +5,7 @@
 !README.md
 !stepclock/
 !stepclock/**/*.py
+!stepclock/made_up_box.yaml
 !stepclock/app/static/
 !stepclock/app/static/*
 !configs/

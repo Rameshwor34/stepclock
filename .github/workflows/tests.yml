@@ -50,6 +50,26 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: scripts\setup_windows.ps1 -Cpu
         shell: powershell
+  installer:
+    # A computer that has never seen Stepclock: install, first start, use, uninstall.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - run: choco install ffmpeg -y --no-progress
+      - run: packaging\windows\build.ps1
+        shell: powershell
+      - run: packaging\windows\try_installer.ps1
+        shell: powershell
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Stepclock-setup
+          path: dist/*.exe
+          retention-days: 14
+          if-no-files-found: error
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 20

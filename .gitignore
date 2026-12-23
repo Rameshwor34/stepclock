@@ -16,3 +16,4 @@ node_modules/
 .coverage*
 .mypy_cache/
 build/
+dist/

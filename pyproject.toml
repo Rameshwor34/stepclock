@@ -39,6 +39,7 @@ version = { attr = "stepclock.__version__" }
 include = ["stepclock*"]
 
 [tool.setuptools.package-data]
+stepclock = ["made_up_box.yaml"]
 "stepclock.app" = ["static/*"]
 
 [tool.pytest.ini_options]
