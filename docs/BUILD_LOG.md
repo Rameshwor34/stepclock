@@ -212,3 +212,17 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** The whole repeat stays right, because one step gains what its neighbour loses. A median over all edges ignores one bad edge in five. So the program compares the mean time of every step with yours. It also adds up the seconds that were booked on the wrong step, as a share of all time. The five limits of the test stay as they were.
 
 **Word to know: aggregate.** One number for many. It is easy to read, and it can hide exactly what you need to know.
+
+## 22. The website, checked against common standards
+
+**What.** The README now has a plain **Website** link under the badge. The site was tried in a real browser, and what fell short was fixed.
+
+**Why.** A page can look finished and still shut people out. Some listen to it, some use only a keyboard, some have a slow connection.
+
+**Found and fixed.** Four things. The running clock was marked as live text, so a program that reads the page aloud would have spoken it without a pause. The names of the steps still to come were too faint. Yellow and grey text lost contrast where it crossed a line of the mat. And the guide did not know `stepclock ready` yet, so a new test now compares its commands with the program and the README.
+
+**Also added.** A picture and a proper title when someone shares either page, an icon for phones, a note for browsers without JavaScript, and a fixed place for the drawing so that the page does not jump while it loads. The whole first page is about 115 kB, and most of that is the typeface.
+
+**Checked how.** An HTML checker and an accessibility checker find nothing on the three pages. Contrast is at least 4.5 to 1 for all text, except in the few pixels where two thick lines cross. The buttons were pressed by script, and on the published site by hand.
+
+**Word to know: contrast ratio.** How much lighter one colour is than the other, from 1 to 21. The usual limit for text is 4.5.

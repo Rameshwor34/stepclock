@@ -8,7 +8,8 @@
   --line: light-dark(#cfdad2, #34443b); --link: light-dark(#0b5d3b, #6fd3a3);
   --doubt: light-dark(#8a5a00, #e8b65a); --bad: light-dark(#a3231b, #ff9a8f);
   /* the cutting mat and the paper strips look the same day and night, only dimmer */
-  --mat: light-dark(#0b5d3b, #083f29); --mat-line: rgb(255 240 150 / .13);
+  --mat: light-dark(#0a5636, #083f29);
+  --mat-line: light-dark(rgb(255 240 150 / .08), rgb(255 240 150 / .1));
   --yellow: #ffe169; --on-mat: #fff; --on-mat-soft: #dfece3;
   --s1: #2b35d8; --s2: #8492f7; --s4: #f58a7d; --s5: #cf2626;
   --gutter: max(5vw, 16px); }
@@ -37,7 +38,7 @@ a { color: var(--link); text-underline-offset: .18em; }
 figure { margin: 0; }
 figcaption, .note { color: var(--soft); font-size: .94rem; line-height: 1.5; max-width: 66ch; }
 .mat figcaption, .mat .note { color: var(--on-mat-soft); }
-.num, td, output { font-variant-numeric: tabular-nums; }
+.num, td { font-variant-numeric: tabular-nums; }
 
 .band { padding: clamp(48px, 7vw, 96px) var(--gutter); }
 .inner { max-width: 1240px; margin-inline: auto; }
@@ -87,7 +88,9 @@ figcaption, .note { color: var(--soft); font-size: .94rem; line-height: 1.5; max
 .screen svg { display: block; width: 100%; height: auto; border-radius: 2px; }
 .screen .now { display: flex; justify-content: space-between; gap: 12px; padding: 10px 4px;
   font-weight: 640; line-height: 1.3; }
-.screen .now output { font-stretch: 88%; white-space: nowrap; }
+.screen .now span + span { font-stretch: 88%; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+#scene, #mark-scene { aspect-ratio: 16 / 9; }  /* keeps the place until the script has drawn */
 .timeline { padding: 0 0 clamp(30px, 4vw, 52px); }
 .ruler { position: relative; height: 34px; border-bottom: 2px solid var(--yellow);
   color: var(--yellow); font-size: .85rem; font-stretch: 80%; }
@@ -97,7 +100,6 @@ figcaption, .note { color: var(--soft); font-size: .94rem; line-height: 1.5; max
 .ruler b:first-of-type { transform: none; }
 .lane { position: relative; height: 62px; margin-top: 6px; }
 .strip { position: absolute; inset: 0; }
-.strip.ghost { opacity: .22; }
 .strip span, .rows span { position: absolute; top: 0; bottom: 0; overflow: hidden; color: #fff;
   border-right: 2px solid #fff; }
 .strip span { padding: 7px 0 0 9px; line-height: 1.2; font-weight: 640; white-space: nowrap; }
@@ -105,6 +107,9 @@ figcaption, .note { color: var(--soft); font-size: .94rem; line-height: 1.5; max
 .k1 { background: var(--s1); } .k2 { background: var(--s2); color: #0d1246 !important; }
 .k3 { background: linear-gradient(90deg, var(--s1), var(--s5)); }
 .k4 { background: var(--s4); color: #3d0905 !important; } .k5 { background: var(--s5); }
+/* steps still to come: no colour yet, but easy to read */
+.ghost span { background: rgb(0 0 0 / .25); color: var(--on-mat-soft) !important;
+  border-color: rgb(255 255 255 / .45); }
 .needle { position: absolute; top: -40px; bottom: -8px; width: 3px; margin-left: -1px;
   background: var(--yellow); box-shadow: 0 0 0 1px rgb(0 0 0 / .35); }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 20px; }
@@ -133,7 +138,8 @@ input[type=range] { accent-color: var(--yellow); height: 44px; margin: 0; }
 #marks ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 20px;
   color: var(--on-mat-soft); }
 
-.rows { columns: 2; column-gap: clamp(24px, 4vw, 56px); margin-block: 26px 18px; }
+.rows { columns: 2; column-gap: clamp(24px, 4vw, 56px); margin-block: 26px 18px;
+  min-height: 380px; }
 .rows div { break-inside: avoid; display: flex; gap: 8px; align-items: center; height: 19px; font-size: .82rem; line-height: 1;
   font-stretch: 85%; }
 .rows div > b { flex: none; width: 2.1em; font-weight: 560; text-align: right; color: var(--on-mat-soft); }
@@ -251,7 +257,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
 @media (max-width: 620px) {
   .top nav { margin-left: 0; gap: 0 14px; font-size: .97rem; }
   .drawing text { font-size: 25px; }
-  .rows { columns: 1; }
+  .rows { columns: 1; min-height: 560px; }
   .rows div { height: 14px; } .rows .bar { height: 11px; }
   .rows .miss .bar { height: 9px; }
   .rows .hand > b { padding: 0 3px; }
@@ -268,4 +274,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
 }
 .strip em { font-style: normal; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* Windows contrast themes remove backgrounds, and here the colours are the content */
+@media (forced-colors: active) { .strip, .needle, .rows, .ruler, .screen svg, .drawing, .charts svg {
+  forced-color-adjust: none; } }
 @media print { .controls, .code button, .skip { display: none; } }

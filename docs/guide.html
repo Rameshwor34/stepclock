@@ -3,10 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stepclock guide</title>
+  <title>Stepclock guide: install it and time a first job</title>
   <meta name="description" content="How to install Stepclock, run its demo, and do a first time study: step sheet, labelling, exam, review, blur, consent and deletion.">
   <link rel="canonical" href="https://rameshwor34.github.io/stepclock/guide.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Stepclock guide">
+  <meta property="og:description" content="Install Stepclock, run its demo and do a first time study.">
+  <meta property="og:url" content="https://rameshwor34.github.io/stepclock/guide.html">
+  <meta property="og:site_name" content="Stepclock">
+  <meta property="og:image" content="https://rameshwor34.github.io/stepclock/assets/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Stepclock times every step of a repeated job, from video: one repeat on a ruler of seconds, cut into five steps">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <meta name="theme-color" content="#0a5636" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#083f29" media="(prefers-color-scheme: dark)">
   <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -125,6 +138,7 @@ stepclock blur D:\recordings\video.mp4</code></pre></div>
 stepclock add raw/video.blurred.mp4 --consent C-001 --camera fixed --factory f1 --worker w1
 stepclock features                             # slow, once for each video
 stepclock app                                  # label repeats in the browser
+stepclock ready your_job                       # what is missing before the exam
 stepclock exam your_job                        # opens once
 stepclock learn your_job                       # times the rest of the video
 stepclock sheet your_job                       # writes the Excel sheet
@@ -146,14 +160,16 @@ stepclock sheet your_job --out data/runs/study.pdf</code></pre></div>
 
     <section id="exam">
       <h2>The exam</h2>
-      <p>The exam tells you whether the times can be trusted on this job. It opens once, so prepare it before any model has run.</p>
+      <p>The exam tells you whether the times can be trusted on this job. It opens once, so the program keeps it locked until everything is there. The page counts along under <strong>First test</strong>, and <code>stepclock ready your_job</code> prints the same list.</p>
       <ol>
-        <li>Watch 20 repeats and write the step sheet. Label 3 repeats, improve the sheet, and raise its version.</li>
+        <li>Watch 20 repeats and write the step sheet. Label 3 repeats, then improve the steps with <strong>Change steps</strong>. That saves a new version.</li>
         <li>Label 10 repeats for learning and 5 for tuning.</li>
-        <li>Label 20 exam repeats from a later part of the shift.</li>
-        <li>A day later, label 10 of them again with “second labelling” ticked. Then run <code>stepclock exam</code>.</li>
+        <li>Label 20 exam repeats from a later clip. Do not press <strong>Learn</strong> before that, or you will have seen the guesses of the program.</li>
+        <li>A day later, choose <strong>second labelling</strong> and label 10 of them again. Then press <strong>Open the exam, once</strong>.</li>
       </ol>
       <p>If your own two labellings differ by more than 0.3 seconds in the median, the steps are defined badly. Fix the step sheet, not the model. The limits for pass and stop are on <a href="index.html#tested">the first page</a>.</p>
+      <p>Read the top of the report first. It warns you when the mean time of a step is more than 10% off, even if the whole repeat is right.</p>
+      <p><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/FIRST_TEST.md">The first test, in simple words</a> says who does what, how long it takes, and which open clips to use.</p>
     </section>
 
     <section id="data">

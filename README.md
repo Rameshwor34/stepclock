@@ -2,6 +2,8 @@
 
 [![Open the Stepclock website](docs/assets/website-badge.svg)](https://rameshwor34.github.io/stepclock/)
 
+**[Website](https://rameshwor34.github.io/stepclock/)** and [guide](https://rameshwor34.github.io/stepclock/guide.html)
+
 Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, says how sure it is, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
 
 **Limits first.** Timing accuracy has only been tested on made-up data. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur is a separate command and can miss people. Keep testing with yourself or synthetic footage until you have consent and a review process.

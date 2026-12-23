@@ -14,6 +14,7 @@ for (const box of document.querySelectorAll(".code")) {
   const b = document.createElement("button");
   b.type = "button";
   b.textContent = "Copy";
+  b.setAttribute("aria-live", "polite");
   b.onclick = async () => {
     try {
       await navigator.clipboard.writeText(box.querySelector("code").textContent);
@@ -88,6 +89,7 @@ function draw() {
   $("step-now").textContent = `Step ${k + 1}: ${names[k]}`;
   $("step-time").textContent = `${s2(t - r[k])}, repeat ${at + 1} of ${truth.length}`;
   seek.value = Math.round(1000 * t / r[5]);
+  seek.setAttribute("aria-valuetext", `${s2(t)}, step ${k + 1}, ${names[k]}`);
 }
 function tick(now) {
   if (!running || !seen) return;

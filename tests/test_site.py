@@ -19,7 +19,7 @@ REPO = "https://github.com/Rameshwor34/stepclock/blob/main/"
 class Page(HTMLParser):
     def __init__(self, name):
         super().__init__()
-        self.ids, self.links, self.loads = [], [], []
+        self.ids, self.links, self.loads, self.meta = [], [], [], {}
         self.feed((DOCS / name).read_text(encoding="utf-8"))
 
     def handle_starttag(self, tag, attrs):
@@ -29,6 +29,8 @@ class Page(HTMLParser):
             self.links.append(a["href"])
         elif tag in ("script", "img") and "src" in a:
             self.loads.append(a["src"])
+        elif tag == "meta" and "content" in a:
+            self.meta[a.get("name") or a.get("property")] = a["content"]
         elif tag == "link" and a["rel"] != "canonical":
             self.loads.append(a["href"])
 
@@ -73,7 +75,33 @@ def test_the_curve_shown_is_the_one_in_the_docs():
     assert study()["curve"] == module.label_curve(plot)
 
 
+@pytest.mark.parametrize("name", PAGES)
+def test_search_and_shared_links_show_the_page_well(name):
+    meta, text = Page(name).meta, (DOCS / name).read_text(encoding="utf-8")
+    address = HOME + ("" if name == "index.html" else name)
+    assert 20 <= len(re.search(r"<title>(.*)</title>", text)[1]) <= 60
+    assert 50 <= len(meta["description"]) <= 160
+    assert f'<link rel="canonical" href="{address}">' in text and meta["og:url"] == address
+    picture = (DOCS / meta["og:image"].removeprefix(HOME)).read_bytes()
+    size = [int.from_bytes(picture[i:i + 4], "big") for i in (16, 20)]     # as a PNG states it
+    assert size == [int(meta["og:image:width"]), int(meta["og:image:height"])]
+
+
+def test_the_guide_has_the_commands_of_the_program():
+    """The guide once missed a new command. The README and the program lead, the guide follows."""
+    from stepclock.cli import parser
+    known = parser()._subparsers._group_actions[0].choices
+    guide = (DOCS / "guide.html").read_text(encoding="utf-8")
+    code = re.findall(r"<code>(.*?)</code>", guide, re.S)
+    shown = set(re.findall(r"^stepclock (\S+)", "\n".join(code), re.M))
+    assert shown <= set(known)
+    study = (ROOT / "README.md").read_text(encoding="utf-8").split("## Use it on a job")[1]
+    used = set(re.findall(r"^stepclock (\S+)", study.split("```")[1], re.M))
+    assert used - {"scout"} <= shown
+
+
 def test_the_readme_opens_the_website():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     badge = re.search(r"\[!\[[^\]]+\]\(([^)]+)\)\]\(([^)]+)\)", readme)
     assert (ROOT / badge[1]).exists() and badge[2] == HOME
+    assert f"[Website]({HOME})" in readme.split("## ")[0]

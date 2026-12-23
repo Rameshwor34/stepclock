@@ -3,18 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stepclock</title>
-  <meta name="description" content="Stepclock times every step of a repeated job from video, on one laptop. You mark a few repeats, it finds and times the rest, and an engineer approves the sheet.">
+  <title>Stepclock: time every step of a job from video</title>
+  <meta name="description" content="Stepclock times every step of a repeated job from video, on one laptop. You mark a few repeats, it finds the rest, and an engineer approves the sheet.">
   <link rel="canonical" href="https://rameshwor34.github.io/stepclock/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Stepclock">
   <meta property="og:description" content="Times every step of a repeated job from video, on one laptop. Tested for accuracy on made-up data only so far.">
   <meta property="og:url" content="https://rameshwor34.github.io/stepclock/">
+  <meta property="og:site_name" content="Stepclock">
   <meta property="og:image" content="https://rameshwor34.github.io/stepclock/assets/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Stepclock times every step of a repeated job, from video: one repeat on a ruler of seconds, cut into five steps">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <meta name="theme-color" content="#0a5636" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#083f29" media="(prefers-color-scheme: dark)">
   <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/site.css">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "Stepclock",
+   "description": "Times every step of a repeated job from video, on one laptop.",
+   "url": "https://rameshwor34.github.io/stepclock/",
+   "codeRepository": "https://github.com/Rameshwor34/stepclock", "programmingLanguage": "Python",
+   "author": {"@type": "Person", "name": "Rameshwor Poudel", "url": "https://github.com/Rameshwor34"}}
+  </script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -41,7 +55,7 @@
       </div>
       <div class="screen">
         <div id="scene"></div>
-        <div class="now"><span id="step-now">A drawn video with known times</span><output id="step-time"></output></div>
+        <div class="now"><span id="step-now">A drawn video with known times</span><span id="step-time"></span></div>
       </div>
     </div>
     <div class="timeline">
@@ -57,6 +71,7 @@
 </header>
 
 <main id="main">
+  <noscript><p class="band plain">The moving demo, the charts and the example sheet need JavaScript, which is switched off here. The text and <a href="guide.html">the guide</a> work without it.</p></noscript>
   <section class="band" id="how" aria-labelledby="how-title">
     <div class="inner stack">
       <div class="head" style="margin: 0">
@@ -72,7 +87,7 @@
         </div>
         <div class="try mat">
           <div class="screen"><div id="mark-scene"></div>
-            <div class="now"><span id="mark-now">Ready when you are</span><output id="mark-time"></output></div></div>
+            <div class="now"><span id="mark-now">Ready when you are</span><span id="mark-time"></span></div></div>
           <button id="mark" type="button" class="main">Start the repeat</button>
           <div id="marks" aria-live="polite"></div>
         </div>
@@ -85,7 +100,7 @@
       <div class="found">
         <div class="words">
           <h3 id="find-title"><span>2</span>It finds the other repeats</h3>
-          <p id="find-text">With three repeats marked, matching found all 37 others in this drawn video.</p>
+          <p id="find-text" aria-live="polite">With three repeats marked, matching found all 37 others in this drawn video.</p>
         </div>
         <div class="row" role="group" aria-label="How many repeats were marked by hand">
           <button type="button" data-hand="1" aria-pressed="false">1 marked</button>
@@ -138,8 +153,8 @@
         <div class="paper">
           <div class="title"><span>made up box</span><b>DRAFT</b></div>
           <div class="inputs">
-            <label for="rating">Rating <input id="rating" type="number" min="0.5" max="1.5" step="0.05" value="1.00" inputmode="decimal"></label>
-            <label for="allowance">Allowance, % <input id="allowance" type="number" min="0" max="50" step="1" value="12" inputmode="numeric"></label>
+            <label>Rating <input id="rating" type="number" min="0.5" max="1.5" step="0.05" value="1.00" inputmode="decimal"></label>
+            <label>Allowance, % <input id="allowance" type="number" min="0" max="50" step="1" value="12" inputmode="numeric"></label>
           </div>
           <table class="right">
             <thead><tr><th scope="col">Step</th><th scope="col">Mean, s</th><th scope="col">Have / need</th><th scope="col">Standard, s</th></tr></thead>
@@ -168,10 +183,10 @@
           <h3>With one label matching leads, with ten the step model does</h3>
           <svg id="curve" role="img" aria-label="Error by number of labelled repeats for three methods. The table below holds the same numbers"></svg>
           <p class="tip" id="curve-tip" aria-live="polite"></p>
-          <figcaption>Median error of the edges inside a repeat, averaged over five made-up jobs, for three of the seven methods compared. The plain average gives each step its usual share of the time, and is told where every repeat starts and ends.</figcaption>
           <details><summary>All seven methods as a table</summary>
-            <div class="scroll" tabindex="0" role="region" aria-label="Error in seconds for seven methods"><table class="right"><thead><tr><th scope="col">Method</th><th scope="col">1 label</th><th scope="col">3</th><th scope="col">5</th><th scope="col">10</th></tr></thead><tbody id="curve-table"></tbody></table></div>
+            <section class="scroll" tabindex="0" aria-label="Error in seconds for seven methods"><table class="right"><thead><tr><th scope="col">Method</th><th scope="col">1 label</th><th scope="col">3</th><th scope="col">5</th><th scope="col">10</th></tr></thead><tbody id="curve-table"></tbody></table></section>
           </details>
+          <figcaption>Median error of the edges inside a repeat, averaged over five made-up jobs, for three of the seven methods compared. The plain average gives each step its usual share of the time, and is told where every repeat starts and ends.</figcaption>
         </figure>
       </div>
 
@@ -191,7 +206,7 @@
 
       <div style="display: grid; gap: 18px">
         <h3>The exam it has to pass on a real job</h3>
-        <p>These limits were written down before any real exam. It opens once, on 20 repeats that no method has seen, and the worst row decides.</p>
+        <p>These limits were written down before any real exam. It opens once, on 20 repeats that no method has seen, and the worst row decides. The program keeps it locked until all labels are there. The report also warns when the mean time of a step is more than 10% off, because these rows cannot see that.</p>
         <table class="wide">
           <thead><tr><th scope="col">On 20 unseen repeats</th><th scope="col">Pass</th><th scope="col">One more weekend</th><th scope="col">Stop</th></tr></thead>
           <tbody>
@@ -215,7 +230,7 @@
         <div><h3>Consent comes first</h3><p>No video goes in without a consent number. One command removes the registered videos of that number and their study data.</p></div>
         <div><h3>It stays on the laptop</h3><p>The program answers only the computer it runs on, and uploads nothing.</p></div>
         <div><h3>Nothing is overwritten</h3><p>A corrected edge is added as a new row. The old value stays, with who set it and when.</p></div>
-        <div><h3>The exam is honest</h3><p>Exam labels have to be made before a model runs on the job, and the exam opens once.</p></div>
+        <div><h3>The exam is honest</h3><p>Exam labels have to be made before a model runs on the job. The exam stays locked until everything is ready, and it opens once.</p></div>
       </div>
     </div>
   </section>
