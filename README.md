@@ -101,6 +101,13 @@ In PowerShell, `*` is not expanded for programs, so use `stepclock scout (Get-Ch
 
 In Review, choose **PDF sheet** for a printable summary using rating 1.00 and allowance 12%. Choose **Excel sheet** to enter your own values and inspect each repeat. Changes in Excel stay in that file. Export again after corrections or approval.
 
+## Field study and data handling
+
+- Follow the [one-page pilot checklist](docs/PILOT.md). Use `stepclock pilot your_job 1 data/watch.csv` for a paired stopwatch comparison.
+- `stepclock retention` lists the earlier of the agreed deletion date and 30 days from registration. It makes no changes. Check originals and exports separately. Deleting a registered video makes affected sheets drafts again.
+- `stepclock labels your_job --dataset Voxel51/Egocentric_10K_subset` prepares a local JSON file under the study's runs folder. It includes the current step sheet, public clip names, split, label source, seconds, reasons and both rounds where available. Use the exact dataset identifier as the consent field when registering public clips. Check free text, data terms and permissions before sharing. This command never publishes a file.
+- `stepclock selection --noise 2.25` compares simulated label requests. This experiment is separate from the review queue.
+
 ## Rules that are built in
 
 - **It times the job, not the person.** No names, no ranking, no speed for one worker. A sheet from one person says so and warns against using it as a target.

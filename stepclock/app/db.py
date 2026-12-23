@@ -6,7 +6,7 @@ old value stays. An exam label that was made after a model ran is marked, and an
 import json
 import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -77,6 +77,11 @@ class Store:
                   delete_after=None) -> int:
         if not str(consent).strip():
             raise ValueError("a video needs a consent number, or the name of its public data set")
+        if delete_after:
+            try:
+                delete_after = date.fromisoformat(delete_after).isoformat()
+            except ValueError as exc:
+                raise ValueError("delete-after needs a date like 2027-06-30") from exc
         old = self._all("SELECT id, path FROM video WHERE sha256 = ?", sha256)
         if old:
             raise ValueError(f"this video was already added as number {old[0]['id']}")
@@ -93,6 +98,23 @@ class Store:
             raise KeyError(f"no video {id_}")
         return found[0]
 
+    def retention(self, today=None):
+        """Report deadlines without deleting files. Older installations may have free text."""
+        today = today or date.today()
+        rows = []
+        for v in self.videos():
+            added = datetime.fromisoformat(v["added"]).astimezone().date()
+            deadline = added + timedelta(days=30)
+            try:
+                if v["delete_after"]:
+                    deadline = min(deadline, date.fromisoformat(v["delete_after"]))
+                status = "due" if deadline <= today else "scheduled"
+            except ValueError:
+                status = "check date"
+            rows.append({"video": v["id"], "consent": v["consent"],
+                         "deadline": deadline.isoformat(), "status": status})
+        return sorted(rows, key=lambda item: item["deadline"])
+
     def forget(self, consent: str, files=lambda video: ()) -> dict:
         """Delete every row and every file that belongs to one consent number."""
         videos = self._all("SELECT * FROM video WHERE consent = ?", consent)
@@ -103,6 +125,10 @@ class Store:
                     f.unlink()
                     n += 1
         with self.lock, self.db:
+            self.db.execute(
+                "UPDATE job SET approved_by = NULL WHERE id IN "
+                "(SELECT r.job FROM repeat r JOIN video v ON r.video=v.id WHERE v.consent=?)",
+                (consent,))
             self.db.execute("DELETE FROM video WHERE consent = ?", (consent,))
         return {"videos": len(videos), "files": n}
 

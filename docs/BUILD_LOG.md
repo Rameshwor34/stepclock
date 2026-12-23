@@ -160,3 +160,9 @@ Run `stepclock curve --jobs 5 --rounds 150 --plot curve.svg`. Five synthetic job
 ![Mean and range of internal boundary errors on synthetic jobs](label-curve.svg)
 
 Each point averages five within-job medians. Each bar spans the smallest to largest job median. The plain average receives the true start and end times. The other methods find repeats. This plot measures matched internal edges only, so it cannot establish repeat detection accuracy. The shared layers did worse than the step model here. Neither experimental model replaces the default.
+
+## 17. Choose the next label in a simulation
+
+The two strategies start with three labels. One asks for a random remaining repeat and the other asks for the prediction with the highest sum of boundary doubts. A simulated annotator supplies the corresponding true repeat. The first passing count uses the Phase 1 limits on a separate synthetic block. This is an exploratory curve with repeated evaluation, separate from the one-time exam.
+
+With five synthetic jobs and 100 training rounds, both passed at three labels on all jobs at noise 1.25. At noise 2.25, the random strategy took 3, 5, 3, more than 10, and 3 labels. Highest doubt took 3, 6, 3, 6 and 3. Counting a failure as 11, that saves 0.8 labels per job. The target was two. This experiment stays out of the labelling workflow.

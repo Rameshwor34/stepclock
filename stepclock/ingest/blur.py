@@ -43,7 +43,7 @@ def blur_video(src, dst, model):
     detect = detector(model)
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    with av.open(str(src)) as source:
+    with av.open(src) as source:
         if not source.streams.video:
             raise ValueError("no video stream")
         video = source.streams.video[0]

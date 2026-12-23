@@ -115,6 +115,18 @@ def sheet(a):
     print(out)
 
 
+def pilot(a):
+    from .pilot import compare_watch
+    print(json.dumps(compare_watch(_work(a).store, a.job, a.video, a.csv), indent=2))
+
+
+def retention(a):
+    print("Video | Consent | Review by | Status")
+    for item in _work(a).store.retention():
+        print("{video} | {consent} | {deadline} | {status}".format(**item))
+    print("No files changed. Check original footage and exported copies separately.")
+
+
 def forget(a):
     work = _work(a)
     n = sum(v["consent"] == a.consent for v in work.store.videos())
@@ -172,6 +184,21 @@ def curve(a):
             v = sorted(r[i][n] for r in rows)
             cells.append(f"{sum(v) / len(v):.2f} ({v[0]:.2f} to {v[-1]:.2f})")
         print(f"| {one['labels']} | " + " | ".join(cells) + " |")
+
+
+def labels(a):
+    from .labels import package
+    work = _work(a)
+    data = package(work.store, a.job, a.dataset)
+    out = work.runs / f"{a.job}.v{data['sheet']['version']}.labels.json"
+    with out.open("x", encoding="utf-8") as f:
+        print(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), file=f)
+    print(f"Review the sheet, exclusion reasons and dataset permissions before sharing {out}")
+
+
+def selection(a):
+    from .selection import experiment
+    experiment(a.jobs, a.rounds, _dev(a.dev), a.noise)
 
 
 def factory_split(a):
@@ -273,7 +300,20 @@ def parser():
     c = command(sheet, "sheet", "Write the Excel sheet or use --out study.pdf for PDF")
     c.add_argument("job")
     c.add_argument("--out")
-    command(forget, "forget", "Delete everything of one consent number").add_argument("consent")
+    command(retention, "retention", "List agreed deletion dates and 30-day review deadlines")
+    c = command(pilot, "pilot", "Compare a reviewed video to independent stopwatch readings")
+    c.add_argument("job")
+    c.add_argument("video", type=int)
+    c.add_argument("csv", help="repeat,seconds with repeat IDs from the Excel file")
+    command(forget, "forget", "Remove videos and labels for one consent number").add_argument(
+        "consent")
+    c = command(labels, "labels", "Prepare a local public-dataset annotation package")
+    c.add_argument("job")
+    c.add_argument("--dataset", required=True)
+    c = command(selection, "selection", "Compare random and high-doubt labelling in simulation")
+    c.add_argument("--noise", type=float, default=1.25)
+    c.add_argument("--jobs", type=int, default=5)
+    c.set_defaults(rounds=100)
     c = command(curve, "curve", "What each label buys, on made-up jobs")
     c.set_defaults(rounds=150)
     c.add_argument("--jobs", type=int, default=5)
