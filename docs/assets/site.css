@@ -199,7 +199,8 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
 .drawing text { font-size: 17px; }
 
 /* ---- code ---- */
-.code { position: relative; background: #0d2a1d; color: #e9f5ec; border-radius: 6px; }
+.code { position: relative; background: #0d2a1d; color: #e9f5ec; border-radius: 6px;
+  color-scheme: dark; scrollbar-color: #5f8a73 #0d2a1d; }
 .code pre { margin: 0; padding: 18px 20px; overflow-x: auto; tab-size: 2;
   font: 400 .95rem/1.7 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
 .code pre:focus-visible { outline-offset: -3px; outline-color: var(--yellow); }

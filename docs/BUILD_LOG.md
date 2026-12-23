@@ -286,3 +286,51 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Not covered.** Tests see only what they compare. If the program does something new under an old name, a person still has to update the guide. The stand-in also has no layout.
 
 **Word to know: drift.** Two texts that said the same and slowly stop doing so, because only one of them is changed.
+
+## 28. Downloads that survive a bad connection
+
+**What.** Clips, the face detector and the video model go on where the connection broke.
+
+**Why.** On the first laptop the connection dropped again and again, and each time the program threw away what it had. A file of 90 MB could fail forever.
+
+**How it works.** The program asks for the rest of the file and not for all of it. It counts only attempts that brought nothing. So a line that breaks every minute still gets there, and a dead line is given up after eight tries. The checksum at the end shows whether the pieces fit together.
+
+**Word to know: range request.** Asking a server for a file from a certain byte on.
+
+## 29. A pilot that has to prove something
+
+**What.** The comparison with the stopwatch now asks whether agreement within 5% is proven.
+
+**Why.** The old rule was "the two means differ by less than 5%". We tried it on made-up pilots. A tool that is really 5% wrong passed half of them.
+
+**How it works.** The program calculates how large the true difference could be, as a range. The whole range must lie within 5%. A tool that is 5% wrong then passes 1 time in 20. A tool that is right passes about 85 of 100 pilots with 40 cycles, and only 41 with 20. That is why the checklist now asks for 40.
+
+**Word to know: equivalence test.** "We found no difference" is weak, because a small study never finds one. This test turns the question round and asks for proof that the difference is small.
+
+## 30. An installer for Windows
+
+**What.** One small file that puts Stepclock on a Windows computer without an administrator. The first start gets the rest.
+
+**Why.** Nobody in a factory installs Python, PyTorch and ffmpeg by hand.
+
+**How it works.** PyTorch for NVIDIA cards is larger than the 2 GB that GitHub allows for one file. So the installer brings only our program and a helper called uv. At the first start, uv gets a private Python and the PyTorch that fits the computer. An uninstall removes the program and leaves videos and labels.
+
+**Checked how.** On every change GitHub takes a fresh Windows computer, installs, runs the made-up study, opens the page and uninstalls. That computer has no graphics card, so the NVIDIA part has only been tried with the setup script.
+
+**Not done yet.** The file is not signed, so Windows will warn. The Microsoft Store signs for free, and that comes later.
+
+**Word to know: code signing.** A seal that says who made a program and that nobody changed it since.
+
+## 31. A phone as the camera
+
+**What.** Film with a phone and send the video straight to the laptop. No cable, no cloud.
+
+**Why.** Factories film with phones. Copying files by cable is where people give up.
+
+**How it works.** You allow it with a click, and the page shows a picture. The phone's camera reads the address and a secret code from it. A second server, which knows nothing about the study, takes the video in pieces of 4 MB. When the Wi-Fi drops, the phone asks how much arrived and goes on from there. The laptop blurs faces as with any other video.
+
+**Found on the way.** The first version of that small server had a hole: with the right words in the address, it would have given out any file of the laptop. We found it by reading our own code again before anything was published. A test now tries exactly that.
+
+**Limits.** The phone warns once, because the laptop makes its own certificate. It has not been tried with a real phone yet.
+
+**Word to know: QR code.** A picture that holds a text, here the address and the code.

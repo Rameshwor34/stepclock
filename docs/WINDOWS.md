@@ -36,7 +36,7 @@ The speed test uses the real model with random weights. They cost the same time 
 powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Weights
 ```
 
-This gets 5.15 GB from Meta. If the download stops, run it again and it goes on where it was. The script then compares the checksum and writes `weights\vitl.small.pt`, about 0.6 GB, with only the part that the program uses. The big file is not needed after that.
+This gets 5.15 GB from Meta. If the download stops, run it again and it goes on where it was. **This computer** on the page has a button that does the same. The script then compares the checksum and writes `weights\vitl.small.pt`, about 0.6 GB, with only the part that the program uses. The big file is not needed after that.
 
 To start the program, double-click `Stepclock.cmd` in the project folder. The page opens in your browser. Close the black window to stop.
 

@@ -19,7 +19,7 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 | **Trained ViT-L** | A 180.03-second public clip yielded 1,350 rows of 1,024 finite numbers. See [Windows setup](docs/WINDOWS.md) |
 | **Not tried yet** | A blind human-labelled factory exam or workshop pilot |
 | **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped internal steps. No validation on factory mistakes yet |
-| **Started** | A Windows app: double-click start, choosing a video on the page, a small weights file. No installer yet |
+| **Started** | A Windows app: an installer, choosing a video on the page and sending one from a phone. Tested by programs, not yet by people |
 | **Not built yet** | Real fixed-camera pilot, public label release and field benchmark |
 
 A browser test exercises Review on a temporary local study. First-time usability with an independent engineer remains open.
