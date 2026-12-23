@@ -35,3 +35,24 @@ def test_detector_failure_removes_partial_output(changing_rate, tmp_path, monkey
     with pytest.raises(StopIteration):
         blur.blur_video(changing_rate, dst, None)
     assert not dst.exists()
+
+
+def test_the_face_detector_is_fetched_once_and_checked(tmp_path, monkeypatch, capsys):
+    import hashlib
+    import io
+    good, sent = b"a small network", []
+
+    def answer(data):
+        def urlopen(url, timeout):
+            sent.append(url)
+            return io.BytesIO(data)
+        monkeypatch.setattr(blur, "urlopen", urlopen)
+    monkeypatch.setattr(blur, "YUNET", hashlib.sha256(good).hexdigest())
+    file = tmp_path / "weights" / "yunet.onnx"
+    answer(b"something else")
+    assert cli.main(["detector", "--out", str(file)]) == 2
+    assert "checksum" in capsys.readouterr().err and not file.exists()
+    answer(good)
+    assert cli.main(["detector", "--out", str(file)]) == 0 and file.read_bytes() == good
+    assert cli.main(["detector", "--out", str(file)]) == 0
+    assert len(sent) == 2 and all(u.startswith("https://") for u in sent)

@@ -1,18 +1,26 @@
 """What the program does with your data folder. The command line and the web page both use this."""
+import os
+import re
+import shutil
 import subprocess
 import threading
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from uuid import uuid4
 
 import numpy as np
 
 from .. import exam as exams
 from ..features.extract import encoder, extract_video
+from ..ingest import blur
 from ..ingest.cut import make_proxy
 from ..ingest.probe import probe
 from ..repeats import Repeat, to_path
 from ..steps.dtw import Warp
 from ..steps.model import StepModel
 from .db import Store
+
+KINDS = (".mp4", ".mov", ".m4v", ".mkv", ".avi")
+DETECTOR = "weights/yunet.onnx"
 
 
 def git_commit() -> str | None:
@@ -32,11 +40,14 @@ class Work:
     def __init__(self, root="data", encoder="vitl", weights=None, dev="cpu", batch=8):
         self.root = Path(root).resolve()
         self.proxy, self.feat, self.runs = (self.root / d for d in ("proxy", "feat", "runs"))
-        for d in (self.proxy, self.feat, self.runs, self.root / "raw"):
+        self.raw, self.incoming = self.root / "raw", self.root / "incoming"
+        for d in (self.proxy, self.feat, self.runs, self.raw, self.incoming):
             d.mkdir(parents=True, exist_ok=True)
         self.store = Store(self.root / "labels" / "stepclock.sqlite")
         self.encoder, self.weights, self.dev, self.batch = encoder, weights, dev, batch
-        self.net, self.busy, self.errors = None, threading.Lock(), {}
+        self.net, self.busy = None, threading.Lock()
+        self.errors: dict[int, str] = {}
+        self.arriving: dict[str, tuple[str, str]] = {}      # file name: (state, what to say)
 
     # ---- files ----
     def raw_path(self, path) -> Path:
@@ -57,6 +68,60 @@ class Work:
         """Everything on disk that came from one video."""
         return [self.root / v["path"], self.proxy_file(v["id"]),
                 *self.feat.glob(f"v{v['id']:04d}.*")]
+
+    # ---- from anywhere on this computer into the data folder ----
+    def expect(self, name: str, hide=True, size=0) -> str:
+        """Check everything before the first byte arrives. Returns the name it will get."""
+        given = Path(PureWindowsPath(name).name)        # without any folder, in either spelling
+        stem = re.sub(r"[^A-Za-z0-9._-]+", "_", given.stem).strip("._")
+        if given.suffix.lower() not in KINDS or not stem:
+            raise ValueError(f"choose a video file: {', '.join(KINDS)}")
+        target = f"{stem}.blurred.mp4" if hide else stem + given.suffix.lower()
+        if (self.raw / target).exists() or self.arriving.get(target, ("",))[0] == "blurring":
+            raise ValueError(f"{target} is in the data folder already")
+        if hide:
+            blur.detector(DETECTOR)
+        # The copy and its blurred version are there together for a while.
+        if shutil.disk_usage(self.root).free < 2 * size + 1e9:
+            raise ValueError("there is not enough free space on this disk")
+        self.arriving[target] = ("blurring", "copying")
+        return target
+
+    def bring_in(self, temporary: Path, target: str, hide=True):
+        """Blur the copy, or move it into place. The copy with faces is deleted in every case."""
+        blurred = self.new_copy()       # half a video must never have a good name
+        try:
+            if hide:
+                pictures, faces = blur.blur_video(temporary, blurred, DETECTOR)
+                os.replace(blurred, self.raw / target)
+                self.arriving[target] = ("ready", f"faces in {faces} of {pictures} pictures")
+            else:
+                probe(temporary)
+                os.replace(temporary, self.raw / target)
+                self.arriving[target] = ("ready", "not blurred")
+        except Exception as e:                  # shown on the page, next to the file
+            self.arriving[target] = ("failed", str(e) or type(e).__name__)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def new_copy(self) -> Path:
+        return self.incoming / f"{uuid4().hex}.part"
+
+    def clear_incoming(self):
+        """A crash can leave a copy that still shows faces. It must not stay."""
+        for f in self.incoming.glob("*.part"):
+            f.unlink(missing_ok=True)
+
+    def waiting(self) -> list[dict]:
+        """Files that are here but do not belong to the study yet."""
+        known = {v["path"] for v in self.store.videos()}
+        here = {f.name for f in self.raw.iterdir() if f.suffix.lower() in KINDS}
+        rows = []
+        for name in sorted(here | self.arriving.keys()):
+            state, tell = self.arriving.get(name, ("ready", ""))
+            if f"raw/{name}" not in known and (name in here or state != "ready"):
+                rows.append({"name": name, "state": state, "tell": tell, "path": f"raw/{name}"})
+        return rows
 
     # ---- from a file to features ----
     def add(self, path, *, consent, camera, factory, worker, delete_after=None) -> int:

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -101,6 +101,7 @@ def make_app(work: Work) -> FastAPI:
     # A page on the internet must not reach this server through a trick with its own address.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     store = work.store
+    work.clear_incoming()
 
     @app.exception_handler(ValueError)
     async def bad(_, e):
@@ -115,6 +116,33 @@ def make_app(work: Work) -> FastAPI:
             work.make_features(video)
         except Exception as e:                  # shown on the page, next to the video
             work.errors[video] = str(e)
+
+    @app.get("/files")
+    def files():
+        return work.waiting()
+
+    @app.post("/files")
+    async def bring_in(request: Request, name: str, later: BackgroundTasks, blur: bool = True):
+        """The body is the video itself, written straight to disk because it can be large."""
+        target = work.expect(name, blur, int(request.headers.get("content-length", 0)))
+        copy = work.new_copy()
+        try:
+            with copy.open("xb") as f:
+                async for part in request.stream():
+                    f.write(part)
+        except BaseException:           # also when the page is closed halfway
+            copy.unlink(missing_ok=True)
+            work.arriving.pop(target, None)
+            raise
+        later.add_task(work.bring_in, copy, target, blur)
+        return {"name": target}
+
+    @app.get("/files/{name}")
+    def look(name: str):
+        """To check the blurred copy for missed faces before it is added."""
+        if name not in {f["name"] for f in work.waiting() if f["state"] == "ready"}:
+            raise KeyError(f"no file {name}")
+        return FileResponse(work.raw / name, media_type="video/mp4")
 
     @app.post("/videos")
     def add_video(v: NewVideo, later: BackgroundTasks):

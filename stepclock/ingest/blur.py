@@ -1,6 +1,8 @@
 """Make a silent, face-blurred copy before adding any footage to the study."""
+import hashlib
 from fractions import Fraction
 from pathlib import Path
+from urllib.request import urlopen
 
 import av
 import cv2
@@ -9,11 +11,28 @@ import numpy as np
 from .probe import fingerprint
 
 YUNET = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+YUNET_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
+             "face_detection_yunet/face_detection_yunet_2023mar.onnx")
+
+
+def fetch_detector(path) -> Path:
+    """Get the face detector, a file of 0.2 MB. A file with another checksum is not kept."""
+    path = Path(path)
+    if path.is_file() and fingerprint(path) == YUNET:
+        return path
+    with urlopen(YUNET_URL, timeout=60) as r:       # noqa: S310, the address is the one above
+        data = r.read()
+    if hashlib.sha256(data).hexdigest() != YUNET:
+        raise ValueError("the checksum of the face detector differs from the known one")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
 
 
 def detector(model):
     if not Path(model).is_file() or fingerprint(model) != YUNET:
-        raise ValueError("expected YuNet 2023mar weights. See README for the download and hash")
+        raise ValueError("the face detector is missing: expected the YuNet 2023mar weights. Run "
+                         "`stepclock detector` to get them")
     net = cv2.FaceDetectorYN.create(str(model), "", (320, 320), .6)
 
     def boxes(image):

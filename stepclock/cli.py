@@ -77,6 +77,11 @@ def blur(a):
     print("The original file is unchanged.")
 
 
+def get_detector(a):
+    from .ingest.blur import fetch_detector
+    print(fetch_detector(a.out))
+
+
 def scan(a):
     from .scout import scan as inspect_clips
     from .scout import viewer
@@ -337,6 +342,9 @@ def parser():
     c.add_argument("file", help="original video outside the data folder")
     c.add_argument("--data", default="data")
     c.add_argument("--detector", default="weights/yunet.onnx", help="local YuNet ONNX model")
+    c = sub.add_parser("detector", help="Get the face detector that blurring needs, 0.2 MB")
+    c.set_defaults(run=get_detector)
+    c.add_argument("--out", default="weights/yunet.onnx")
     c = command(scout, "scout", "One contact sheet for each clip, to look for a good job")
     c.add_argument("files", nargs="+")
     c.add_argument("--every", type=float, default=2.0, help="seconds between two pictures")
