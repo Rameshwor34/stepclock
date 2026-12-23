@@ -83,11 +83,14 @@ function useJob() {
   return refresh();
 }
 
+let revision = 0;
 async function refresh() {
+  const request = ++revision;
   if (!job || !video()) return;
   const blind = mode === "label";
   const round = blind && $("second").checked ? 2 : 1;
   const list = await ask(`/videos/${video()}/repeats?job=${job.job}&blind=${blind}&round=${round}`);
+  if (request !== revision) return;
   repeats = list;
   queue = reviewQueue(repeats);
   if (current) current = queue.find((e) => e.step === current.step && e.repeat.id === current.repeat.id) ?? null;
@@ -95,6 +98,25 @@ async function refresh() {
   drawQueue();
   drawSteps();
   drawStrip();
+  if (!blind) {
+    const data = await ask(`/jobs/${job.job}/summary`);
+    if (request === revision) drawSummary(data);
+  }
+}
+
+function drawSummary({ approved_by, normal, excluded, steps }) {
+  const status = approved_by ? `Approved by ${approved_by}` : "Draft";
+  $("totals").textContent = `${status} · ${normal} normal repeats · ${excluded} excluded`;
+  const seconds = (v) => v == null ? "–" : v.toFixed(2);
+  const rows = steps.map((s) => {
+    const tr = make("tr");
+    tr.classList.toggle("short", s.needed === null || s.n < s.needed);
+    const values = [s.name, s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
+      s.spread_pct == null ? "–" : s.spread_pct.toFixed(1), seconds(s.standard)];
+    tr.append(...values.map((v) => make("td", v)));
+    return tr;
+  });
+  table($("stats"), ["Step", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Standard, s"], rows);
 }
 
 // ---- drawing ----
@@ -154,7 +176,10 @@ function drawQueue() {
   if (!job) return;
   table($("queue"), ["Edge", "At", "Doubt, s"], queue.slice(0, 200).map((e) => {
     const tr = make("tr");
-    tr.append(make("td", edgeName(e)), make("td", clock(e.seconds)),
+    const note = e.repeat.reason?.startsWith("Check for step ") ? e.repeat.reason : "";
+    const label = make("td", edgeName(e));
+    if (note) label.append(make("small", note, { className: "question" }));
+    tr.append(label, make("td", clock(e.seconds)),
       make("td", e.doubt === null ? (e.source === "person" ? "set by you" : "") : e.doubt.toFixed(2),
         { className: "doubt" }));
     tr.classList.toggle("current", e.id === current?.id);
@@ -162,6 +187,8 @@ function drawQueue() {
     return tr;
   }));
   const left = new Set(queue.map((e) => e.repeat.id)).size;
+  $("question").textContent = current?.repeat.reason?.startsWith("Check for step ")
+    ? current.repeat.reason + ". Was it skipped? Review before accepting." : "";
   $("now").textContent = current ? `${edgeName(current)}, at ${clock(current.seconds)}`
     : left ? `${left} repeats to check. The most doubtful edge comes first.`
       : "Nothing to check. Press Learn after you have labelled some repeats.";
@@ -261,6 +288,7 @@ const learn = safely(async () => {
 });
 const approve = safely(async () => {
   const r = await ask(`/jobs/${job.job}/approve`, "POST", { who: who() });
+  await refresh();
   say(`The sheet now says: approved by ${r.approved_by}.`);
 });
 

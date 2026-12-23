@@ -8,6 +8,7 @@ from torch import nn
 
 from ..repeats import UNKNOWN, Repeat, from_path, row
 from .decode import edge_doubt, transitions, viterbi
+from .skips import question
 
 REACH = 510         # rows that one row can see on each side: 68 seconds
 
@@ -104,7 +105,13 @@ class StepModel:
 
     def repeats(self, x) -> list[Repeat]:
         """Every repeat in the video, with a doubt in seconds for each edge."""
+        return self._decode(self.logp(x))
+
+    def review(self, x):
         logp = self.logp(x)
+        return [(r, question(logp, self.trans, r, self.required)) for r in self._decode(logp)]
+
+    def _decode(self, logp):
         path = viterbi(logp, self.trans)
         found = from_path(path, self.required)
         edges = [(r, k, row(t)) for r in found for k, t in [(0, r.start), *r.ends.items()]]

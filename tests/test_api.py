@@ -163,3 +163,20 @@ def test_exam_from_the_command_line_opens_once(made):
     assert text.startswith("# Exam of made_up_box")
     with pytest.raises(ValueError, match="once"):
         work.exam("made_up_box", rounds=60, allow_seen=True)
+
+
+def test_study_summary_agrees_with_the_approved_normal_repeats(tmp_path):
+    work = Work(tmp_path, encoder="tiny")
+    web = TestClient(make_app(work), base_url="http://127.0.0.1")
+    work.store.save_job(SHEET)
+    v = work.store.add_video(path="test.mp4", sha256="abc", fps=30, seconds=40,
+                             camera="fixed", factory="f", worker="w", consent="synthetic")
+    for start in (0, 10):
+        ends = {k: start + k * 2 for k in range(1, 6)}
+        work.store.add_repeat(v, SHEET.job, Repeat(start, ends))
+    work.store.add_repeat(v, SHEET.job, Repeat(20, {1: 26}, kind="odd"))
+    work.store.add_repeat(v, SHEET.job, Repeat(26, {1: 30}, kind="unfinished"), source="model")
+    data = web.get("/jobs/made_up_box/summary").json()
+    assert data["normal"] == 2 and data["excluded"] == 1
+    assert data["steps"][0]["mean"] == 2
+    assert data["steps"][0]["standard"] == pytest.approx(2.24)

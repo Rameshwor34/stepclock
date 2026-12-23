@@ -5,7 +5,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
-from ..metrics.timing import measuring_error
+from ..metrics.timing import measuring_error, standard_time, summary
 from ..sheet import JobSheet
 
 BOLD, INPUT = Font(name="Calibri", bold=True), PatternFill("solid", fgColor="E8F0FE")
@@ -26,6 +26,21 @@ def _safe(text) -> str:
     """Text from people must stay text. A leading = would make it a formula."""
     text = str(text)
     return " " + text if text.startswith("=") else text
+
+
+def step_statistics(sheet, normal):
+    """Use the same hundredths of a second as the Excel observation cells."""
+    observations = [r.step_times() for r in normal]
+    results = []
+    for step in sheet.steps:
+        values = [round(t[step.id], 2) for t in observations if step.id in t]
+        stats = {"n": len(values), "mean": None, "median": None, "spread_pct": None,
+                 "needed": None, "standard": None}
+        if values:
+            stats.update(summary(values) if sum(values) else {"mean": 0., "median": 0.})
+            stats["standard"] = standard_time(stats["mean"])
+        results.append({"id": step.id, "name": step.name, **stats})
+    return results
 
 
 def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Workbook:

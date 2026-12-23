@@ -130,9 +130,15 @@ class Work:
                 continue
             self.store.clear_guesses(v, job)
             mine = [r for _, r in self.store.repeats(v, job)]
-            for r in model.repeats(self.x(v)):
+            x = self.x(v)
+            candidates = (model.review(x) if isinstance(model, StepModel)
+                          else [(r, None) for r in model.repeats(x)])
+            for r, missing in candidates:
                 if not self._touches(r, mine):
-                    self.store.add_repeat(v, job, r, source="model", run=run)
+                    reason = None
+                    if missing:
+                        reason = f"Check for step {missing}: {sheet.names[missing]}"
+                    self.store.add_repeat(v, job, r, source="model", run=run, reason=reason)
                     found += 1
         return {"run": run, "method": method, "learned_from": len(ids), "repeats_found": found}
 
@@ -182,6 +188,13 @@ class Work:
             "exam": exam["scores"] if exam else None, "noise": self.store.noise_floor(job),
             "run": model and f"run {model['id']}, {model['scores']['method']}, code {model['git']}",
             "encoder": self.encoder}, self.store.approved_by(job))
+
+    def summary(self, job: str):
+        from .export import step_statistics
+        sheet, rows, _, who = self._report(job)
+        normal = [r for _, r, _ in rows if r.kind == "normal"]
+        return {"approved_by": who, "normal": len(normal), "excluded": len(rows) - len(normal),
+                "steps": step_statistics(sheet, normal)}
 
     def workbook(self, job: str):
         from .export import workbook

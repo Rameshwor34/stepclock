@@ -7,10 +7,10 @@ Each phase ends in something that can be shown, and has a limit that decides whe
 | 0. Get ready | The laptop turns video into features. Three candidate jobs | GPU extraction checked with random weights. Trained weights and candidate jobs are open |
 | 1. The test | 10 labelled repeats, 20 unseen ones, one worker: pass or stop | Code ready. Labels are open |
 | 2. A real tool | An engineer goes from video to Excel sheet without help | Page, API and sheet work on made-up data. PDF and pre-import face blur are built. Field checks and a first user are open |
-| 3. New jobs, few labels | The error with 1, 3, 5 and 10 labels on five jobs | Matching, averaged matches and period work on made-up data. Shared layers and edge detector are open |
-| 4. New workers and factories | 18 factories, an exam opened once | The range over factories is coded. The rest is open |
-| 5. Fixed camera, first pilot | One real study in one workshop | Open |
-| 6. Public release | Code, labels, score table | Open |
+| 3. New jobs, few labels | The error with 1, 3, 5 and 10 labels on five jobs | Seven methods compared on five synthetic jobs. Real jobs and label selection remain open |
+| 4. New workers and factories | 18 factories, an exam opened once | Fixed splits, one-time exam and factory intervals exercised on synthetic data. Real splits remain open |
+| 5. Fixed camera, first pilot | One real study in one workshop | Skip questions in Review. Camera tests and pilot remain open |
+| 6. Public release | Code, labels, score table | Compose demo and score command built. Public labels and field results remain open |
 
 ## The limits of the test
 

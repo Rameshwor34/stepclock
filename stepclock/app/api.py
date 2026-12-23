@@ -171,6 +171,10 @@ def make_app(work: Work) -> FastAPI:
             clip(work.proxy_file(r["video"]), out, e["seconds"])
             return Response(out.read_bytes(), media_type="video/mp4")
 
+    @app.get("/jobs/{job}/summary")
+    def summary(job: str):
+        return work.summary(job)
+
     @app.get("/jobs/{job}/sheet.xlsx")
     def sheet(job: str):
         f = io.BytesIO()

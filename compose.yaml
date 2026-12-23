@@ -1,0 +1,15 @@
+services:
+  demo:
+    build: .
+    ports:
+      - "127.0.0.1:8321:8321"
+    volumes:
+      - demo-storage:/study
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8321/jobs', timeout=3)"]
+      interval: 10s
+      start_period: 180s
+      timeout: 5s
+      retries: 5
+volumes:
+  demo-storage:

@@ -33,3 +33,23 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: scripts\setup_windows.ps1 -Cpu
         shell: powershell
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 420
+      - name: Check the generated study, sheets and restart
+        run: |
+          curl -fsS http://127.0.0.1:8321/jobs/made_up_box/summary | python -c 'import json,sys; assert json.load(sys.stdin)["normal"] >= 35'
+          curl -fsS http://127.0.0.1:8321/jobs/made_up_box/sheet.pdf -o /tmp/example.pdf
+          grep -aq '^%PDF-' /tmp/example.pdf
+          curl -fsS http://127.0.0.1:8321/jobs/made_up_box/sheet.xlsx -o /tmp/example.xlsx
+          unzip -t /tmp/example.xlsx
+          docker compose down
+          docker compose up --wait --wait-timeout 120
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

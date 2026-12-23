@@ -13,7 +13,8 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 | **Tested on Windows** | All tests and the setup script, on a GitHub computer without a graphics card |
 | **Tested with random weights only** | The code that runs V-JEPA 2.1 ViT-B and ViT-L. Shapes and row counts checked on CPU and an RTX 5060 Laptop GPU |
 | **Not tried yet** | The trained weights, any real job, any real worker. So there is no accuracy number for real work |
-| **Not built yet** | Shared layers and edge detector (phase 3), factory split (phase 4), check for skipped steps and fixed-camera study (phase 5), Docker and public labels (phase 6) |
+| **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped internal steps. No validation on factory mistakes yet |
+| **Not built yet** | Real fixed-camera pilot, public label release and field benchmark |
 
 The labelling page was tested by a script that presses its keys against the real server. Nobody has judged its look or feel yet.
 
@@ -32,6 +33,16 @@ stepclock app --data data-demo --encoder tiny
 `demo` draws a video of a block that is moved, lifted and painted 40 times, where the true times are known. It then runs everything: features, labels, exam and Excel sheet. That takes about a minute.
 
 **On a Windows laptop with an NVIDIA card:** see [docs/WINDOWS.md](docs/WINDOWS.md). One script sets everything up and measures your GPU.
+
+### Run the generated study with Docker
+
+On Linux or Docker Desktop with WSL 2, run `docker compose up --build` and open [Stepclock](http://127.0.0.1:8321) when the demo finishes. The first build downloads CPU dependencies. The server runs as an unprivileged user and listens on localhost through Compose. It generates a synthetic study in a named volume and reuses it on restart. `docker compose down` stops the service and preserves that volume. No host videos or weights are mounted. Use native Python for GPU studies.
+
+## Research commands
+
+- `stepclock curve --jobs 5 --rounds 150 --plot curve.svg` compares seven methods at four label counts. See the [synthetic results](docs/BUILD_LOG.md#16-learn-across-jobs-and-check-how-much-each-label-buys).
+- `stepclock split` and `stepclock benchmark` use the [whole-factory protocol](splits/README.md).
+- Review shows approved normal repeats, sample sizes, timing statistics and approval status for the whole job. When a path skipping a required internal step scores clearly better, Review asks you to check it. This has no effect on approval until a person acts. The threshold has only been tested on synthetic inputs.
 
 ## How it works
 
@@ -105,6 +116,8 @@ In Review, choose **PDF sheet** for a printable summary using rating 1.00 and al
 pytest
 node --test tests/test_labels.mjs
 ```
+
+Optional browser test on Windows with Edge installed: `pip install playwright`, then `python scripts/check_review.py`. It creates and removes a disposable study.
 
 ## Credit and rights
 

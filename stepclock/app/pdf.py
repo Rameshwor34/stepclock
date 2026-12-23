@@ -9,8 +9,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from ..metrics.timing import standard_time, summary
-from .export import method_facts
+from ..metrics.timing import standard_time
+from .export import method_facts, step_statistics
 
 pdfmetrics.registerFont(TTFont("Vera", "Vera.ttf"))
 pdfmetrics.registerFont(TTFont("VeraBold", "VeraBd.ttf"))
@@ -60,7 +60,7 @@ def report(sheet, rows, method, approved_by) -> bytes:
         canvas.drawString(42, 28, f"Step sheet v{sheet.version}    /    Times in seconds")
         canvas.drawRightString(553, 28, f"Page {doc.page}")
 
-    normal = [r.step_times() for _, r, _ in rows if r.kind == "normal"]
+    normal = [r for _, r, _ in rows if r.kind == "normal"]
     people = {w for _, r, w in rows if r.kind == "normal"}
     story = [line(sheet.job.replace("_", " "), 20, True),
              line(f"{len(normal)} normal repeats included    /    "
@@ -71,22 +71,19 @@ def report(sheet, rows, method, approved_by) -> bytes:
         story.append(line("No approved normal repeats yet.", 10, True))
     data = [["Step", "Have", "Mean", "Median", "Spread", "Need", "Standard"]]
     warnings, means = [], []
-    for step in sheet.steps:
-        times = [round(t[step.id], 2) for t in normal if step.id in t]
-        name = line(f"{step.id}. {step.name}")
-        if not times:
+    for stats in step_statistics(sheet, normal):
+        name = line(f"{stats['id']}. {stats['name']}")
+        n = stats["n"]
+        if not n:
             data.append([name, 0, "-", "-", "-", "-", "-"])
             continue
-        stats = summary(times) if sum(times) else None
-        mean = stats["mean"] if stats else 0
-        means.append(mean)
-        needed = stats and stats["needed"]
-        if needed is None or needed > len(times):
+        means.append(stats["mean"])
+        needed = stats["needed"]
+        if needed is None or needed > n:
             warnings.append(len(data))
         spread = "-" if needed is None else f"{stats['spread_pct']:.1f}%"
-        median = stats["median"] if stats else 0
-        data.append([name, len(times), f"{mean:.2f}", f"{median:.2f}", spread,
-                     "-" if needed is None else needed, f"{standard_time(mean):.2f}"])
+        data.append([name, n, f"{stats['mean']:.2f}", f"{stats['median']:.2f}", spread,
+                     "-" if needed is None else needed, f"{stats['standard']:.2f}"])
     total = sum(means)
     data.append(["Whole repeat", "", f"{total:.2f}" if means else "-", "", "", "",
                  f"{standard_time(total):.2f}" if means else "-"])
