@@ -8,8 +8,10 @@ import numpy as np
 
 from .exam import compare
 from .metrics.bootstrap import by_factory
+from .metrics.ordered import finding, five_tests
 from .metrics.ranges import SHARE, calibrate, check
 from .steps.transfer import Transfer
+from .two_people import MOST, compare_people
 
 PLANS = {       # number of factories: (prefix of the draw, size of each group in order)
     18: ("stepclock-v1/", {"learn": 10, "tune": 3, "exam": 5}),
@@ -20,6 +22,7 @@ PLANS = {       # number of factories: (prefix of the draw, size of each group i
 }
 # These two are told where a repeat is, or never look at the video. They can find nothing.
 GIVEN = ("plain average", "labelled means")
+METHODS = ("matching", "average of matches", "step model")      # one of them sits the exam
 
 
 def split(factories):
@@ -42,15 +45,35 @@ def load_split(path):
     return groups
 
 
+def two_people(work, factory, job, video):
+    """(truth, {person: own labels}, why the job leaves the study or None)."""
+    store = work.store
+    r = compare_people(store, job, video)
+    if r["open"]:
+        raise ValueError(f"{factory}/{job}: the two people have to look again at "
+                         f"{len(r['open'])} places in video {video}. The page lists them")
+    if r["median"] is None or r["median"] > MOST:
+        if not store.labelled_twice_before(job):
+            raise ValueError(f"{factory}/{job}: the two people differ by {r['median']} s in the "
+                             f"median, more than {MOST} s. Make the end cues clearer once, then "
+                             "both label again")
+        return [], {}, {"factory": factory, "job": job, "median": r["median"],
+                        "reason": "two people do not agree, also after one fix of the step sheet"}
+    names = ("first person", "second person")
+    return r["truth"], dict(zip(names, r["alone"].values())), None
+
+
 def _cases(work, groups, part):
     """Calibration labels carry the split "tune": like those, they are never the exam.
 
     One support video and one evaluation video per job within each target factory."""
     cases: list[tuple] = []
+    people: dict[tuple, dict] = {}
+    left_out: list[dict] = []
     wanted = "exam" if part == "exam" else "tune"
     for factory in groups[part]:
         videos = [v for v in work.store.videos() if v["factory"] == factory]
-        count = len(cases)
+        count = len(cases) + len(left_out)
         for job in work.store.jobs():
             def labelled(which, job=job, videos=videos):
                 return [(v, rs) for v in videos
@@ -68,6 +91,11 @@ def _cases(work, groups, part):
                 raise ValueError(f"{factory}/{job} has no normal evaluation repeats")
             if a["id"] == b["id"] and learn[-1][1].end > truth[0][1].start:
                 raise ValueError(f"{factory}/{job} evaluation must follow the learning block")
+            if part == "exam" and "calibrate" in groups:
+                truth, people[factory, job], why = two_people(work, factory, job, b["id"])
+                if why:
+                    left_out.append(why)
+                    continue
             if any(work.store.repeat_row(i)["source"] != "person" for i, _ in learn + truth):
                 raise ValueError("evaluation labels must be human")
             if part == "exam" and work.store.exam_seen_by_a_model(job):
@@ -79,9 +107,9 @@ def _cases(work, groups, part):
                 if not work.feature_file(v["id"]).exists():
                     raise ValueError(f"missing features for video {v['id']}")
             cases.append((factory, job, a, b, learn, truth))
-        if len(cases) == count:
+        if len(cases) + len(left_out) == count:
             raise ValueError(f"missing labelled jobs for {factory}")
-    return cases
+    return cases, people, left_out
 
 
 def aggregate(records):
@@ -108,12 +136,8 @@ def _finding(method, scores):
     """The condition beside the main number: are the repeats found, and do the ranges hold?"""
     if method in GIVEN:
         return dict.fromkeys(("found_pct", "worst_job_found_pct", "false_per_100", "ranges_hold"))
-    of = sum(s["of"] for s in scores)
     ranges = [s["range"]["inside"] for s in scores if "range" in s]
-    return {"found_pct": 100 * sum(s["found"] for s in scores) / of,
-            "worst_job_found_pct": 100 * min(s["found"] / s["of"] for s in scores),
-            "false_per_100": 100 * sum(s["false"] for s in scores) / of,
-            "ranges_hold": sum(v >= SHARE for v in ranges) if ranges else None}
+    return finding(scores) | {"ranges_hold": sum(v >= SHARE for v in ranges) if ranges else None}
 
 
 def _shared_layers(work, groups, rounds):
@@ -156,17 +180,23 @@ def _ranges(records):
     return out
 
 
-def evaluate(work, groups, part, rounds, commit, calibration=None):
-    """calibration: what this returned for the part `calibrate`. The exam of a plan needs it."""
+def evaluate(work, groups, part, rounds, commit, calibration=None, method=None):
+    """calibration: what this returned for the part `calibrate`. The exam of a plan needs it.
+
+    method: the one picked on the tuning factories. The calibration writes it down, so the exam
+    can test only that one.
+    """
     if part not in ("tune", "calibrate", "exam") or rounds < 1:
         raise ValueError("choose tune, calibrate or exam and at least one training round")
     if part not in groups:
         raise ValueError("this split has no calibration factories")
+    if part == "calibrate" and method not in METHODS:
+        raise ValueError(f"name the method that did best on the tuning factories: {METHODS}")
     now = {"split": groups, "commit": commit, "encoder": work.encoder, "rounds": rounds}
     rules = _rules(calibration, now) if part == "exam" and "calibrate" in groups else {}
     store = work.store
     shared = _shared_layers(work, groups, rounds)
-    cases = _cases(work, groups, part)
+    cases, people, left_out = _cases(work, groups, part)
     run_ids = {}
     if part == "exam":
         # Reserve every factory and label together before predicting any held-out job.
@@ -175,26 +205,31 @@ def evaluate(work, groups, part, rounds, commit, calibration=None):
     for factory, job, a, b, learn, truth in cases:
         sheet = store.job(job)
         rows = compare(work.x(a["id"]), [r for _, r in learn], work.x(b["id"]),
-                       [r for _, r in truth], sheet, rounds=rounds, dev=work.dev, transfer=shared)
+                       [r for _, r in truth], sheet, rounds=rounds, dev=work.dev, transfer=shared,
+                       alone=people.get((factory, job)))
         excluded = [{"repeat": i, "kind": r.kind, "reason": store.repeat_row(i)["reason"]}
                     for i, r in truth if r.kind != "normal"]
-        noise = store.noise_floor(job, videos={b["id"]})
+        noise = (compare_people(store, job, b["id"])["median"] if people
+                 else store.noise_floor(job, videos={b["id"]}))
         usual = float(np.median([t for _, r in truth if r.kind == "normal"
                                  for t in r.step_times().values()]))
         for row in rows:
             count = row.pop("labels")
-            for method, scores in row.items():
-                if (count, method) in rules:
-                    held = check(rules[count, method], scores["edges"])
+            for name, scores in row.items():
+                if (count, name) in rules:
+                    held = check(rules[count, name], scores["edges"])
                     scores["range"] = held | {"width_share": held["width_s"] / usual}
                 records.append({"factory": factory, "job": job, "version": sheet.version,
-                                "labels": count, "method": method, "scores": scores,
+                                "labels": count, "method": name, "scores": scores,
                                 "excluded": excluded, "camera": [a["camera"], b["camera"]],
                                 "noise_floor": noise,
                                 "different_worker": a["worker"] != b["worker"]})
     result = now | {"part": part, "runs": run_ids, "summary": aggregate(records), "jobs": records}
     if part == "calibrate":
-        result["ranges"] = _ranges(records)
+        result |= {"ranges": _ranges(records), "method": method}
+    if rules and calibration:
+        result |= {"left_out": left_out,
+                   "five_tests": five_tests(records, calibration["method"]) if records else None}
     return result
 
 

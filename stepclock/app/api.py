@@ -3,9 +3,9 @@ import io
 import mimetypes
 import tempfile
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -15,6 +15,7 @@ from .. import __version__
 from ..ingest.cut import clip
 from ..repeats import Repeat
 from ..sheet import parse
+from ..two_people import look_again
 from .guard import HEADERS, detail, from_elsewhere
 from .phone import Phone, qr
 from .work import Work
@@ -226,6 +227,11 @@ def make_app(work: Work) -> FastAPI:
                         "edges": [{k: e[k] for k in ("id", "step", "seconds", "doubt", "source")}
                                   for e in store.edges(n)]})
         return out
+
+    @app.get("/videos/{id_}/look-again")
+    def again(id_: int, job: str, round: Annotated[int, Query(ge=1, le=2)]):
+        """Where the two people who labelled the exam are far apart. It gives no answer away."""
+        return look_again(store, job, id_, round)
 
     @app.post("/videos/{id_}/repeats")
     def add_repeat(id_: int, b: NewRepeat):

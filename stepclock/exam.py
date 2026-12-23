@@ -177,8 +177,11 @@ def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
 
 
 def compare(x, learn, test_x, truth, sheet, counts=(1, 3, 5, 10), rounds=300, dev="cpu",
-            transfer=None):
-    """Train only on the support clip. Test can come from another worker or camera."""
+            transfer=None, alone=None):
+    """Train only on the support clip. Test can come from another worker or camera.
+
+    alone: {person: their own labels of the same stretch}, for one more look at the main number.
+    """
     learn = [r for r in learn if r.kind == "normal"]
     if not counts or min(counts) < 1 or max(counts) > min(10, len(learn)):
         raise ValueError("need enough normal learning repeats for each count (maximum 10)")
@@ -214,6 +217,9 @@ def compare(x, learn, test_x, truth, sheet, counts=(1, 3, 5, 10), rounds=300, de
             scores = score(found, truth)
             predicted = to_path([Repeat(r.start, r.ends) for r in found], len(test_x))
             predicted[reference < 0] = -1
+            if alone:
+                scores["by_person"] = {who: score(_inside(pred, rs), rs)["misbooked_pct"]
+                                       for who, rs in alone.items()}
             scores["f1"] = {str(q): f1(predicted, reference, q) for q in (.1, .25, .5)}
             result[name] = scores
         result["labelled means"] = labelled_means(rs, truth, sheet)

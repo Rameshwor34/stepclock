@@ -380,6 +380,11 @@ class Store:
                 "UPDATE repeat SET split = 'learn' WHERE id = ? AND split = 'exam'",
                 [(i,) for i in known]).rowcount
 
+    def labelled_twice_before(self, job: str) -> bool:
+        """Did two people label an earlier version of this step sheet already?"""
+        return bool(self._all("SELECT 1 FROM repeat WHERE job = ? AND version < ? AND round = 2 "
+                              "AND split = 'exam'", job, self.job(job).version))
+
     def noise_floor(self, job: str, videos=None) -> float | None:
         """Median difference in seconds between your first and your second labelling."""
         from ..metrics.edges import match

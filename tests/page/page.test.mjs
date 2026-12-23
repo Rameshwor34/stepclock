@@ -159,6 +159,29 @@ test("the page says what this computer lacks", async () => {
   assert.match(missing.querySelector("button").textContent, /0\.2 MB/);
 });
 
+test("where two people are far apart, each looks again without seeing the other answer", async () => {
+  const add = (who, round, by) => fetch(`/videos/${$("video").value}/repeats`, { method: "POST",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ job: "made_up_box", split: "exam", who, round,
+      start: 40, ends: { 1: 42 + by, 2: 44, 3: 46, 4: 48, 5: 50 } }) });
+  await add("AA", 1, 0);
+  await add("BB", 2, 1);
+  $("split").value = "exam";
+  $("round").value = "2";
+  $("who").value = "BB";
+  $("round").onchange();
+  await until("the place", () => $("places").children.length === 1);
+  assert.equal($("look").hidden, false);
+  assert.match($("places").textContent, /0:42.*more than 0.5 s apart/);
+  assert.doesNotMatch($("places").textContent, /42\.\d*[1-9]|43|AA/);
+  const [go, here] = $("places").querySelectorAll("button");
+  go.onclick();
+  assert.equal(clock, 40);
+  clock = 42.2;
+  here.onclick();
+  await until("one place less", () => $("look").hidden);
+  $("split").value = "learn";
+});
+
 test("changing a step saves a new version, and old labels stop counting", async () => {
   $("edit-job").click();
   assert.match($("job-note").textContent, /version 2/);

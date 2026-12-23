@@ -107,6 +107,35 @@ async function refresh() {
   }
   const state = await ask(`/jobs/${job.job}/ready`);
   if (request === revision) drawPlan(state);
+  const second = blind && round && $("split").value === "exam"
+    ? await ask(`/videos/${video()}/look-again?job=${job.job}&round=${round}`) : { places: [] };
+  if (request === revision) drawPlaces(second.places);
+}
+
+// Two people label the exam. Both see where they are far apart, and neither sees the other answer.
+function drawPlaces(places) {
+  $("look").hidden = !places.length;
+  $("places").replaceChildren(...places.map((p) => {
+    const step = job.steps.find((s) => s.id === p.step);
+    const what = p.step === 0 ? "start of the repeat" : step ? `end of ${step.name}` : "a repeat";
+    const li = make("li", `About ${clock(p.at).slice(0, -3)}, ${what}: ${p.why} `);
+    const go = make("button", "Go there", { type: "button" });
+    go.onclick = () => jump(p.at - 2);
+    li.append(go);
+    if (p.edge) {
+      const here = make("button", "My edge is here", { type: "button" });
+      here.onclick = safely(async () => {
+        await ask(`/edges/${p.edge}`, "PATCH", { seconds: now(), who: who() });
+        const { places } = await ask(`/videos/${video()}/look-again?job=${job.job}&round=${$("round").value}`);
+        await refresh();
+        if (places.some((q) => q.at === p.at && q.step === p.step)) {
+          throw new Error("Only the person who made this labelling can answer here. Check your initials");
+        }
+      });
+      li.append(here);
+    }
+    return li;
+  }));
 }
 
 // What the first test still needs, so nobody has to count or remember the order.
@@ -445,6 +474,7 @@ $("mode-review").onclick = () => setMode("review");
 $("speed").onchange = () => { player.playbackRate = Number($("speed").value); };
 $("video").onchange = safely(async () => { useJob(); await useVideo(); });
 $("job").onchange = safely(async () => useJob());
+$("split").onchange = safely(async () => refresh());
 $("round").onchange = safely(async () => {
   const second = $("round").value === "2";
   if (job) labeller = new Labeller(job.steps);

@@ -271,6 +271,25 @@ def factory_split(a):
     print(f"Commit {a.out} before training on these factories.")
 
 
+def tell_five(t) -> str:
+    """The five tests as a table, with a plain sentence under it."""
+    out = [f"\nThe five tests, in order, for {t['method']}. They stop at the first failure.",
+           "| Labels | Question | 95% limit | Has to be below | Repeats found, % | Verdict |",
+           "|---|---|---|---|---|---|"]
+    for r in t["tests"]:
+        limit = f"{r['limit']:.2f}" if r.get("limit") is not None else ""
+        found = f"{r['finding']['found_pct']:.0f}" if "finding" in r else ""
+        out.append(f"| {r['labels']} | {r['question']} | {limit} | {r['below']:g} | {found} | "
+                   f"{r['verdict']} |")
+    if not t["claim"]:
+        out.append(f"Only {t['factories']} factories. Report the numbers and make no claim.")
+    elif t["fewest_labels"]:
+        out.append(f"For the typical job, {t['fewest_labels']} labelled repeats are enough.")
+    else:
+        out.append("Ten labelled repeats are not shown to be enough.")
+    return "\n".join(out)
+
+
 def benchmark(a):
     from .app.work import git_commit
     from .factories import clean, evaluate, load_split
@@ -287,7 +306,8 @@ def benchmark(a):
     out = work.runs / f"factories-{a.part}-{commit}.json"
     ranges = work.runs / f"factories-calibrate-{commit}.json"
     calibration = json.loads(ranges.read_text(encoding="utf-8")) if ranges.exists() else None
-    result = evaluate(work, groups, a.part, a.rounds, commit, calibration=calibration)
+    result = evaluate(work, groups, a.part, a.rounds, commit, calibration=calibration,
+                      method=a.method)
     out.write_text(json.dumps(clean(result), indent=2, allow_nan=False), encoding="utf-8")
     print("The typical job, and the 95% range over whole factories.")
     print("| Labels | Method | Time on the wrong step, % | Repeat error, % | Median edge, s "
@@ -312,6 +332,10 @@ def benchmark(a):
         size = "no range, nothing was found in one factory" if r["size"] is None else (
             f"{r['size']:.2f} ({unit})")
         print(f"Range with {r['labels']} labels, {r['method']}: {size}")
+    if result.get("five_tests"):
+        print(tell_five(result["five_tests"]))
+    for r in result.get("left_out", []):
+        print(f"Left the study: {r['factory']}/{r['job']}, {r['reason']} ({r['median']:.2f} s).")
     print(out)
 
 
@@ -338,6 +362,8 @@ def parser():
     c.add_argument("--out", default="splits/factories.json")
     c = command(benchmark, "benchmark", "Compare methods across held-out factories")
     c.add_argument("--split", default="splits/factories.json")
+    c.add_argument("--method", choices=["matching", "average of matches", "step model"],
+                   help="with calibrate: the method that did best on the tuning factories")
     c.add_argument("--part", choices=["tune", "calibrate", "exam"], default="tune")
     command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
     command(get_weights, "weights", "Get the video model from Meta, 5.2 GB, and keep 0.6 GB")

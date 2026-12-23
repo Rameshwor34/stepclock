@@ -7,7 +7,8 @@ import pytest
 
 from stepclock import cli
 from stepclock.app.work import Work
-from stepclock.factories import evaluate, load_split, split
+from stepclock.factories import evaluate, load_split, split, two_people
+from stepclock.repeats import Repeat
 from stepclock.sheet import parse
 from stepclock.synthetic import made_up_features
 
@@ -55,13 +56,22 @@ def study(tmp_path_factory):
         np.save(work.feature_file(v), x)
         for n, r in enumerate(truth):
             kind = "exam" if code in groups["exam"] else "tune"
-            work.store.add_repeat(v, job, r, split="learn" if n < 10 else kind)
+            work.store.add_repeat(v, job, r, split="learn" if n < 10 else kind, who="AA")
+            if n >= 10 and kind == "exam":
+                late = Repeat(r.start + .1, {k: t + .1 for k, t in r.ends.items()})
+                work.store.add_repeat(v, job, late, split="exam", round=2, who="BB")
     return work, groups
 
 
 @pytest.fixture(scope="module")
 def calibrated(study):
-    return evaluate(*study, "calibrate", 15, "abc")
+    return evaluate(*study, "calibrate", 15, "abc", method="step model")
+
+
+def test_the_method_is_fixed_before_the_exam(study):
+    for wrong in (None, "plain average", "magic"):
+        with pytest.raises(ValueError, match="method"):
+            evaluate(*study, "calibrate", 15, "abc", method=wrong)
 
 
 def test_calibration_sets_one_range_for_each_method(study, calibrated):
@@ -83,6 +93,48 @@ def test_the_exam_needs_the_calibration_and_stays_closed_without_it(study, calib
     assert work.store._all("SELECT * FROM factory_exam") == []
 
 
+def test_the_exam_waits_until_two_people_agree(study, calibrated):
+    """Nothing is opened while one label is missing or two answers are far apart."""
+    work, groups = study
+    store = work.store
+    job = next(j for j in store.jobs() if store.repeats(None, j, split="exam"))
+    [last] = [x for x in store.repeats(None, job, split="exam", round=2)][-1:]
+    video = store.repeat_row(last[0])["video"]
+    edge = store.edges(last[0])[1]
+    store.correct(edge["id"], edge["seconds"] + .9, "BB")
+    with pytest.raises(ValueError, match="look again"):
+        evaluate(work, groups, "exam", 15, "abc", calibration=calibrated)
+    store.correct(edge["id"], edge["seconds"], "BB")
+    store.remove_repeat(last[0])
+    with pytest.raises(ValueError, match="look again"):
+        evaluate(work, groups, "exam", 15, "abc", calibration=calibrated)
+    store.add_repeat(video, job, last[1], split="exam", round=2, who="BB")
+    assert store._all("SELECT * FROM factory_exam") == []
+
+
+def test_a_job_on_which_people_never_agree_leaves_after_one_fix(tmp_path):
+    """First the step sheet has to be made clearer. If that does not help, the job is out."""
+    work = Work(tmp_path, encoder="tiny")
+    sheet = {"job": "j", "version": 1, "repeat_starts": "x",
+             "steps": [{"id": k, "name": f"S{k}", "ends": "x"} for k in (1, 2)]}
+    work.store.save_job(parse(sheet))
+    v = work.store.add_video(path="a.mp4", sha256="a", fps=30, seconds=300, camera="head",
+                             factory="f", worker="w", consent="c")
+
+    def label():
+        for who, n, by in (("AA", 1, 0), ("BB", 2, .4)):
+            for t in (0, 10, 20):
+                work.store.add_repeat(v, "j", Repeat(t + by, {1: t + 4 + by, 2: t + 9 + by}),
+                                      split="exam", who=who, round=n)
+    label()
+    with pytest.raises(ValueError, match="clearer"):
+        two_people(work, "f", "j", v)
+    work.store.save_job(parse(sheet | {"version": 2}))
+    label()
+    truth, alone, why = two_people(work, "f", "j", v)
+    assert truth == [] and why["median"] == pytest.approx(.4) and why["job"] == "j"
+
+
 def test_the_exam_reports_the_main_number_and_whether_the_ranges_hold(study, calibrated):
     work, groups = study
     # The file on disk is what counts, so take the way through JSON as the command does.
@@ -99,6 +151,12 @@ def test_the_exam_reports_the_main_number_and_whether_the_ranges_hold(study, cal
     one = next(r for r in result["jobs"] if r["method"] == "step model" and r["labels"] == 10)
     assert 0 <= one["scores"]["range"]["inside"] <= 1
     assert one["scores"]["range"]["width_share"] > 0
+    assert set(one["scores"]["by_person"]) == {"first person", "second person"}
+    assert one["noise_floor"] == pytest.approx(.1)
+    tests = result["five_tests"]
+    assert tests["method"] == "step model" and tests["claim"] and result["left_out"] == []
+    assert len(tests["tests"]) == 5 and tests["tests"][0]["verdict"] in ("passed", "failed")
+    json.dumps(clean(result), allow_nan=False)
     with pytest.raises(ValueError, match="before"):
         evaluate(work, groups, "exam", 15, "abc", calibration=saved)
 
@@ -147,7 +205,8 @@ def test_the_command_reads_the_calibration_of_the_same_commit(study, calibrated,
     seen = {}
     monkeypatch.setattr("stepclock.factories.evaluate",
                         lambda *a, **k: seen.update(k) or calibrated)
-    assert cli.main([*args, "--part", "calibrate"]) == 0
+    assert cli.main([*args, "--part", "calibrate", "--method", "step model"]) == 0
+    assert seen["method"] == "step model"
     assert "multiplier" in capsys.readouterr().out
     assert cli.main([*args, "--part", "exam"]) == 0
     assert seen["calibration"]["commit"] == "abc"

@@ -34,7 +34,7 @@ def test_factory_reservation_is_all_or_nothing(tmp_path):
     np.save(work.feature_file(v), x)
     for i, r in enumerate(truth):
         store.add_repeat(v, sheet.job, r, split="learn" if i < 10 else "exam")
-    cases = _cases(work, {"exam": ["f1"]}, "exam")
+    cases, *_ = _cases(work, {"exam": ["f1"]}, "exam")
     assert store.reserve_factories(["f1"], cases, "abc") == {sheet.job: 1}
     with pytest.raises(ValueError, match="before"):
         store.reserve_factories(["f2", "f1"], cases, "abc")
