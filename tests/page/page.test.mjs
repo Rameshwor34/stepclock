@@ -139,6 +139,18 @@ test("a video from this computer is copied in and offered for adding", async () 
   await until("the reason", () => /choose a video file/.test($("message").textContent));
 });
 
+test("the picture for a phone shows only after the owner allows it", async () => {
+  $("phone").open = true;
+  await until("the button", () => !$("phone-on").hidden && $("phone-open").hidden);
+  $("phone-on").click();
+  await until("the picture or a reason", () => !$("phone-open").hidden || $("message").textContent !== "");
+  if ($("phone-open").hidden) return assert.match($("message").textContent, /network/);     // a computer without one
+  assert.match($("phone-host").textContent, /^https:\/\/\d+\.\d+\.\d+\.\d+:\d+$/);
+  assert.match($("phone-qr").getAttribute("src"), /qr\.svg/);
+  $("phone-off").click();
+  await until("it to be off", () => $("phone-open").hidden);
+});
+
 test("the page says what this computer lacks", async () => {
   $("computer").open = true;
   await until("the list", () => $("computer-rows").textContent.includes("ffmpeg"));

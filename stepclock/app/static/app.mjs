@@ -494,6 +494,31 @@ $("bring-form").onsubmit = safely(async (e) => {
   } finally { $("bring").disabled = false; }
 });
 $("add").ontoggle = safely(async () => { if ($("add").open) await followWaiting(); });
+// ---- a phone on the same Wi-Fi ----
+function drawPhone(info) {
+  $("phone-on").hidden = info.on;
+  $("phone-open").hidden = !info.on;
+  if (!info.on) return;
+  $("phone-host").textContent = info.address.split("/#")[0];
+  $("phone-qr").src = `/phone/qr.svg?${Date.now()}`;           // each time it is turned on, a new code
+}
+const followPhone = safely(async () => {
+  // What the phone sends shows up below without a click, as long as this is allowed.
+  for (;;) {
+    const info = await ask("/phone");
+    if (!info.on) return drawPhone(info);
+    await drawWaiting();
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+});
+$("phone-on").onclick = safely(async () => { drawPhone(await ask("/phone", "POST")); followPhone(); });
+$("phone-off").onclick = safely(async () => { drawPhone(await ask("/phone", "DELETE")); });
+$("phone").ontoggle = safely(async () => {
+  const info = await ask("/phone");
+  drawPhone(info);
+  if ($("phone").open && info.on) followPhone();
+});
+
 // What the program can download by itself, with one click of the person at the page.
 const GET = { weights: ["weights", "Get the video model (5.2 GB, from Meta)"],
   "face detector": ["detector", "Get the face detector (0.2 MB)"] };

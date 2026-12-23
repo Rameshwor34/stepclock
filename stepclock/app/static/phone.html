@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send a video to Stepclock</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="phone">
+  <h1>Send a video to Stepclock</h1>
+  <p>Film only people who agreed to it. The video goes straight to the laptop over this Wi-Fi and to nobody else.</p>
+  <label class="big">Film now, or choose a video
+    <input id="pick" type="file" accept="video/*"></label>
+  <progress id="bar" hidden></progress>
+  <p id="say" role="status"></p>
+  <script type="module" src="/phone.mjs"></script>
+</body>
+</html>

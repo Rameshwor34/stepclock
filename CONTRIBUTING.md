@@ -16,7 +16,7 @@ Code from others is not accepted at the moment. The project has no licence yet, 
    mypy
    pytest -q --cov --cov-fail-under=85
    npm ci --prefix tests/page
-   node --test tests/test_labels.mjs tests/page/*.test.mjs
+   node --test tests/test_labels.mjs tests/test_sender.mjs tests/page/*.test.mjs
    ```
 
 3. Nobody changes a test limit, a factory split or an exam result to make a number look better. The limits of the exam are in `stepclock/exam.py` and in the [roadmap](docs/ROADMAP.md).

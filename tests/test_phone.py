@@ -1,0 +1,177 @@
+"""A phone may send a video over the local network, and nothing else."""
+import hashlib
+import ssl
+import time
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from stepclock.app.api import make_app
+from stepclock.app.phone import PART, Phone, phone_app
+from stepclock.app.work import Work
+from stepclock.ingest import blur
+
+HOST = "https://192.168.1.5:8322"
+
+
+@pytest.fixture
+def work(tmp_path, monkeypatch):
+    monkeypatch.setattr(blur, "detector", lambda model: lambda image: [])
+    return Work(tmp_path, encoder="tiny")
+
+
+@pytest.fixture
+def phone(work):
+    p = Phone(work)
+    p.host = "192.168.1.5"
+    return p
+
+
+@pytest.fixture
+def web(phone):
+    return TestClient(phone_app(phone), base_url=HOST, headers={"x-code": phone.code})
+
+
+def send(web, data, name="shop.mp4", part=50_000):
+    id_ = web.post("/begin", json={"name": name, "size": len(data)}).json()["id"]
+    at = 0
+    while at < len(data):
+        r = web.put(f"/part/{id_}", params={"at": at}, content=data[at:at + part])
+        assert r.status_code == 200, r.text
+        at = r.json()["at"]
+    return id_
+
+
+def test_a_video_from_the_phone_is_blurred_like_any_other(web, work, ffmpeg_video):
+    clip = ffmpeg_video("phone.mp4", seconds=1).read_bytes()
+    id_ = send(web, clip)
+    assert web.post(f"/done/{id_}").status_code == 200
+    for _ in range(100):
+        if (state := web.get(f"/state/{id_}").json())["state"] != "blurring":
+            break
+        time.sleep(.05)
+    assert state["state"] == "ready"
+    assert [f["name"] for f in work.waiting()] == ["shop.blurred.mp4"]
+    assert not any(work.incoming.iterdir())
+
+
+def test_after_a_dropped_part_it_goes_on_at_the_right_place(web, work):
+    data = bytes(range(256)) * 10
+    id_ = web.post("/begin", json={"name": "a.mp4", "size": len(data)}).json()["id"]
+    assert web.put(f"/part/{id_}", params={"at": 0}, content=data[:1000]).json() == {"at": 1000}
+    # The answer got lost, so the phone sends the same part again, or one too far ahead.
+    for at in (0, 2000):
+        r = web.put(f"/part/{id_}", params={"at": at}, content=data[at:at + 100])
+        assert r.status_code == 409 and r.json() == {"at": 1000}
+    assert web.post(f"/done/{id_}").status_code == 400                  # not complete yet
+    assert web.put(f"/part/{id_}", params={"at": 1000}, content=data[1000:]).json()["at"] == 2560
+    [part] = work.incoming.iterdir()
+    assert hashlib.sha256(part.read_bytes()).digest() == hashlib.sha256(data).digest()
+
+
+def test_nothing_works_without_the_code(phone, work):
+    stranger = TestClient(phone_app(phone), base_url=HOST)
+    for headers in ({}, {"x-code": "guess"}):
+        for method, path in (("post", "/begin"), ("put", "/part/x?at=0"), ("post", "/done/x"),
+                             ("get", "/state/x")):
+            assert getattr(stranger, method)(path, headers=headers).status_code == 403
+    assert stranger.get("/").status_code == 200             # the page itself holds no secret
+    assert phone.code not in stranger.get("/").text
+    assert not any(work.incoming.iterdir())
+
+
+def test_the_study_cannot_be_reached_from_the_phone(web):
+    for path in ("/jobs", "/videos", "/files", "/computer", "/openapi.json", "/static/app.mjs",
+                 "/phone", "/docs"):
+        assert web.get(path).status_code == 404, path
+
+
+def test_the_open_page_gives_no_other_file(phone, work):
+    """Before the first version was ready, ?name=... would have read any file of the laptop."""
+    (work.root / "secret.txt").write_text("a label")
+    stranger = TestClient(phone_app(phone), base_url=HOST)
+    page = stranger.get("/").text
+    for name in ("app.mjs", str(work.root / "secret.txt"), "../../../pyproject.toml"):
+        for path in ("/", "/phone.mjs", "/style.css"):
+            r = stranger.get(path, params={"name": name})
+            assert "a label" not in r.text and "[project]" not in r.text
+        assert stranger.get("/", params={"name": name}).text == page
+
+
+def test_a_camera_can_read_the_picture():
+    import re
+
+    import cv2
+    import numpy as np
+
+    from stepclock.app.phone import qr
+    address = "https://192.168.100.200:8322/#" + "aB3_-" * 4
+    svg = qr(address)
+    n = int(re.search(r'viewBox="0 0 (\d+)', svg)[1])
+    pic = np.full((n, n), 255, np.uint8)
+    for x, y in re.findall(r"M(\d+) (\d+)h1", svg):
+        pic[int(y), int(x)] = 0
+    text, *_ = cv2.QRCodeDetector().detectAndDecode(np.kron(pic, np.ones((8, 8), np.uint8)))
+    assert text == address
+
+
+def test_another_site_or_another_address_is_refused(phone, web):
+    r = web.post("/begin", json={"name": "a.mp4", "size": 5}, headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+    other = TestClient(phone_app(phone), base_url="https://evil.example")
+    assert other.get("/").status_code == 400
+
+
+def test_more_than_announced_is_not_written(web, work):
+    id_ = web.post("/begin", json={"name": "a.mp4", "size": 10}).json()["id"]
+    assert web.put(f"/part/{id_}", params={"at": 0}, content=b"x" * 11).status_code == 400
+    assert web.post("/begin", json={"name": "b.mp4", "size": 0}).status_code == 422
+    big = web.post("/begin", json={"name": "c.mp4", "size": PART * 3}).json()["id"]
+    assert web.put(f"/part/{big}", params={"at": 0}, content=b"x" * (PART + 1)).status_code == 400
+    assert sum(f.stat().st_size for f in work.incoming.iterdir()) == 0
+    assert web.post("/begin", json={"name": "x.exe", "size": 5}).status_code == 400
+
+
+def test_turning_it_off_throws_half_a_video_away(phone, web, work):
+    id_ = web.post("/begin", json={"name": "a.mp4", "size": 100}).json()["id"]
+    web.put(f"/part/{id_}", params={"at": 0}, content=b"x" * 50)
+    old = phone.code
+    phone.stop()
+    assert not any(work.incoming.iterdir()) and work.waiting() == []
+    assert phone.code != old and web.get(f"/state/{id_}").status_code == 403
+
+
+def test_the_owner_turns_it_on_and_the_line_is_encrypted(work, monkeypatch):
+    monkeypatch.setattr("stepclock.app.phone.own_address", lambda: "127.0.0.1")
+    with TestClient(make_app(work), base_url="http://127.0.0.1") as page:
+        assert page.get("/phone").json() == {"on": False}
+        assert page.get("/phone/qr.svg").status_code == 404
+        r = page.post("/phone")
+        assert r.status_code == 200, r.text
+        info = page.get("/phone").json()
+        assert info["on"] and info["address"].startswith("https://127.0.0.1:")
+        address, code = info["address"].split("/#")
+        qr = page.get("/phone/qr.svg")
+        assert qr.headers["content-type"] == "image/svg+xml" and "<svg" in qr.text
+        try:
+            with pytest.raises(httpx.ConnectError):         # a stranger's certificate is noticed
+                httpx.get(address)
+            trust = ssl.create_default_context(cadata=info["certificate"])
+            r = httpx.post(f"{address}/begin", json={"name": "a.mp4", "size": 5}, verify=trust,
+                           headers={"x-code": code})
+            assert r.status_code == 200 and r.json()["id"]
+        finally:
+            assert page.delete("/phone").json() == {"on": False}
+        with pytest.raises(httpx.TransportError):
+            httpx.get(address, verify=trust)
+
+
+def test_it_turns_itself_off(phone, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("stepclock.app.phone.time.monotonic", lambda: now[0])
+    phone.touch()
+    now[0] += 29 * 60
+    assert not phone.forgotten()
+    now[0] += 2 * 60
+    assert phone.forgotten()

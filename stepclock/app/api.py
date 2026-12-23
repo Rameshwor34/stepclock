@@ -4,7 +4,6 @@ import mimetypes
 import tempfile
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
@@ -16,27 +15,14 @@ from .. import __version__
 from ..ingest.cut import clip
 from ..repeats import Repeat
 from ..sheet import parse
+from .guard import HEADERS, detail, from_elsewhere
+from .phone import Phone, qr
 from .work import Work
 
 STATIC = Path(__file__).parent / "static"
 # Some Windows machines say that .js is plain text, and then the browser refuses to run it.
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
-
-HEADERS = {
-    "content-security-policy": "default-src 'self'; img-src 'self' data:; form-action 'self'; "
-                               "base-uri 'none'; frame-ancestors 'none'",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
-}
-
-
-def _from_elsewhere(request) -> bool:
-    """Did another web page send this? A browser always names the page that sends a change."""
-    origin = request.headers.get("origin")
-    if origin is not None:
-        return urlsplit(origin)[:2] != (request.url.scheme, request.headers.get("host"))
-    return request.headers.get("sec-fetch-site", "none") not in ("same-origin", "none")
 
 
 class NewVideo(BaseModel):
@@ -91,8 +77,8 @@ def make_app(work: Work) -> FastAPI:
     async def guard(request, answer):
         """Some orders need no body, such as opening the exam. A browser lets any web page send
         those to this computer, so the server has to refuse them itself."""
-        if request.method not in ("GET", "HEAD") and _from_elsewhere(request):
-            r = Response(_detail("this came from another site, so nothing was done"), 403,
+        if request.method not in ("GET", "HEAD") and from_elsewhere(request):
+            r = Response(detail("this came from another site, so nothing was done"), 403,
                          media_type="application/json")
         else:
             r = await answer(request)
@@ -101,16 +87,16 @@ def make_app(work: Work) -> FastAPI:
 
     # A page on the internet must not reach this server through a trick with its own address.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    store = work.store
+    store, phone = work.store, Phone(work)
     work.clear_incoming()
 
     @app.exception_handler(ValueError)
     async def bad(_, e):
-        return Response(_detail(e), 400, media_type="application/json")
+        return Response(detail(e), 400, media_type="application/json")
 
     @app.exception_handler(KeyError)
     async def missing(_, e):
-        return Response(_detail(e.args[0]), 404, media_type="application/json")
+        return Response(detail(e.args[0]), 404, media_type="application/json")
 
     def in_background(video):
         try:
@@ -137,6 +123,28 @@ def make_app(work: Work) -> FastAPI:
     @app.get("/computer/{what}")
     def how_far(what: Literal["weights", "detector"]):
         return work.getting[what]
+
+    @app.get("/phone")
+    def phone_info():
+        return phone.info()
+
+    @app.post("/phone")
+    def phone_on():
+        phone.start()
+        return phone.info()
+
+    @app.delete("/phone")
+    def phone_off():
+        phone.stop()
+        return phone.info()
+
+    @app.get("/phone/qr.svg")
+    def phone_picture():
+        info = phone.info()
+        if not info["on"]:
+            raise KeyError("the phone is not allowed at the moment")
+        return Response(qr(info["address"]), media_type="image/svg+xml",
+                        headers={"cache-control": "no-store"})
 
     @app.get("/files")
     def files():
@@ -291,8 +299,3 @@ def make_app(work: Work) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
-
-
-def _detail(e) -> str:
-    import json
-    return json.dumps({"detail": str(e)})
