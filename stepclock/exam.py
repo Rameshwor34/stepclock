@@ -62,12 +62,17 @@ def _shift(r: Repeat, by: float) -> Repeat:
 
 def _score(videos, which, guess) -> dict:
     """guess(video, its true repeats) gives the found repeats."""
-    pred, true = [], []
+    pred, true, in_pauses = [], [], []
     for i, v in enumerate(videos):
         if v[which]:
-            pred += [_shift(r, i * FAR) for r in _inside(guess(v, v[which]), v[which])]
+            found = guess(v, v[which])
+            counted = _inside(found, v[which])
+            pred += [_shift(r, i * FAR) for r in counted]
             true += [_shift(r, i * FAR) for r in v[which]]
-    return score(pred, true)
+            first, last = min(r.start for r in v[which]), max(r.end for r in v[which])
+            in_pauses += [r.start for r in found if r not in counted
+                          and first <= (r.start + r.end) / 2 <= last]
+    return score(pred, true) | {"in_pauses": in_pauses}
 
 
 def minutes(videos, *which) -> float:
@@ -166,6 +171,11 @@ def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
             found = ["given", "given", "given"]
         out.append("| " + " | ".join(map(str, [name, *found, f"{s['inner_median']:.2f} s",
                                                f"{s['edge_worst_tenth']:.2f} s"])) + " |")
+    if chosen["in_pauses"]:
+        where = ", ".join(f"{t:.0f} s" for t in chosen["in_pauses"])
+        out += ["", f"It found {len(chosen['in_pauses'])} more in a pause between your exam "
+                f"repeats, starting at {where}. Nobody labelled that pause, so they count neither "
+                "way. Look whether they are real."]
     out += ["", "## Is each step time right?", "",
             "| Step | Mean error | Known within | Share |", "|---|---|---|---|"]
     known = {k: time_error([o[k] for o in chosen["step_offs"]])["range"] for k in sheet.names}

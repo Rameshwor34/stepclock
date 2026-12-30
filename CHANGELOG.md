@@ -18,6 +18,9 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - An installer for Windows that needs no administrator. It is built and tried on GitHub, and not offered for download yet.
 - Two people can label the exam of the factory study. The average counts as the truth, and the page shows each of them where to look again.
 - `stepclock benchmark --part exam` runs the five tests of the paper in their fixed order and stops at the first failure.
+- Each standard time comes with a range, on the page, in Excel and in the PDF. It holds the spread between the repeats and the constant error that the program made in the exam. Where no exam tested the program, it says "not tested".
+- A new Excel sheet shows how far the program was off in each repeat of the exam.
+- The exam report says how well the error of each step is known, and names repeats that were found in a pause nobody labelled.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
 
@@ -25,8 +28,12 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - The 95% range over factories held the truth only about 83 times in 100 with 5 factories. It now does so about 95 times.
 - Another web page in the same browser could have opened the one-time exam. Such requests are refused.
 - A second person could see the first person's times for a moment before the second labelling.
+- The Excel sheet gave one expected error for all steps, taken from the worst edge. A step has two edges, so its error could be twice as large. Each step now has its own.
+- Labels of an opened exam can no longer be deleted.
+- The page tests left their server running on Windows and failed.
 
 ### Different results
+- `stepclock learn` and the button on the page now use the method that the exam tested. Before, they always used the step model.
 - `stepclock benchmark --part calibrate` now needs `--method`, so that the method is fixed before the exam. The exam of the paper study needs the labels of two people.
 - `stepclock pilot` asks for proof that the program and the stopwatch agree within 5%, with 40 timed cycles in place of 20. Before, a tool that was 5% wrong passed half the time.
 - With the small weights file, features made on a processor can differ in the last digits. On a graphics card they stay the same.

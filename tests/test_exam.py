@@ -130,3 +130,18 @@ def test_the_report_says_how_well_the_error_of_each_step_is_known(result):
     assert table[0] == "| Step | Mean error | Known within | Share |"
     known = [float(row.split("|")[3].strip(" ±s")) for row in table[2:]]
     assert len(known) == 5 and all(0 < k < 1 for k in known)
+
+
+def test_a_repeat_found_in_a_long_pause_is_not_dropped_in_silence(result):
+    """Nobody labelled the pause, so it is no false alarm yet. But someone has to look."""
+    from copy import deepcopy
+
+    from stepclock.exam import _score
+    truth = [Repeat(0, {1: 4}), Repeat(4, {1: 8}), Repeat(30, {1: 34})]
+    found = [*truth, Repeat(15, {1: 19}), Repeat(60, {1: 64})]
+    s = _score([{"exam": truth}], "exam", lambda v, true: found)
+    assert s["false"] == 0 and s["in_pauses"] == [15]
+    bad = deepcopy(result)
+    assert "in a pause" not in report(bad, sheet(5), noise=.1)
+    bad["exam"][bad["chosen"]]["in_pauses"] = [15.0]
+    assert "1 more in a pause" in report(bad, sheet(5), noise=.1)

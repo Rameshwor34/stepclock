@@ -368,3 +368,57 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Checked how.** GitHub's Windows computer starts it, takes a picture of the window, closes it, and checks that nothing goes on unseen.
 
 **Word to know: WebView.** A piece of a browser inside another program.
+
+## 35. The error of the program in every standard time
+
+**What.** Each standard time now says how far it may be from the truth: "3.50 seconds, within 0.11". On the page, in Excel and in the PDF.
+
+**Why.** An engineer plans a line with these times. A time without its error looks exact, and that is worse than no time. The sheet did name one expected error, but it was wrong. It took the worst single edge and used it for all steps. A step has two edges: if the start comes half a second late and the end half a second early, the step is a whole second short.
+
+**How it works.** Two kinds of error behave differently. What differs from repeat to repeat gets smaller with more repeats, and the spread between the repeats already contains it. What is always the same stays, however many repeats you time. Only the exam can show that part, because only there a person knows the truth. So the range is the constant error of this step in the exam, plus the ordinary range of a mean, which also holds how well 20 exam repeats can know that constant error. Times that a person labelled carry no error of the program.
+
+**When it stays silent.** Without an exam the error is unknown, and unknown is not zero. The sheet then says "not tested". It says the same when the exam tested another method or another video model than the one that made the times.
+
+**Checked how.** On 2,000 made-up studies for each of five cases, the true time lay in the range at least 94 times in 100. Without the constant error it held in fewer than 30 of 100 when the program was always 0.3 seconds off. The formulas in Excel are calculated by a second program, and must give the same numbers.
+
+**Not in the range.** Other people, another camera or another day. The rating. And the person who made the labels: if you always click late, nobody sees it here.
+
+**Found on the way.** The page always trained the step model, even after an exam that had picked matching. The times then came from a method that nobody had tested.
+
+**Word to know: systematic error.** An error that always points the same way. Repeating the measurement does not help against it.
+
+## 36. A test that cleans up after itself
+
+**What.** The page tests stop their server properly on Windows.
+
+**Why.** They passed on GitHub and failed on the first real laptop, while deleting their folder.
+
+**How it works.** In a private Python on Windows, `python.exe` only starts the real one. The test stopped the first, and the second lived on and kept the folder open. Now the server ends by itself when the test closes its input. A small stand-in for that `python.exe` shows the fault on any computer, and GitHub now runs the page tests on Windows too.
+
+**Word to know: child process.** A program that was started by another program. Stopping the parent does not always stop the child.
+
+## 37. Texts that are checked like code
+
+**What.** We compared the claims in the README and on the website with the program. Several were old. The guide still asked for 20 cycles with the stopwatch, and the program wants 40. The page about the parts of the program left out more than a third of them. "The old value always stays" was not true for a deleted label.
+
+**Why.** A reader who finds one wrong sentence stops believing the others.
+
+**How it works.** The main claims now have tests. They read the text, ask the code, and fail when the two differ. Where the program was at fault, the program changed: a label that belongs to an opened exam can no longer be deleted.
+
+**Not covered.** Only claims with a number, a name or a key. Whether a sentence is clear still needs a person.
+
+**Word to know: single source of truth.** One place that is right, and everything else is compared with it.
+
+## 38. What happens between two repeats?
+
+**What.** Four rules for the pause between two labelled repeats, compared on six kinds of made-up jobs. The numbers and the plan for a real test are in [PAUSES.md](PAUSES.md).
+
+**Why.** On the first real clips, the last step ended almost a second late. The model had never been told what a pause looks like, so it stretched the last step into it.
+
+**What we saw.** The old rule breaks once pauses are longer than half a repeat. A repair from the laptop moves the limit to the shortest repeat, and breaks there. One very short label is enough. A rule without such a limit held in all six cases: call only the second beside each repeat background, because that is all the label really says.
+
+**Not decided.** Made-up pauses are clean, and real ones are not. The choice needs labels by a person on jobs that are not in any exam. The plan with its limits is written down before those labels exist.
+
+**Found on the way.** When the program found a repeat in a long pause between two exam repeats, the exam left it out without a word. The report now names it.
+
+**Word to know: threshold effect.** A rule with a sharp limit can work well on one side and fail right behind it. Tests on one side never show that.

@@ -5,8 +5,9 @@ never sees what follows the last step, and lets that step run on into the pause.
 called background, a repeat that nobody labelled may hide in it, and the model learns to overlook
 such repeats. This compares four rules, on made-up jobs or on your own learning and tuning labels.
 It never reads an exam label, because a rule that was chosen on the exam would spoil it.
+The results so far and the test that can decide are in docs/PAUSES.md.
 
-  python scripts/pause_rules.py                        made-up jobs, a few minutes
+  python scripts/pause_rules.py                        made-up jobs, about half an hour
   python scripts/pause_rules.py --jobs job_a job_b     your jobs, from data/
 """
 import argparse
