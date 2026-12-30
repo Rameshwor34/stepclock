@@ -483,3 +483,27 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Not proven yet.** An AI read the times for that rehearsal from pictures, and no person has checked them. The same two clips showed the problem and tested the cure. Only the exam, with labels from a person, can say how well it works.
 
 **Word to know: background.** The time that belongs to none of the steps.
+
+## 44. A face too large to be seen
+
+**What.** The program now also blurs a face that fills the picture.
+
+**Why.** The face detector was made for faces up to about 300 pixels. Each picture went in at full size. We enlarged one free portrait and counted, at two brightnesses and three angles. In a 4K picture, faces of 900 pixels were found 2 times in 6, and faces of 1,200 pixels never. That is a person who leans over a phone. The page would have said "faces in 0 pictures".
+
+**How it works.** The detector looks twice: at the full picture for small faces, and at a copy of 640 pixels for large ones. Both answers are blurred. In the same count, every face from 30 to 1,600 pixels was found. In 4K, looking takes about 15% longer.
+
+**Limits.** One portrait, seen from the front. Faces under 20 pixels, from the side, behind a mask or in fast motion were not counted. A person still has to watch every copy.
+
+**Word to know: scale.** How large a thing is in the picture. A detector knows only the scales it has practised.
+
+## 45. A second copy of the labels
+
+**What.** Each start of the page puts a copy of all labels into `labels/backup`, if something changed. The ten newest stay.
+
+**Why.** All labels were in one file and nowhere else. A blind label cannot be made a second time by the same person, so a damaged file could have ended a study.
+
+**How it works.** The program first checks the file. If it is damaged, it stops, names the newest good copy and deletes none. `stepclock forget` also deletes the old copies, because consent counts for them too, and the space of deleted rows is now overwritten.
+
+**Limits.** The copies are on the same disk. A broken or stolen laptop takes them along, so copy the folder to an encrypted drive as well.
+
+**Word to know: backup.** A copy that you can go back to.

@@ -129,6 +129,10 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 - `stepclock labels your_job --dataset Voxel51/Egocentric_10K_subset` prepares a local JSON file under the study's runs folder. It includes the current step sheet, public clip names, split, label source, seconds, reasons and both rounds where available. Use the exact dataset identifier as the consent field when registering public clips. Check free text, data terms and permissions before sharing. This command never publishes a file.
 - `stepclock selection --noise 2.25` compares simulated label requests. This experiment is separate from the review queue.
 
+## If the file with your labels breaks
+
+All labels are in `data/labels/stepclock.sqlite`. Each start of the page puts a copy into `data/labels/backup`, if something changed, and keeps the ten newest. To go back, close Stepclock, keep the broken file under another name, copy the newest file from `backup` to `data/labels` and name it `stepclock.sqlite`. The copies are on the same disk, so also keep one on an encrypted drive.
+
 ## Rules that are built in
 
 - **It times the job, not the person.** No names, no ranking, no speed for one worker. A sheet from one person says so and warns against using it as a target.

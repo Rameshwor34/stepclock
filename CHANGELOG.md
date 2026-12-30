@@ -26,10 +26,12 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - `stepclock paper` makes every table and figure of the planned paper from the saved results of the factory study.
 - The ready list names exam clips that show the same footage as a clip for learning.
 - Closing the program no longer stops the features for good. The next start goes on with them.
+- Each start of the page keeps a copy of your labels in `labels/backup`, the ten newest. `stepclock forget` reaches them too.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
 
 ### Repaired
+- Faces of more than about 700 pixels, as in a close 4K video, could stay unblurred. **Blur such videos again and check them.**
 - The 95% range over factories held the truth only about 83 times in 100 with 5 factories. It now does so about 95 times.
 - Another web page in the same browser could have opened the one-time exam. Such requests are refused.
 - A second person could see the first person's times for a moment before the second labelling.
@@ -52,6 +54,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ### Different results
 - `stepclock learn` and the button on the page now use the method that the exam tested. Before, they always used the step model.
 - `stepclock benchmark --part calibrate` now needs `--method`, so that the method is fixed before the exam. The exam of the paper study needs the labels of two people.
+- The program also learns from longer pauses between two labelled repeats, so the end of the last step can move.
 - `stepclock pilot` asks for proof that the program and the stopwatch agree within 5%, with 40 timed cycles in place of 20. Before, a tool that was 5% wrong passed half the time.
 - With the small weights file, features made on a processor can differ in the last digits. On a graphics card they stay the same.
 - The range of a standard time gets wider when slow repeats come in runs. Repeats that do not influence each other widen it by about 7%.
