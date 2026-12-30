@@ -37,7 +37,7 @@ The error in the time of a whole repeat never rose clearly in these jobs. The la
 
 ## On two real clips
 
-On clips 10 and 11 of worker 2, `shortest` brought the end of the last step from 0.95 and 0.92 seconds late to 0.23 and 0.07. The error in the time of a repeat went from 1.8% to 2.2% and 2.3%. This is a lead and no proof: an AI read the labels, the same two clips showed the fault and tested the repair, and each number comes from one training.
+On clips 10 and 11 of worker 2, `shortest` brought the end of the last step from 0.95 and 0.92 seconds late to 0.23 and 0.07. The error in the time of a repeat went from 1.8% to 2.2% and 2.3%. This is a lead and no proof: an AI read the labels, and the same two clips showed the fault and tested the repair.
 
 ## The test that can decide
 
