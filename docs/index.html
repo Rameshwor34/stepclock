@@ -46,7 +46,7 @@
     <div class="hero">
       <div class="words">
         <h1>Stepclock times every step of a repeated job, from video</h1>
-        <p>You mark a few repeats by hand. It finds the others, times each step, says how sure it is, and writes a standard-time sheet for an engineer to check. It runs on one laptop, and no video leaves it.</p>
+        <p>You mark a few repeats by hand. It finds the others, times each step, points at the edges it is least sure about, and writes a standard-time sheet for an engineer to check. It runs on one laptop, and no video leaves it.</p>
         <div class="row">
           <a class="button main" href="#start">Try it on your laptop</a>
           <a class="button" href="#how">See how it works</a>
@@ -123,7 +123,7 @@
             <li><kbd>N</kbd> next edge</li><li><kbd>P</kbd> play around it</li>
             <li><kbd>E</kbd> the edge is here</li><li><kbd>Enter</kbd> repeat is right</li>
           </ul>
-          <p class="soft">Whether the doubt points at the real mistakes still has to be shown on labels from a real job.</p>
+          <p class="soft">Use the doubt to sort, not as a promise: on made-up jobs it had to be 2 to 4 times larger to hold 90% of the errors. Whether it points at the real mistakes still has to be shown on labels from a real job.</p>
         </div>
         <figure>
           <svg viewBox="0 0 640 300" role="img" aria-label="Drawing: a narrow hill over one edge means sure, a wide hill over another edge means not sure" class="drawing">
@@ -146,7 +146,7 @@
       <article class="stage">
         <div class="words">
           <h3><span>4</span>An engineer approves the sheet</h3>
-          <p>The sheet gives the mean time of each step, how many repeats you need for a mean within 5%, and the standard time. It comes out as Excel and as PDF.</p>
+          <p>The sheet gives the mean time of each step, how many repeats you need for a mean within 5%, and the standard time with a range. The range holds the constant error that the program made in the exam, and without an exam it says “not tested”. It comes out as Excel and as PDF.</p>
           <p>The rating says how fast the filmed person worked compared with normal, and only a person can judge that. Change it here and watch the standard time follow, as it does in the Excel file.</p>
           <p class="soft">Every sheet says DRAFT until a person approves it. If a label changes later, it is a draft again.</p>
         </div>
@@ -194,7 +194,7 @@
         <div><h3>Works on made-up data</h3><ul>
           <li>The whole way from a drawn video to the Excel and PDF sheets</li>
           <li>In that demo, 20 of 20 unseen repeats found, with edges off by 0.06 s</li>
-          <li>All tests, on Linux and Windows without a graphics card</li></ul></div>
+          <li>All tests of the program, on Linux and Windows without a graphics card</li></ul></div>
         <div><h3>Checked, but not for accuracy</h3><ul>
           <li>The trained video model turned a 3-minute public clip into 1,350 rows of numbers on a laptop with an RTX 5060</li>
           <li>The face blur, on one short clip. It can miss people, so you must look at every copy</li></ul></div>
@@ -229,7 +229,7 @@
         <div><h3>It times the job, not the person</h3><p>No names, no ranking, no speed for one worker. A sheet made from one person says so, and warns against using it as a target.</p></div>
         <div><h3>A person decides</h3><p>The program never guesses the rating, and nothing is final until someone approves it.</p></div>
         <div><h3>Consent comes first</h3><p>No video goes in without a consent number. One command removes the registered videos of that number and their study data.</p></div>
-        <div><h3>It stays on the laptop</h3><p>The program answers only the computer it runs on, and uploads nothing.</p></div>
+        <div><h3>It stays on the laptop</h3><p>The program answers only the computer it runs on, and uploads nothing. One exception is off until you switch it on: a phone on the same Wi-Fi may send a video to the laptop.</p></div>
         <div><h3>Nothing is overwritten</h3><p>A corrected edge is added as a new row. The old value stays, with who set it and when.</p></div>
         <div><h3>The exam is honest</h3><p>Exam labels have to be made before a model runs on the job. The exam stays locked until everything is ready, and it opens once.</p></div>
       </div>

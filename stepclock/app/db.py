@@ -253,7 +253,13 @@ class Store:
                                     (value, repeat))
 
     def remove_repeat(self, repeat: int):
-        self._changed(self.repeat_row(repeat)["job"])
+        row = self.repeat_row(repeat)
+        for run in self.runs(row["job"]):
+            second = row["round"] == 2 and row["split"] == "exam" and row["made"] < run["made"]
+            if run["kind"] == "exam" and (repeat in run["labels"] or second):
+                raise ValueError("this label belongs to an opened exam, so it stays. If the repeat "
+                                 "was unusual, mark it odd")
+        self._changed(row["job"])
         with self.lock, self.db:
             self.db.execute("DELETE FROM repeat WHERE id = ?", (repeat,))
 

@@ -10,6 +10,7 @@ import numpy as np
 
 from . import HZ
 from .metrics.edges import f1, score, step_times
+from .metrics.timing import time_error
 from .repeats import Repeat, row, spans, to_path
 from .sheet import JobSheet
 from .steps.dtw import Warp
@@ -165,8 +166,11 @@ def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
             found = ["given", "given", "given"]
         out.append("| " + " | ".join(map(str, [name, *found, f"{s['inner_median']:.2f} s",
                                                f"{s['edge_worst_tenth']:.2f} s"])) + " |")
-    out += ["", "## Is each step time right?", "", "| Step | Mean error | Share |", "|---|---|---|"]
-    out += [f"| {sheet.names[k]} | {chosen['step_error_s'][k]:+.2f} s | {p:+.0f}% |"
+    out += ["", "## Is each step time right?", "",
+            "| Step | Mean error | Known within | Share |", "|---|---|---|---|"]
+    known = {k: time_error([o[k] for o in chosen["step_offs"]])["range"] for k in sheet.names}
+    out += [f"| {sheet.names[k]} | {chosen['step_error_s'][k]:+.2f} s | "
+            f"{'one repeat only' if known[k] is None else f'±{known[k]:.2f} s'} | {p:+.0f}% |"
             for k, p in chosen["step_error_pct"].items()]
     out += ["", f"{chosen['misbooked_pct']:.1f}% of the time is booked on the wrong step."]
     out += ["", "## Always early or always late?", "", "| Edge | Mean error |", "|---|---|"]

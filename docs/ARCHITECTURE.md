@@ -5,12 +5,16 @@ Four parts that only talk through files and one small database. Each can be test
 ```
 stepclock/              the repository
   stepclock/            the Python package
-    ingest/   cut.py  probe.py  blur.py
+    ingest/   cut.py  probe.py  blur.py  download.py
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
-    steps/    model.py  decode.py  dtw.py  period.py
-    metrics/  edges.py  timing.py  bootstrap.py  ranges.py
-    app/      api.py  work.py  db.py  export.py  pdf.py  launch.py  static/
-    exam.py  repeats.py  sheet.py  demo.py  synthetic.py  licences.py  cli.py
+    steps/    model.py  decode.py  dtw.py  period.py  skips.py  transfer.py
+    metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
+    app/      api.py  work.py  db.py  export.py  pdf.py  guard.py  phone.py
+              launch.py  window.py  desktop.py  static/
+    a study   sheet.py  repeats.py  labels.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
+    factories factories.py  two_people.py  selection.py
+    the rest  cli.py  demo.py  synthetic.py  licences.py
+  packaging/windows/    the installer
   configs/jobs/         the step sheets
   splits/               who is in the exam, from phase 4 on
   scripts/  hooks/  tests/  docs/
@@ -25,7 +29,7 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **Parts of 320 seconds.** A crash then costs one part. 320 seconds hold a whole number of windows, so the parts put side by side equal the uncut video. A part is only a start time: the video is not written a second time.
 
-**A fixed version of the video model.** The code comes from one commit of Meta's repository. The official loader looks for the weights on a test server, so the program loads a file that you download yourself.
+**A fixed version of the video model.** The code comes from one commit of Meta's repository. The official loader looks for the weights on a test server, so the program loads a file. The page or the setup script gets it from Meta and checks it.
 
 **Matching looks for all repeats together.** Subsequence matching on its own prefers matches that are too short. Here a stretch that looks alike lowers the score, one that does not raises it, and the best set of matches is found in one pass. See `find` in `steps/dtw.py`.
 
@@ -49,22 +53,44 @@ An edge with step 0 is the start of a repeat. Any other step number means that t
 
 ## The API
 
-It binds to 127.0.0.1 and refuses requests under any other name.
+It binds to 127.0.0.1, refuses requests under any other name, and refuses changes that another web page sends.
 
 | Call | Does |
 |---|---|
+| `GET /about` | Name and version, so that a second start finds the first |
+| `GET /computer` | What this computer has and what is missing |
+| `POST /computer/{what}` | Gets the weights or the face detector |
+| `GET /computer/{what}` | How far that is |
+| `GET /files` | Videos that are here and not in the study yet |
+| `POST /files` | Copies a video in and blurs faces |
+| `GET /files/{name}` | Plays such a copy, to look for missed faces |
+| `GET /videos` | All videos of the study |
 | `POST /videos` | Adds a file from the data folder, checks for a consent number, makes the features |
-| `PUT /jobs/{id}` | Saves the step sheet as a new version |
-| `POST /jobs/{id}/learn` | Trains on the approved repeats and times the rest |
+| `GET /videos/{id}` | One video and whether its features are ready |
+| `GET /videos/{id}/file` | The small copy for the player |
 | `GET /videos/{id}/repeats` | Repeats, steps, times, doubts. With `blind=true`, only what people labelled |
 | `POST /videos/{id}/repeats` | Adds a labelled repeat |
+| `GET /videos/{id}/look-again` | Where two people are far apart, without their answers |
 | `PATCH /edges/{id}` | Adds a correction and keeps the old value |
 | `PATCH /repeats/{id}` | Approves a repeat, or marks it odd |
+| `DELETE /repeats/{id}` | Removes a label made by mistake. Refused for labels of an opened exam |
 | `POST /repeats/{id}/revise` | Splits a pending guess at a supplied second or dismisses it when `at` is explicitly null |
+| `GET /jobs` | The step sheets |
+| `PUT /jobs/{id}` | Saves the step sheet as a new version |
+| `POST /jobs/{id}/learn` | Trains on the approved repeats and times the rest, with the method that the exam tested |
+| `GET /jobs/{id}/ready` | What is missing before the exam |
+| `POST /jobs/{id}/exam` | Opens the exam. Once, and only when nothing is missing |
+| `POST /jobs/{id}/approve` | An engineer approves the times |
 | `GET /jobs/{id}/summary` | The reviewed counts and per-step statistics shown beside the video |
-| `GET /jobs/{id}/sheet.xlsx` | Standard times with live formulas, every repeat, and how they were made |
+| `GET /jobs/{id}/sheet.xlsx` | Standard times with live formulas, their ranges, every repeat, the errors in the exam, and how they were made |
 | `GET /jobs/{id}/sheet.pdf` | Printable summary of the same approved repeats, with default rating and allowance |
 | `GET /jobs/{id}/clip/{edge}` | The two seconds around one edge |
+| `GET /phone` | Is a phone allowed to send a video now? |
+| `POST /phone` | Allows it. Only then a second server listens in the local network |
+| `DELETE /phone` | Turns it off |
+| `GET /phone/qr.svg` | The picture for the camera of the phone |
+
+A phone never reaches these calls. The second server is off until you allow it, takes a video and nothing else, and does not know the study. See [SECURITY.md](../SECURITY.md).
 
 ## Different from the first plan
 

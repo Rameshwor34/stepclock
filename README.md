@@ -4,9 +4,9 @@
 
 **[Website](https://rameshwor34.github.io/stepclock/)** and [guide](https://rameshwor34.github.io/stepclock/guide.html)
 
-Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, says how sure it is, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
+Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, points at the edges it is least sure about, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
 
-**Limits first.** Timing accuracy has only been tested on made-up data. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur can miss people, so a person has to watch every copy. Keep testing with yourself or synthetic footage until you have consent and a review process.
+**Limits first.** Timing accuracy has only been tested on made-up data. The doubt that the program gives each edge is only good for sorting: on made-up jobs it had to be 2 to 4 times larger to hold 90% of the errors. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur can miss people, so a person has to watch every copy. Keep testing with yourself or synthetic footage until you have consent and a review process.
 
 ## Where it stands
 
@@ -14,7 +14,7 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 |---|---|
 | **Built** | Reading video, features, step model, matching, doubt for each edge, scores, the exam, labelling and review page, API, Excel and PDF sheets, local face blur |
 | **Tested on made-up data** | The timing workflow from a drawn video to the Excel and PDF sheets, with a small stand-in for the video model |
-| **Tested on Windows** | All tests and the setup script, on a GitHub computer without a graphics card |
+| **Tested on Windows** | All Python tests, the page with its server, the setup script and the installer, on a GitHub computer without a graphics card |
 | **Tested with random weights only** | V-JEPA 2.1 ViT-B on CPU and an RTX 5060 Laptop GPU |
 | **Trained ViT-L** | A 180.03-second public clip yielded 1,350 rows of 1,024 finite numbers. See [Windows setup](docs/WINDOWS.md) |
 | **Not tried yet** | A blind human-labelled factory exam or workshop pilot |
@@ -86,7 +86,7 @@ stepclock blur D:\recordings\video.mp4
 
 Stepclock checks the model's SHA-256 against the OpenCV Zoo file pointer before use. It looks for faces in every frame and writes a silent copy to `data/raw/video.blurred.mp4`. The original stays where it was. Existing copies are never overwritten.
 
-**Check the copy before importing it.** Watch the output, checking at least one frame each second and all entrances, turns and occlusions. The detection count cannot tell you how many faces were missed. Discard unsafe copies. Neither `add`, the API nor `scout` blurs files automatically. Only pass reviewed footage to them. Keep track of originals, unregistered copies, contact sheets and exports separately because `forget` cannot remove them.
+**Check the copy before importing it.** Watch the output, checking at least one frame each second and all entrances, turns and occlusions. The detection count cannot tell you how many faces were missed. Discard unsafe copies. Only **Add a video** on the page blurs by itself. The commands `add` and `scout` do not, so only pass reviewed footage to them. Keep track of originals, unregistered copies, contact sheets and exports separately because `forget` cannot remove them.
 
 ## Use it on a job
 
@@ -128,17 +128,19 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 ## Rules that are built in
 
 - **It times the job, not the person.** No names, no ranking, no speed for one worker. A sheet from one person says so and warns against using it as a target.
+- **It says what it does not know.** Each standard time comes with a range. It holds the constant error that the program made in the exam. If no exam tested the program that made the times, the sheet says "not tested" and gives no range.
 - **An engineer decides.** The program never guesses the rating, and every sheet is a draft until a person approves it. A later correction makes it a draft again.
-- **Corrections add, they do not replace.** The old value of an edge always stays.
-- **The exam is honest.** Exam labels must be made before a model runs, and the exam opens once.
+- **Corrections add, they do not replace.** The old value of an edge always stays. You can remove a whole label that you made by mistake, but none that belongs to an opened exam.
+- **The exam is honest.** Exam labels must be made before a model runs, and the exam opens once. The command line can be told to go on anyway, and then the report says so.
 - **Consent comes first.** No video goes in without a consent number, and `stepclock forget C-001` removes registered video files and their associated study data.
-- **It stays on the laptop.** The server only answers the same computer, and nothing is uploaded.
+- **It stays on the laptop.** The server only answers the same computer, and nothing is uploaded. The one exception is off until you switch it on: a phone on the same Wi-Fi may send a video to the laptop. See [SECURITY.md](SECURITY.md).
 
 ## Tests
 
 ```
 pytest
-node --test tests/test_labels.mjs
+npm ci --prefix tests/page
+node --test tests/test_labels.mjs tests/test_sender.mjs tests/page/*.test.mjs
 ```
 
 Optional browser test on Windows with Edge installed: `pip install playwright`, then `python scripts/check_review.py`. It creates and removes a disposable study.

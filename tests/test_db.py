@@ -204,3 +204,24 @@ def test_split_is_atomic_and_retains_the_original_model_edges(store):
         store.revise_guess(first, "QA")
     store.revise_guess(second, "QA")
     assert [i for i, _ in store.repeats(None, "a_job")] == [first]
+
+
+def test_labels_of_an_opened_exam_cannot_be_deleted(store):
+    """Otherwise a bad result could be made to look like one without its evidence."""
+    ids = [store.add_repeat(store.video_id, "a_job", Repeat(t, {1: t + 3, 2: t + 6}), split="exam",
+                            who="me") for t in (1, 10)]
+    store.remove_repeat(ids.pop())                  # before the exam a slip may go
+    store.open_exam("a_job")
+    with pytest.raises(ValueError, match="opened exam"):
+        store.remove_repeat(ids[0])
+    assert store.repeats(store.video_id, "a_job", split="exam")
+
+
+def test_the_second_labelling_of_an_opened_exam_stays_too(store):
+    first, second = (store.add_repeat(store.video_id, "a_job", Repeat(1, {1: 3, 2: 6}), who="me",
+                                      split="exam", round=n) for n in (1, 2))
+    store.open_exam("a_job")
+    with store.lock, store.db:      # the exam came a moment later
+        store.db.execute("UPDATE run SET made = '9999'")
+    with pytest.raises(ValueError, match="opened exam"):
+        store.remove_repeat(second)

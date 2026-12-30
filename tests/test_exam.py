@@ -122,3 +122,11 @@ def test_a_wrong_step_time_is_named_at_the_top_of_the_report(result):
     assert "S3" in top and "17%" in top and "too short" in top
     assert "too short" not in report(result, sheet(5), noise=.1)
     assert "## Is each step time right?" in text
+
+
+def test_the_report_says_how_well_the_error_of_each_step_is_known(result):
+    text = report(result, sheet(5), noise=.1)
+    table = text[text.index("## Is each step time right?"):].split("\n\n")[1].splitlines()
+    assert table[0] == "| Step | Mean error | Known within | Share |"
+    known = [float(row.split("|")[3].strip(" ±s")) for row in table[2:]]
+    assert len(known) == 5 and all(0 < k < 1 for k in known)
