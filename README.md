@@ -36,7 +36,7 @@ stepclock demo
 stepclock app --data data-demo --encoder tiny
 ```
 
-`demo` draws a video of a block that is moved, lifted and painted 40 times, where the true times are known. It then runs everything: features, labels, exam and Excel sheet. That takes about a minute.
+`demo` draws a video of a block that is moved, lifted and painted 40 times, where the true times are known. It then runs everything: features, labels, exam and Excel sheet. That takes one to two minutes.
 
 **On a Windows laptop with an NVIDIA card:** see [docs/WINDOWS.md](docs/WINDOWS.md). One script sets everything up and measures your GPU. After that, double-click `Stepclock.cmd`.
 
