@@ -229,8 +229,12 @@ def forget(a):
 
 
 def app(a):
+    if a.window:                        # the window comes first, everything slow after it
+        from .app.opening import in_window
+        in_window(lambda: _work(a), a.port, a.data)
+        return
     from .app.launch import start
-    start(_work(a), a.port, a.open, a.window)
+    start(_work(a), a.port, a.open)
 
 
 def demo(a):
@@ -360,6 +364,25 @@ def benchmark(a):
     print(out)
 
 
+def paper(a):
+    from .factories import clean
+    from .paper import build, made_up_results
+    out = Path(a.out)
+    if a.made_up:
+        saved = []
+        out.mkdir(parents=True, exist_ok=True)
+        for part, result in made_up_results().items():
+            saved.append(out / f"MADE-UP-factories-{part}.json")
+            saved[-1].write_text(json.dumps(clean(result), allow_nan=False), encoding="utf-8")
+        a.calibration, a.exam = saved
+    if not a.exam or not a.calibration:
+        raise ValueError("give the saved files of the exam and of the calibration, or --made-up")
+    files = build(a.exam, a.calibration, out)
+    if files[0].name.startswith("MADE-UP"):
+        print("These results are made-up, or do not say where they come from. Every file says so.")
+    print(f"{len(files)} files in {out}. Start with {files[-1].name}")
+
+
 def parser():
     p = argparse.ArgumentParser(prog="stepclock", description="Times each step of a repeated job.")
     sub = p.add_subparsers(dest="command", required=True)
@@ -386,6 +409,12 @@ def parser():
     c.add_argument("--method", choices=["matching", "average of matches", "step model"],
                    help="with calibrate: the method that did best on the tuning factories")
     c.add_argument("--part", choices=["tune", "calibrate", "exam"], default="tune")
+    c = sub.add_parser("paper", help="Every table and figure of the paper from the saved results")
+    c.set_defaults(run=paper)
+    c.add_argument("exam", nargs="?", help="data/runs/factories-exam-<commit>.json")
+    c.add_argument("calibration", nargs="?", help="data/runs/factories-calibrate-<commit>.json")
+    c.add_argument("--out", default="data/paper")
+    c.add_argument("--made-up", action="store_true", help="try it on results drawn at random")
     command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
     command(get_weights, "weights", "Get the video model from Meta, 5.2 GB, and keep 0.6 GB")
     command(slim, "slim", "Keep only the part of the weights file that is used")

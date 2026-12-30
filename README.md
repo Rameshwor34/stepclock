@@ -116,6 +116,8 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 - `stepclock scan data-scout/raw/example.blurred.mp4 --data data-scout` checks the feature clock, estimates the motion period and lists unverified matches outside the labelling database. Open the generated HTML locally to loop candidate windows or step through the video. Keep the relative paths intact. Cached features, JSON and the viewer stay under `data-scout/scout` and need separate cleanup.
 - `stepclock cameras your_job 1 2` trains on one camera at a time and measures the change in median error on the other view. Supply a head camera ID then a fixed camera ID. Both must be synchronised views of the same participant and site. Use matching hand-labelled learn and later tune repeats. This experiment never trains on exam labels or saves model weights.
 
+- `stepclock paper --made-up` shows the tables and figures of the planned paper, drawn from random numbers and marked as such. With the two saved files of a real factory study it makes the real ones.
+
 ## The first real test
 
 [docs/FIRST_TEST.md](docs/FIRST_TEST.md) says in simple words what a person has to do, and which open clips to use. The page counts along and keeps the exam locked until everything is there.

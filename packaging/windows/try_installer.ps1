@@ -49,6 +49,10 @@ function Window { Get-Process python -ErrorAction SilentlyContinue | Where-Objec
 try {
     foreach ($i in 1..60) { if (Window) { break }; if ($own.HasExited) { break }; Start-Sleep 1 }
     Must (Window) "Stepclock has a window of its own"
+    # The window comes first and says what it is doing. The page takes its place.
+    foreach ($i in 1..90) {
+        try { Invoke-RestMethod "http://127.0.0.1:8398/about" -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 1 }
+    }
     Start-Sleep 8
     try {
         Add-Type -AssemblyName System.Windows.Forms, System.Drawing

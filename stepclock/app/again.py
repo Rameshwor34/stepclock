@@ -33,6 +33,11 @@ def blur_again(work: Work, file: Path) -> tuple[int, int]:
             _swap(work, row, new, viewing, file)
         else:
             os.replace(new, file)
+    except PermissionError as e:                # Windows keeps a file that a player has open
+        if row:
+            work.try_features(row["id"])
+        raise ValueError(f"{file.name} is open somewhere, perhaps in the player. Close it and "
+                         "try again") from e
     finally:
         new.unlink(missing_ok=True)
         viewing.unlink(missing_ok=True)
@@ -44,9 +49,9 @@ def blur_again(work: Work, file: Path) -> tuple[int, int]:
 def _swap(work: Work, row: dict, new: Path, viewing: Path, file: Path):
     """The file itself comes last. If this stops halfway, its old mark keeps it on the list."""
     with work.busy:                             # nobody makes features from the old pictures now
+        os.replace(viewing, work.proxy_file(row["id"]))
         for f in work.made_from(row):
             f.unlink(missing_ok=True)
-        os.replace(viewing, work.proxy_file(row["id"]))
         os.replace(new, file)
         work.store.new_file(row["id"], fingerprint(file))
 

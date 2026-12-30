@@ -21,8 +21,9 @@ async function ask(path, method = "GET", body) {
 }
 
 // Run something, and show what went wrong in words instead of losing it in the console.
-const safely = (f) => async (...args) => {
-  try { say(""); await f(...args); } catch (e) { say(e.message); }
+// quiet: opening a part of the page must not wipe the message that sent you there.
+const safely = (f, quiet = false) => async (...args) => {
+  try { if (!quiet) say(""); await f(...args); } catch (e) { say(e.message); }
 };
 
 function make(tag, text, props = {}) {
@@ -57,8 +58,18 @@ function jump(t) {
 async function loadVideos() {
   const list = await ask("/videos");
   options($("video"), list.map((v) => [v.id, `${v.id}  ${v.path}${v.state === "ready" ? "" : `  (${v.state})`}`]));
-  if (!list.length) { say("No video yet. Choose one below the player."); $("add").open = true; }
+  if (!list.length) await firstStart();
   return list;
+}
+
+async function firstStart() {
+  const missing = (await ask("/computer")).filter((r) => !r.ok && (GET[r.name] || r.name === "ffmpeg"));
+  if (missing.length) {
+    $("computer").open = true;
+    return say("Welcome. First get what is missing. It is listed under This computer.");
+  }
+  say("No video yet. Choose one below the player.");
+  $("add").open = true;
 }
 
 async function loadJobs() {
@@ -529,7 +540,7 @@ $("bring-form").onsubmit = safely(async (e) => {
     await followWaiting();
   } finally { $("bring").disabled = false; }
 });
-$("add").ontoggle = safely(async () => { if ($("add").open) await followWaiting(); });
+$("add").ontoggle = safely(async () => { if ($("add").open) await followWaiting(); }, true);
 // ---- a phone on the same Wi-Fi ----
 function drawPhone(info) {
   $("phone-on").hidden = info.on;
@@ -565,8 +576,9 @@ async function followDownload(what, line) {
     const d = await ask(`/computer/${what}`);
     if (d.state === "failed") throw new Error(`${d.tell}. Click again to go on where it stopped`);
     if (d.state !== "working") return;
-    line.textContent = !d.total ? " Starting" : what === "copies" ? ` ${d.done} of ${d.total} videos`
+    const far = what === "copies" ? ` ${d.done} of ${d.total} videos`
       : ` ${(d.done / 1e9).toFixed(2)} of ${(d.total / 1e9).toFixed(2)} GB`;
+    line.replaceChildren(d.total ? make("progress", "", { max: 1, value: d.done / d.total }) : "", d.total ? far : " Starting");
     await new Promise((r) => setTimeout(r, 1000));
   }
 }
@@ -594,7 +606,7 @@ const drawComputer = safely(async () => {
     ask(`/computer/${what}`).then((d) => { if (d.state === "working") get(false)(); });
     return li;
   }));
-});
+}, true);
 $("computer").ontoggle = drawComputer;
 
 $("add-form").onsubmit = safely(async (e) => {
@@ -641,8 +653,8 @@ document.addEventListener("keydown", (e) => {
 
 $("who").value = localStorage.getItem("who") ?? "";
 await safely(async () => {
-  await loadVideos();
   await loadJobs();
+  await loadVideos();                       // on the very first start, its message counts
   useJob();
   await useVideo();
 })();

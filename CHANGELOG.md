@@ -22,6 +22,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - A new Excel sheet shows how far the program was off in each repeat of the exam.
 - The exam report says how well the error of each step is known, and names repeats that were found in a pause nobody labelled.
 - `stepclock blur-again`, and a button under **This computer**, find copies that an older version blurred and blur them again. All labels stay.
+- The window appears at once and says what the program is loading. On the first start, the page opens the list of what is missing, and downloads show a bar.
+- `stepclock paper` makes every table and figure of the planned paper from the saved results of the factory study.
 - The ready list names exam clips that show the same footage as a clip for learning.
 - Closing the program no longer stops the features for good. The next start goes on with them.
 - **Change steps** saves a new version of a step sheet.

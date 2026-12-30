@@ -25,6 +25,10 @@ GIVEN = ("plain average", "labelled means")
 METHODS = ("matching", "average of matches", "step model")      # one of them sits the exam
 
 
+# Videos under one of these names were drawn by a program. The paper marks their results.
+MADE_UP = ("made up", "synthetic")
+
+
 def split(factories):
     """Sort the codes by a fixed hash and cut the list, so nobody can pick favourites."""
     names = sorted({f.strip() for f in factories})
@@ -224,7 +228,10 @@ def evaluate(work, groups, part, rounds, commit, calibration=None, method=None):
                                 "excluded": excluded, "camera": [a["camera"], b["camera"]],
                                 "noise_floor": noise,
                                 "different_worker": a["worker"] != b["worker"]})
-    result = now | {"part": part, "runs": run_ids, "summary": aggregate(records), "jobs": records}
+    result = now | {"part": part, "runs": run_ids, "summary": aggregate(records), "jobs": records,
+                    "made_up": work.encoder == "tiny" or any(
+                        v["consent"].lower() in MADE_UP for _, _, a, b, _, _ in cases
+                        for v in (a, b))}
     if part == "calibrate":
         result |= {"ranges": _ranges(records), "method": method}
     if rules and calibration:

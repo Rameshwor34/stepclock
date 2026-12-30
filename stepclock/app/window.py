@@ -29,16 +29,23 @@ def possible() -> bool:
     return False
 
 
-def show(url: str, folder: Path, busy=lambda: False):
-    """Returns when the person closes the window. busy: does something still run?"""
+def show(url: str | None, folder: Path, busy=lambda: False, load=None, closed=None, html=None):
+    """Returns when the person closes the window. busy: does something still run?
+
+    html: what the window shows as long as load(window) runs, if there is no address yet.
+    closed: called when the window is gone.
+    """
     import webview
     webview.settings["ALLOW_DOWNLOADS"] = True      # the Excel sheet and the PDF
-    w = webview.create_window("Stepclock", url, width=1320, height=880, min_size=(520, 560),
-                              text_select=True, zoomable=True)
+    w = webview.create_window("Stepclock", url, html=html, width=1320, height=880,
+                              min_size=(520, 560), text_select=True, zoomable=True)
 
     def closing():
         w.confirm_close = busy()
     w.events.closing += closing
+    if closed:
+        w.events.closed += closed
     # The page remembers the initials of the person. They stay in the data folder.
-    webview.start(private_mode=False, storage_path=str(folder / "window"), icon=str(ICON),
+    webview.start(load and (lambda: load(w)), private_mode=False,
+                  storage_path=str(folder / "window"), icon=str(ICON),
                   localization={"global.quitConfirmation": STILL})

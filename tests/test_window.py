@@ -1,4 +1,5 @@
 """The program in its own window. GitHub's Windows computer opens the real one; here a stand-in."""
+import json
 import socket
 import subprocess
 import sys
@@ -24,21 +25,27 @@ def port():
 def webview(monkeypatch):
     """Stands in for pywebview: `start` returns when the person closes the window."""
     fake = types.SimpleNamespace(settings={"ALLOW_DOWNLOADS": False}, made=[], started=[],
-                                 while_open=lambda: None)
+                                 before_ready=lambda: None, while_open=lambda: None)
 
     class Event(list):
         def __iadd__(self, f):
             self.append(f)
             return self
 
-    def create_window(title, url, **k):
-        w = types.SimpleNamespace(title=title, url=url, confirm_close=False, options=k,
-                                  events=types.SimpleNamespace(closing=Event()))
+    def create_window(title, url=None, **k):
+        w = types.SimpleNamespace(title=title, url=url, confirm_close=False, options=k, said=[],
+                                  events=types.SimpleNamespace(closing=Event(), closed=Event()))
+        w.run_js, w.load_url = w.said.append, lambda url: setattr(w, "url", url)
+        w.destroy = lambda: setattr(w, "gone", True)
         fake.made.append(w)
         return w
 
-    def start(**k):
+    def start(func=None, **k):
         fake.started.append(k)
+        t = threading.Thread(target=func or (lambda: None))
+        t.start()
+        fake.before_ready()
+        t.join(30)
         fake.while_open()
         for f in fake.made[-1].events.closing:
             assert f() is not False         # that would forbid closing the window
@@ -65,6 +72,45 @@ def test_the_window_shows_the_page_and_closing_it_stops_the_program(tmp_path, po
     assert k["private_mode"] is False and Path(k["storage_path"]).is_relative_to(tmp_path)
     assert Path(k["icon"]).is_file()
     assert "js_api" not in w.options                        # the page gets no way into the computer
+
+
+def test_the_window_is_there_before_anything_slow_and_says_what_it_does(tmp_path, port, webview):
+    """Loading PyTorch takes many seconds the first time. Without a word, people click again."""
+    slow = [m for m in ("torch", "uvicorn", "numpy") if m in run_alone(
+        "import sys; import stepclock.cli, stepclock.app.opening; print(*sys.modules)").split()]
+    assert not slow, "these are loaded before the window can show anything"
+    assert app(tmp_path, port, "--window") == 0
+    [w] = webview.made
+    assert "Stepclock" in w.options["html"] and "http" not in w.options["html"]
+    said = [json.loads(s[s.index("=") + 1:].strip(" ;")) for s in w.said]
+    assert [s.split(".")[0] for s in said] == [
+        "Loading the program", "Opening your study", "Starting the page"]
+    assert w.url == f"http://127.0.0.1:{port}"
+
+
+def run_alone(code):
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          check=True).stdout
+
+
+def test_a_start_that_fails_closes_the_window_and_says_why(tmp_path, port, webview, monkeypatch,
+                                                           capsys):
+    monkeypatch.setattr(cli, "_work", lambda a: (_ for _ in ()).throw(OSError("no such disk")))
+    assert app(tmp_path, port, "--window") == 2
+    assert webview.made[0].gone and "no such disk" in capsys.readouterr().err
+    assert launch.running(port) is None
+
+
+def test_closing_the_window_while_it_loads_starts_nothing(tmp_path, port, webview, monkeypatch):
+    closed, real = threading.Event(), cli._work
+    monkeypatch.setattr(cli, "_work", lambda a: closed.wait(10) and real(a))
+
+    def close():
+        [f() for f in webview.made[0].events.closed]
+        closed.set()
+    webview.before_ready = close
+    assert app(tmp_path, port, "--window") == 0
+    assert launch.running(port) is None and webview.made[0].url is None
 
 
 def test_a_second_start_shows_the_program_that_runs_already(tmp_path, port, webview):

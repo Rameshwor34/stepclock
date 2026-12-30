@@ -449,3 +449,25 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** Labels are seconds, and the new copy has the same time stamps, so no label moves. The program checks that before it swaps the files. Everything made from the old pictures is made again: the viewing copy, the features and the contact sheets. The file itself is changed last. If the computer stops halfway, the old number is still in it, and the copy stays on the list.
 
 **Word to know: provenance.** The record of where something came from and what was done to it.
+
+## 41. The first ten seconds
+
+**What.** A double click shows the window at once. It says what it is loading, and then turns into the page. On the very first start, the page opens the list of what is still missing, and a download shows how far it is.
+
+**Why.** PyTorch takes many seconds to load. A program that shows nothing for that long looks broken, and people click again.
+
+**How it works.** The part that opens the window loads nothing slow, and a test checks that. The program loads next to it. If that fails, the window closes and a message says why. If you close the window while it loads, nothing starts behind your back.
+
+**Not covered.** The very first download of Python and PyTorch still shows in the black window of the installer, because without Python there is no program that could draw anything better. The new window was tested with a stand-in. GitHub's Windows computer will open the real one after the next push.
+
+**Word to know: perceived speed.** How fast something feels. Knowing what happens makes the same wait shorter.
+
+## 42. The paper as a program
+
+**What.** One command makes all tables and figures of the planned paper from the saved results.
+
+**Why.** Numbers that are copied by hand get mixed up, and nobody can check them later. A reader with the two files can now make every figure again and compare it.
+
+**How it works.** The program computes each number again from the results of each job. If one differs from what the study wrote down, it stops. To try it today, it draws the results of 25 factories at random. Such files carry "MADE-UP" in their name and in their text, and so does any result that does not say where its videos come from.
+
+**Word to know: reproducible.** Someone else gets the same result from the same data. It does not mean that the result is true, only that it can be checked.

@@ -10,9 +10,9 @@ stepclock/              the repository
     steps/    model.py  decode.py  dtw.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
     app/      api.py  work.py  again.py  db.py  export.py  pdf.py  guard.py  phone.py
-              launch.py  window.py  desktop.py  static/
+              opening.py  launch.py  window.py  desktop.py  static/
     a study   sheet.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
-    factories factories.py  two_people.py  selection.py
+    factories factories.py  two_people.py  selection.py  paper.py  paper_figures.py
     the rest  cli.py  demo.py  synthetic.py  licences.py
   packaging/windows/    the installer
   configs/jobs/         the step sheets
@@ -46,6 +46,10 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 **Slow repeats that come in runs.** The usual 95% range takes each repeat as new information. If slow ones follow slow ones, it is too narrow: in 4,000 made-up studies with a moderate link between neighbours, it held the truth 80 times in 100. The range is therefore made wider by what the neighbours have in common, and held it 92 times in 100 with 40 repeats. With 10 repeats the link is hard to see, and it was 87. See `like_before` in `metrics/timing.py`.
 
 **Copies know who blurred them.** Each blurred copy carries the number of the blur that made it. When the blur gets better, `stepclock blur-again` finds the older ones. A new copy keeps every time stamp, so labels, approval and exam stay, and the viewing copy and the features are made again.
+
+**The window comes first.** PyTorch takes many seconds to load. `opening.py` loads nothing slow, shows the window with the step it is at, and only then loads the program next to it.
+
+**The paper is built, not written.** `stepclock paper` makes every table and figure from two saved files. It computes the numbers again and stops if they differ from what the study wrote down. The same files give the same bytes. Results that do not say where they come from count as made-up, and then every file says so in its name and its text.
 
 **SQLite and plain JavaScript.** One user on one laptop needs no database server and no build step.
 

@@ -26,12 +26,12 @@ def shared(a, b) -> float:
         return 0.
     mean = (a.sum(0) + b.sum(0)) / (len(a) + len(b))
     a, b = _unit(a, mean), _unit(b, mean)
+    # Every shift at once. A mix of 64 columns is enough to find the best one, and much faster.
+    mix = np.random.default_rng(0).normal(size=(a.shape[1], 64))
+    p, q = a @ mix, b @ mix
     size = 1 << (len(a) + len(b) - 1).bit_length()
-    total = np.zeros(size)
-    for c in range(0, a.shape[1], 32):              # every shift at once, a few columns at a time
-        total += np.fft.irfft(np.fft.rfft(a[:, c:c + 32], size, axis=0)
-                              * np.conj(np.fft.rfft(b[:, c:c + 32], size, axis=0)), size,
-                              axis=0).sum(1)
+    total = np.fft.irfft((np.fft.rfft(p, size, axis=0)
+                          * np.conj(np.fft.rfft(q, size, axis=0))).sum(1), size)
     shift = np.arange(-len(b) + least, len(a) - least + 1)          # a[i + shift] meets b[i]
     long = np.minimum(len(a), len(b) + shift) - np.maximum(0, shift)
     s = int(shift[np.argmax(total[shift] / long)])

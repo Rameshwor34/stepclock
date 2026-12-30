@@ -12,10 +12,10 @@ const freePort = () => new Promise((done) => {
   const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); });
 });
 
-export async function start(python = [process.env.PYTHON ?? "python"]) {
+export async function start(python = [process.env.PYTHON ?? "python"], ...more) {
   const folder = mkdtempSync(join(tmpdir(), "stepclock-"));
   const [program, ...first] = python;
-  const server = spawn(program, [...first, "tests/page/serve.py", join(folder, "study"), String(await freePort())], { cwd: ROOT });
+  const server = spawn(program, [...first, "tests/page/serve.py", join(folder, "study"), String(await freePort()), ...more], { cwd: ROOT });
   let said = "";
   server.stderr.on("data", (d) => { said += d; });
   const gone = new Promise((done) => { server.on("exit", done); });

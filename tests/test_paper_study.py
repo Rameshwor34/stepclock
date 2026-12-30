@@ -157,6 +157,14 @@ def test_the_exam_reports_the_main_number_and_whether_the_ranges_hold(study, cal
     assert tests["method"] == "step model" and tests["claim"] and result["left_out"] == []
     assert len(tests["tests"]) == 5 and tests["tests"][0]["verdict"] in ("passed", "failed")
     json.dumps(clean(result), allow_nan=False)
+    # And the tables of the paper come out of the two files as they are saved.
+    from stepclock import paper
+    assert result["made_up"] and calibrated["made_up"]
+    files = work.root / "exam.json", work.root / "calibrate.json"
+    for f, r in zip(files, (result, calibrated)):
+        f.write_text(json.dumps(clean(r), allow_nan=False))
+    names = {f.name for f in paper.build(*files, work.root / "paper")}
+    assert {"MADE-UP-results.md", "MADE-UP-figure-labels.pdf"} <= names
     with pytest.raises(ValueError, match="before"):
         evaluate(work, groups, "exam", 15, "abc", calibration=saved)
 

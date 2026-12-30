@@ -157,6 +157,23 @@ def test_a_stop_in_the_middle_leaves_nothing_with_the_old_pictures_unlisted(stud
     assert again.old_copies(work) == [] and work.state(v) == "ready"
 
 
+def test_a_file_that_a_player_has_open_is_told_and_tried_later(study, monkeypatch):
+    work, v = study
+    file, real = work.raw / "a.blurred.mp4", again.os.replace
+
+    def held(a, b):
+        if b == file:
+            raise PermissionError(13, "used by another process")
+        return real(a, b)
+    monkeypatch.setattr(again.os, "replace", held)
+    with pytest.raises(ValueError, match="open somewhere"):
+        again.blur_again(work, file)
+    monkeypatch.setattr(again.os, "replace", real)
+    assert work.state(v) == "ready" and again.old_copies(work) == [file]
+    again.blur_again(work, file)
+    assert again.old_copies(work) == []
+
+
 def test_the_command_lists_them_first_and_changes_nothing(study, capsys, monkeypatch):
     work, _ = study
     file = work.raw / "a.blurred.mp4"

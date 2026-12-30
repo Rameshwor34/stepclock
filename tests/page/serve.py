@@ -14,11 +14,12 @@ from stepclock.sheet import load
 root, port = Path(sys.argv[1]), int(sys.argv[2])
 (root / "raw").mkdir(parents=True)
 work = Work(root, encoder="tiny")
-work.store.save_job(load("configs/jobs/made_up_box.yaml"))
-truth = draw(root / "raw" / "box.mp4", repeats=6, seed=4)
-video = work.add("raw/box.mp4", consent="made up", camera="fixed", factory="none", worker="w1")
-work.make_features(video)
-work.store.add_repeat(video, "made_up_box", truth[0], split="learn", who="AA")
+if sys.argv[3:] != ["empty"]:           # the very first start has neither
+    work.store.save_job(load("configs/jobs/made_up_box.yaml"))
+    truth = draw(root / "raw" / "box.mp4", repeats=6, seed=4)
+    video = work.add("raw/box.mp4", consent="made up", camera="fixed", factory="none", worker="w1")
+    work.make_features(video)
+    work.store.add_repeat(video, "made_up_box", truth[0], split="learn", who="AA")
 server = launch.server(work, port)
 
 
