@@ -86,6 +86,8 @@ stepclock blur D:\recordings\video.mp4
 
 Stepclock checks the model's SHA-256 against the OpenCV Zoo file pointer before use. It looks for faces in every frame and writes a silent copy to `data/raw/video.blurred.mp4`. The original stays where it was. Existing copies are never overwritten.
 
+When a newer version of Stepclock finds more faces, `stepclock blur-again` lists the copies that an older one made, and `--go` blurs them again. Labels and times stay.
+
 **Check the copy before importing it.** Watch the output, checking at least one frame each second and all entrances, turns and occlusions. The detection count cannot tell you how many faces were missed. Discard unsafe copies. Only **Add a video** on the page blurs by itself. The commands `add` and `scout` do not, so only pass reviewed footage to them. Keep track of originals, unregistered copies, contact sheets and exports separately because `forget` cannot remove them.
 
 ## Use it on a job
@@ -132,7 +134,7 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 - **An engineer decides.** The program never guesses the rating, and every sheet is a draft until a person approves it. A later correction makes it a draft again.
 - **Corrections add, they do not replace.** The old value of an edge always stays. You can remove a whole label that you made by mistake, but none that belongs to an opened exam.
 - **The exam is honest.** Exam labels must be made before a model runs, and the exam opens once. The command line can be told to go on anyway, and then the report says so.
-- **Consent comes first.** No video goes in without a consent number, and `stepclock forget C-001` removes registered video files and their associated study data.
+- **Consent comes first.** No video goes in without a consent number, and `stepclock forget C-001` removes its registered videos with their labels, features, contact sheets and every model that learned from them. It reaches only the data folder.
 - **It stays on the laptop.** The server only answers the same computer, and nothing is uploaded. The one exception is off until you switch it on: a phone on the same Wi-Fi may send a video to the laptop. See [SECURITY.md](SECURITY.md).
 
 ## Tests

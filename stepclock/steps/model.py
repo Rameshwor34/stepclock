@@ -58,6 +58,8 @@ class StepModel:
     def train(cls, runs, steps: int, required=None, tune=(), rounds=300, seed=0, dev="cpu",
               trained_on=(), augment=False):
         """runs and tune are lists of (features, one label for each row)."""
+        if steps < 2:       # one repeat after the other would look like a single long one
+            raise ValueError("the step model needs at least two steps. Time this job by matching")
         runs = [_crop(x, y) for x, y in runs if (np.asarray(y) != UNKNOWN).any()]
         tune = [_crop(x, y) for x, y in tune if (np.asarray(y) != UNKNOWN).any()]
         if not runs:

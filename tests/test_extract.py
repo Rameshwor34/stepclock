@@ -35,7 +35,7 @@ def test_frames_can_start_in_the_middle(ffmpeg_video):
 def test_a_broken_file_is_an_error_and_not_an_empty_answer(tmp_path):
     bad = tmp_path / "x.mp4"
     bad.write_bytes(b"no video")
-    with pytest.raises(RuntimeError, match="x.mp4"):
+    with pytest.raises(ValueError, match="x.mp4"):
         list(frames(bad))
 
 
@@ -48,6 +48,7 @@ def test_a_talkative_ffmpeg_does_not_block_the_reading(tmp_path, monkeypatch):
     real = extract.subprocess.Popen
     monkeypatch.setattr(extract.subprocess, "Popen",
                         lambda cmd, **k: real([sys.executable, str(script)], **k))
+    monkeypatch.setattr(extract, "begins", lambda path: 0)
     got = []
     t = threading.Thread(target=lambda: got.extend(frames("x")), daemon=True)
     t.start()

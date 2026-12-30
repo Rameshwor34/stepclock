@@ -557,14 +557,16 @@ $("phone").ontoggle = safely(async () => {
 
 // What the program can download by itself, with one click of the person at the page.
 const GET = { weights: ["weights", "Get the video model (5.2 GB, from Meta)"],
-  "face detector": ["detector", "Get the face detector (0.2 MB)"] };
+  "face detector": ["detector", "Get the face detector (0.2 MB)"],
+  "blurred copies": ["copies", "Blur them again (all labels stay)"] };
 
 async function followDownload(what, line) {
   for (;;) {
     const d = await ask(`/computer/${what}`);
     if (d.state === "failed") throw new Error(`${d.tell}. Click again to go on where it stopped`);
     if (d.state !== "working") return;
-    line.textContent = d.total ? ` ${(d.done / 1e9).toFixed(2)} of ${(d.total / 1e9).toFixed(2)} GB` : " Starting";
+    line.textContent = !d.total ? " Starting" : what === "copies" ? ` ${d.done} of ${d.total} videos`
+      : ` ${(d.done / 1e9).toFixed(2)} of ${(d.total / 1e9).toFixed(2)} GB`;
     await new Promise((r) => setTimeout(r, 1000));
   }
 }

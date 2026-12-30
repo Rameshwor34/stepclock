@@ -18,7 +18,7 @@ from ..features import weights as model_files
 from ..features.extract import encoder, extract_video
 from ..ingest import blur
 from ..ingest.cut import make_proxy
-from ..ingest.probe import probe
+from ..ingest.probe import frame_times, probe
 from ..repeats import Repeat, to_path
 from ..steps.dtw import Warp
 from ..steps.model import StepModel
@@ -41,15 +41,17 @@ def git_commit() -> str | None:
         return None
 
 
-def _long(f):
+def _alone(f):
+    """Learning and the exam. Two at once would mix their guesses, or open one exam twice."""
     @functools.wraps(f)
-    def counted(self, *args, **kwargs):
-        self.long += 1
+    def one(self, *args, **kwargs):
+        if not self.long.acquire(blocking=False):
+            raise ValueError("learning or an exam is running already. Wait until it is done")
         try:
             return f(self, *args, **kwargs)
         finally:
-            self.long -= 1
-    return counted
+            self.long.release()
+    return one
 
 
 class Work:
@@ -62,10 +64,10 @@ class Work:
         self.store = Store(self.root / "labels" / "stepclock.sqlite")
         self.encoder, self.weights, self.dev, self.batch = encoder, weights, dev, batch
         self.net, self.busy = None, threading.Lock()
-        self.long = 0                                       # learning and exams that run now
+        self.long = threading.Lock()                        # held by learning and by an exam
         self.errors: dict[int, str] = {}
         self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
-                        for what in ("weights", "detector")}
+                        for what in ("weights", "detector", "copies")}
         self.arriving: dict[str, tuple[str, str]] = {}      # file name: (state, what to say)
 
     # ---- files ----
@@ -83,10 +85,36 @@ class Work:
     def feature_file(self, video: int) -> Path:
         return self.feat / f"v{video:04d}.{self.encoder}.npy"
 
+    def made_from(self, v: dict) -> list[Path]:
+        """Features, and what was made to look for a good job."""
+        scout = self.root / "scout"
+        return [*self.feat.glob(f"v{v['id']:04d}.*"), scout / f"{Path(v['path']).stem}.jpg",
+                *scout.glob(f"{v['sha256'][:24]}*")]
+
     def files_of(self, v: dict) -> list[Path]:
-        """Everything on disk that came from one video."""
-        return [self.root / v["path"], self.proxy_file(v["id"]),
-                *self.feat.glob(f"v{v['id']:04d}.*")]
+        """Everything in the data folder that came from one video, or that learned from it."""
+        return [self.root / v["path"], self.proxy_file(v["id"]), *self.made_from(v),
+                *(f for f in self.runs.glob("*.pt") if self._learned_from(f, v["consent"]))]
+
+    @staticmethod
+    def _learned_from(model: Path, consent: str) -> bool:
+        try:
+            return consent in StepModel.load(model).trained_on
+        except Exception:           # nobody can say who is in a broken file, so it goes too
+            return True
+
+    def go_on(self):
+        """Closing the program stops the work on the features. The next start goes on with it."""
+        for v in self.store.videos():
+            if v["id"] not in self.errors and not self.feature_file(v["id"]).exists():
+                self.try_features(v["id"])
+
+    def try_features(self, video: int):
+        self.errors.pop(video, None)
+        try:
+            self.make_features(video)
+        except Exception as e:                  # shown on the page, next to the video
+            self.errors[video] = str(e) or type(e).__name__
 
     def computer(self) -> list[tuple[str, bool, str]]:
         from ..features.bench import doctor
@@ -94,9 +122,13 @@ class Work:
                 if r[0] != "weights" or self.encoder != "tiny"]     # tiny has nothing to load
         try:
             blur.detector(DETECTOR)
-            return [*rows, ("face detector", True, "ready")]
+            rows.append(("face detector", True, "ready"))
         except ValueError as e:
-            return [*rows, ("face detector", False, str(e))]
+            rows.append(("face detector", False, str(e)))
+        from .again import old_copies
+        old = len(old_copies(self))
+        return [*rows, ("blurred copies", not old, f"{old} came from an older version, which "
+                        "missed more faces. Do not share them" if old else "made by this version")]
 
     def order(self, what: str):
         """Mark a download as begun. Two at the same time would write into one file."""
@@ -110,9 +142,15 @@ class Work:
             if what == "weights":
                 self.weights = model_files.get(
                     self.encoder, lambda done, total: row.update(done=done, total=total or 0))
+            elif what == "copies":
+                from .again import all_again
+                all_again(self, lambda done, total: row.update(done=done, total=total))
             else:
                 blur.fetch_detector(DETECTOR)
             row["state"] = "ready"
+            if what == "weights":
+                self.errors.clear()             # the videos that had to wait for the model
+                self.go_on()
         except Exception as e:                  # shown on the page
             row.update(state="failed", tell=str(e) or type(e).__name__)
 
@@ -173,17 +211,34 @@ class Work:
 
     # ---- from a file to features ----
     def add(self, path, *, consent, camera, factory, worker, delete_after=None) -> int:
+        """The copy comes first. If that fails, nothing is in the study, and one can try again."""
         full = self.raw_path(path)
         p = probe(full)
-        id_ = self.store.add_video(
-            path=full.relative_to(self.root).as_posix(), sha256=p.sha256, fps=p.fps,
-            seconds=p.seconds, camera=camera, factory=factory, worker=worker, consent=consent,
-            delete_after=delete_after)
+        self.store.new_to_study(p.sha256)
+        copy = self.proxy / f"{uuid4().hex}.mp4"
         try:
-            make_proxy(full, self.proxy_file(id_))
-        except subprocess.CalledProcessError as e:
-            self.errors[id_] = f"ffmpeg could not make the viewing copy: {e}"
+            self.viewing_copy(full, copy)
+            id_ = self.store.add_video(
+                path=full.relative_to(self.root).as_posix(), sha256=p.sha256, fps=p.fps,
+                seconds=p.seconds, camera=camera, factory=factory, worker=worker,
+                consent=consent, delete_after=delete_after)
+            os.replace(copy, self.proxy_file(id_))
+        finally:
+            copy.unlink(missing_ok=True)
         return id_
+
+    @staticmethod
+    def viewing_copy(source: Path, copy: Path):
+        try:
+            make_proxy(source, copy)
+        except subprocess.CalledProcessError as e:
+            raise ValueError(f"ffmpeg could not make the viewing copy of {source.name}. Is there "
+                             "enough free space?") from e
+        there, all_ = len(frame_times(copy)), len(frame_times(source))
+        # Where pictures are missing, the last good one would stand still, and that gets timed.
+        if there < .99 * all_:
+            raise ValueError(f"{all_ - there} of {all_} pictures of {source.name} are damaged. "
+                             "Copy the video again")
 
     def make_features(self, video: int, tell=lambda text: None) -> Path:
         out = self.feature_file(video)
@@ -220,24 +275,25 @@ class Work:
 
     def at_work(self) -> bool:
         """Would closing the program now lose something?"""
-        return (self.long > 0 or self.busy.locked()
+        return (self.long.locked() or self.busy.locked()
                 or any(g["state"] == "working" for g in self.getting.values())
                 or any(state == "blurring" for state, _ in self.arriving.values()))
 
-    @_long
     def _exam_of(self, job: str) -> dict | None:
         """The scores of the last exam of this very step sheet."""
         version = self.store.job(job).version
         return next((r["scores"] for r in reversed(self.store.runs(job))
                      if r["kind"] == "exam" and r["scores"] and r["version"] == version), None)
 
+    @_alone
     def learn(self, job: str, method=None, rounds=300, videos=None) -> dict:
         """Train on every approved repeat outside the exam, then time the rest of the videos.
 
         method: if left out, the one that the exam tested. Another one has an unknown error.
         """
-        method = method or (self._exam_of(job) or {}).get("method", "step model")
         sheet = self.store.job(job)
+        usual = "step model" if len(sheet.steps) > 1 else "matching"
+        method = method or (self._exam_of(job) or {}).get("method", usual)
         learn, tune = self._labelled(job, "learn", "work"), self._labelled(job, "tune")
         if not learn:
             raise ValueError("label some repeats first, with the split 'learn'")
@@ -257,7 +313,7 @@ class Work:
                                              "encoder": self.encoder}, ids,
                                  git_commit(), file)
         if method != "matching":
-            model.save(self.runs / f"{job}.run{run:04d}.pt", self.sources(learn))
+            model.save(self.runs / f"{job}.run{run:04d}.pt", self.sources(learn | tune))
         found = 0
         for v in timed:
             self.store.clear_guesses(v, job)
@@ -286,14 +342,14 @@ class Work:
         from ..ready import ready
         return ready(self, job)
 
-    @_long
+    @_alone
     def exam(self, job: str, rounds=300, allow_seen=False, anyway=False) -> str:
         """The one-time exam. anyway: open it although something of the plan is missing."""
         sheet = self.store.job(job)
         late = self.store.exam_seen_by_a_model(job)
         if late and not allow_seen:
-            raise ValueError(f"{len(late)} exam repeats were labelled after a model had run. Such "
-                             "labels are not blind. Label new ones, or allow it and say so")
+            raise ValueError(f"{len(late)} exam repeats were labelled or moved after a model ran. "
+                             "Such labels are not blind. Label new ones, or allow it and say so")
         parts = {s: self._labelled(job, s) for s in ("learn", "tune", "exam")}
         if not parts["exam"]:
             raise ValueError("there are no exam repeats yet")
@@ -304,9 +360,11 @@ class Work:
                              + ". ".join(lacking))
         videos = [{"x": self.x(v)} | {s: p.get(v, []) for s, p in parts.items()}
                   for v in sorted(set().union(*parts.values()))]
-        opened = []
+        read = [i for i, _ in self.store.repeats(None, job, split="exam", approved=1)]
+        again = any(self.store.unfinished(r) for r in self.store.runs(job))
+        opened: list[int] = []
         result = exams.run(videos, sheet, rounds, self.dev,
-                           before_exam=lambda: opened.append(self.store.open_exam(job)))
+                           before_exam=lambda: opened.append(self.store.open_exam(job, read)))
         text = exams.report(result, sheet, self.store.noise_floor(job))
         text += f"\nFeatures: {self.encoder}. Code: {git_commit() or f'version {__version__}'}.\n"
         if self.encoder == "tiny":
@@ -314,7 +372,9 @@ class Work:
         if lacking:
             text += f"**Opened although this was missing:** {'. '.join(lacking)}.\n"
         if late:
-            text += f"**{len(late)} exam labels were made after a model had run.**\n"
+            text += f"**{len(late)} exam labels were made or moved after a model had run.**\n"
+        if again:
+            text += "An earlier try stopped before it had a result. Nobody saw anything of it.\n"
         s = result["exam"][result["chosen"]]
         self.store.finish_exam(opened[0], {
             "method": result["chosen"], "verdict": result["verdict"], "encoder": self.encoder,

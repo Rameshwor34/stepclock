@@ -9,6 +9,12 @@ import numpy as np
 from . import download
 from .probe import fingerprint
 
+# Raise VERSION when a change finds or hides faces differently. Each copy carries the number, so
+# `stepclock blur-again` can find the older ones. LOOKS is a checksum of the two functions below:
+# a test fails when they change and the number does not.
+VERSION = 1
+LOOKS = "b8f8d5de7da0"
+MARK = "Stepclock blur "
 YUNET = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 YUNET_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
              "face_detection_yunet/face_detection_yunet_2023mar.onnx")
@@ -48,6 +54,13 @@ def obscure(image, boxes):
         face[:] = cv2.resize(cv2.GaussianBlur(small, (5, 5), 1), (right - left, bottom - top))
 
 
+def made_by(path) -> int:
+    """Which version blurred this copy. 0: before the copies carried a number."""
+    with av.open(str(path)) as f:
+        said = f.metadata.get("comment", "")
+    return int(said.removeprefix(MARK)) if said.startswith(MARK) else 0
+
+
 def blur_video(src, dst, model):
     """Decode one frame at a time. Only redacted frames reach the new file."""
     detect = detector(model)
@@ -60,6 +73,7 @@ def blur_video(src, dst, model):
         handle = dst.open("xb")
         try:
             with handle, av.open(handle, "w", format="mp4") as output:
+                output.metadata["comment"] = f"{MARK}{VERSION}"
                 return _encode(source.decode(video), output, video.average_rate, detect)
         except BaseException:
             dst.unlink(missing_ok=True)

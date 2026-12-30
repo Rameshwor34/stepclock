@@ -19,7 +19,8 @@ def study(tmp_path):
     for i in (1, 2):
         v = work.store.add_video(path=f"{i}.mp4", sha256=str(i), fps=30, seconds=len(x) / 7.5,
                                  camera="fixed", factory="f1", worker="w1", consent="synthetic")
-        np.save(work.feature_file(v), x)
+        noise = np.random.default_rng(i).normal(size=x.shape).astype(np.float32)
+        np.save(work.feature_file(v), x + .6 * noise)       # not the same footage twice
     return work, truth
 
 
@@ -34,7 +35,8 @@ def full(work, truth, wobble=.02, round_two=.02):
     label(work, 1, truth[:10], "learn", wobble)
     label(work, 1, truth[10:15], "tune", wobble)
     label(work, 2, truth[5:25], "exam", wobble)
-    label(work, 2, truth[5:15], "exam", round_two, round=2)
+    # Every other one, so that a large wobble does not push one repeat into the next.
+    label(work, 2, truth[5:25:2], "exam", round_two, round=2)
 
 
 def row(work, name):
@@ -177,8 +179,9 @@ def test_a_clip_that_no_model_timed_gives_new_blind_labels(study):
     label(work, 1, truth[:10], "learn")
     work.learn(JOB, method="matching")
     x = np.load(work.feature_file(1))
-    v = work.store.add_video(path="new.mp4", sha256="new", fps=30, seconds=300, camera="fixed",
-                             factory="f1", worker="w1", consent="synthetic")
+    x += np.random.default_rng(3).normal(size=x.shape).astype(np.float32)
+    v = work.store.add_video(path="new.mp4", sha256="new", fps=30, seconds=len(x) / 7.5,
+                             camera="fixed", factory="f1", worker="w1", consent="synthetic")
     np.save(work.feature_file(v), x)
     label(work, v, truth[:20], "exam")
     assert row(work, "Exam labelled before a model timed the clip")["ok"]

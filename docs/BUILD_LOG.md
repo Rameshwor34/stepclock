@@ -422,3 +422,30 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Found on the way.** When the program found a repeat in a long pause between two exam repeats, the exam left it out without a word. The report now names it.
 
 **Word to know: threshold effect.** A rule with a sharp limit can work well on one side and fail right behind it. Tests on one side never show that.
+
+## 39. The strict reviewer
+
+**What.** We read the whole program as someone would who wants to reject it, and wrote down every way in which a result could be wrong without anyone noticing. Each suspicion became a test before anything was repaired. More than 30 of these tests failed.
+
+**Why.** A tool for measuring has to be harder on itself than its users will be.
+
+**What we found.** Four kinds of fault, one example each:
+
+- *Time.* If the sound of a video starts before its picture, labels and features used two different clocks.
+- *Exam.* The methods never saw the exam's labels, but its pictures helped to set the centre of all features. They are cut off now.
+- *Counting.* A second click saved the same repeat twice, and it counted twice in the standard time.
+- *Statistics.* Slow repeats often follow slow ones. The usual range does not know this, and was too narrow.
+
+**What we could not check.** Whether two clips show the same footage is decided by a limit that we measured on made-up videos. Real clips may need another one.
+
+**Word to know: data leakage.** Something from the test reaches the learning, by a way nobody thought of. The result then looks better than it is.
+
+## 40. Blurring again
+
+**What.** Every blurred copy now carries the number of the blur that made it. One command, or one click, finds the older copies and blurs them again.
+
+**Why.** The first blur missed large faces close to the camera. Copies that were already in a study kept showing them.
+
+**How it works.** Labels are seconds, and the new copy has the same time stamps, so no label moves. The program checks that before it swaps the files. Everything made from the old pictures is made again: the viewing copy, the features and the contact sheets. The file itself is changed last. If the computer stops halfway, the old number is still in it, and the copy stays on the list.
+
+**Word to know: provenance.** The record of where something came from and what was done to it.

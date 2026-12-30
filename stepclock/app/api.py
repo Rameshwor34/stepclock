@@ -2,7 +2,9 @@
 import io
 import mimetypes
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Thread
 from typing import Annotated, Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
@@ -71,8 +73,13 @@ class Revision(Approval):
 
 
 def make_app(work: Work) -> FastAPI:
+    @asynccontextmanager
+    async def goes_on(_):
+        Thread(target=work.go_on, daemon=True).start()
+        yield
+
     # Without the usual help pages: they load their code from the internet.
-    app = FastAPI(title="Stepclock", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Stepclock", docs_url=None, redoc_url=None, lifespan=goes_on)
 
     @app.middleware("http")
     async def guard(request, answer):
@@ -99,12 +106,6 @@ def make_app(work: Work) -> FastAPI:
     async def missing(_, e):
         return Response(detail(e.args[0]), 404, media_type="application/json")
 
-    def in_background(video):
-        try:
-            work.make_features(video)
-        except Exception as e:                  # shown on the page, next to the video
-            work.errors[video] = str(e)
-
     @app.get("/about")
     def about():
         return {"program": "Stepclock", "version": __version__}
@@ -115,14 +116,14 @@ def make_app(work: Work) -> FastAPI:
         return [{"name": name, "ok": bool(ok), "tell": tell} for name, ok, tell in work.computer()]
 
     @app.post("/computer/{what}")
-    def get_it(what: Literal["weights", "detector"], later: BackgroundTasks):
-        """Download what is missing, on the order of the person at the page."""
+    def get_it(what: Literal["weights", "detector", "copies"], later: BackgroundTasks):
+        """Download what is missing, or blur old copies again, on the order of the person."""
         work.order(what)
         later.add_task(work.get, what)
         return work.getting[what]
 
     @app.get("/computer/{what}")
-    def how_far(what: Literal["weights", "detector"]):
+    def how_far(what: Literal["weights", "detector", "copies"]):
         return work.getting[what]
 
     @app.get("/phone")
@@ -177,7 +178,7 @@ def make_app(work: Work) -> FastAPI:
     @app.post("/videos")
     def add_video(v: NewVideo, later: BackgroundTasks):
         id_ = work.add(v.path, **v.model_dump(exclude={"path"}))
-        later.add_task(in_background, id_)
+        later.add_task(work.try_features, id_)
         return {"id": id_}
 
     @app.get("/videos")

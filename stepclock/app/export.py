@@ -7,14 +7,14 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
-from ..metrics.timing import standard_time, summary, time_error
+from ..metrics.timing import like_before, standard_time, summary, time_error
 from ..sheet import JobSheet
 
 BOLD, INPUT = Font(name="Calibri", bold=True), PatternFill("solid", fgColor="E8F0FE")
 HEAD, AMBER = PatternFill("solid", fgColor="E7ECE9"), PatternFill("solid", bgColor="FCE8C5")
 COLUMNS = ["Step", "Name", "Repeats", "Mean, s", "Median, s", "Spread, %", "Repeats needed",
            "Rating", "Allowance", "Standard time, s", "Timed by the program", "Constant error, s",
-           "Within, ± s"]
+           "Within, ± s", "Like the one before"]
 NO_ERRORS: dict[str, Any] = {"offs": None, "share": {}, "why": None}
 UNKNOWN = "not tested"
 
@@ -33,9 +33,9 @@ def _safe(text) -> str:
     return " " + text if text.startswith("=") else text
 
 
-def _observed(normal, step) -> list[float]:
-    """The same hundredths of a second as the cells of the Excel sheet."""
-    return [round(t[step], 2) for t in (r.step_times() for r in normal) if step in t]
+def _cells(normal, step) -> list[float | None]:
+    """The same hundredths of a second as in the Excel sheet. None: this step was left out."""
+    return [round(t[step], 2) if step in t else None for t in (r.step_times() for r in normal)]
 
 
 def _offs(errors, step) -> list[float]:
@@ -50,15 +50,17 @@ def step_statistics(sheet, normal, errors=None):
     errors = errors or NO_ERRORS
     results = []
     for step in sheet.steps:
-        values = _observed(normal, step.id)
+        cells = _cells(normal, step.id)
+        values = [t for t in cells if t is not None]
         share = errors["share"].get(step.id, 0.0)
         stats: dict[str, Any] = {"n": len(values), "mean": None, "median": None, "spread_pct": None,
                                  "needed": None, "standard": None, "range": None,
-                                 "constant": None, "by_program_pct": 100 * share}
+                                 "constant": None, "by_program_pct": 100 * share,
+                                 "like_before": like_before(cells)}
         if values:
             stats.update(summary(values) if sum(values) else {"mean": 0., "median": 0.})
             stats["standard"] = standard_time(stats["mean"])
-            stats |= _error(values, _offs(errors, step.id), share)
+            stats |= _error(cells, _offs(errors, step.id), share)
         results.append({"id": step.id, "name": step.name, **stats})
     return results
 
@@ -88,7 +90,7 @@ def whole_repeat(sheet, normal, errors=None) -> dict:
         return out | {"range": sum(s["range"] for s in timed)}
     ids = [s.id for s in sheet.steps]
     share = errors["share"]
-    total = [sum(v) for v in zip(*(_observed(normal, k) for k in ids))]
+    total = [sum(v) for v in zip(*(_cells(normal, k) for k in ids))]
     offs = [sum(share.get(k, 0.0) * o for k, o in zip(ids, v))
             for v in zip(*(_offs(errors, k) for k in ids))]
     return out | {"range": _error(total, offs, float(any(share.values())))["range"]}
@@ -145,9 +147,10 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     one["A5"] = ("Type the rating and the allowance in the blue cells. Amber means too few repeats "
                  "for a mean within 5%.")
     one["A6"] = ("Within: the true standard time of the people filmed lies in this range with 95% "
-                 "confidence, if your rating is right."
+                 "confidence, if your rating is right. It is wider when slow repeats come in runs, "
+                 "which the last column shows from 0 to 0.9."
                  + (f" Not tested: {_safe(errors['why'])}." if errors["why"] else ""))
-    _head(one, 7, COLUMNS, [7, 26, 10, 10, 10, 10, 11, 9, 11, 12, 11, 11, 11])
+    _head(one, 7, COLUMNS, [7, 26, 10, 10, 10, 10, 11, 9, 11, 12, 11, 11, 11, 11])
     for n, s in enumerate(sheet.steps, 8):
         c = letter(3 + s.id)
         cells = f"'Every repeat'!${c}$2:${c}${max(last, 2)}"
@@ -159,10 +162,11 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
                 f'=IF(C{n}>1,ROUNDUP((1.96*F{n}/5)^2,0),"")', 1.0, .12,
                 f'=IF(C{n}>0,D{n}*H{n}*(1+I{n}),"")', errors["share"].get(s.id, 0.0),
                 f"=AVERAGE({off})" if offs else "",
-                _within(n, cells, off, len(offs), errors["share"].get(s.id, 0.0))], 1):
+                _within(n, cells, off, len(offs), errors["share"].get(s.id, 0.0)),
+                _like_before(c, last)], 1):
             one.cell(n, k, value)
         for k, form in {4: "0.00", 5: "0.00", 6: "0.0", 8: "0.00", 9: "0%", 10: "0.00",
-                        11: "0%", 12: "+0.00;-0.00", 13: "0.00"}.items():
+                        11: "0%", 12: "+0.00;-0.00", 13: "0.00", 14: "0.00"}.items():
             one.cell(n, k).number_format = form
         one.cell(n, 8).fill = one.cell(n, 9).fill = INPUT
     end = 7 + len(sheet.steps)
@@ -173,7 +177,10 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
     cell = one.cell(end + 1, 13, _within_total(sheet, [r for _, r in normal], errors, len(offs),
                                                last, end))
     cell.font, cell.number_format = BOLD, "0.00"
-    one.conditional_formatting.add(f"A8:M{end}", FormulaRule(
+    if _complete(sheet, [r for _, r in normal]):
+        one.cell(end + 1, 14, _like_before(letter(4 + len(sheet.steps)), last)
+                 ).number_format = "0.00"
+    one.conditional_formatting.add(f"A8:N{end}", FormulaRule(
         formula=["AND(ISNUMBER($G8),$C8<$G8)"], fill=AMBER))
     if left_out:
         one.cell(end + 3, 1, f"{len(left_out)} odd or unfinished repeats are not in the means. "
@@ -201,6 +208,21 @@ def _weighed(sheet, row, before, share=None) -> str:
     return "=" + "+".join(f"{letter(before + s.id)}{row}*{weight(7 + s.id)}" for s in sheet.steps)
 
 
+def _like_before(column, last) -> str:
+    """How much a repeat resembles the one before it, as in metrics/timing.py."""
+    if last < 3:
+        return ""
+    def cells(a, b):
+        return f"'Every repeat'!${column}${a}:${column}${b}"
+    x, y, every = cells(2, last - 1), cells(3, last), cells(2, last)
+    return (f'=IFERROR(MAX(0,MIN(0.9,SUMPRODUCT(({x}<>"")*({y}<>"")*({x}-AVERAGE({every}))'
+            f'*({y}-AVERAGE({every})))/DEVSQ({every}))),0)')
+
+
+def _wider(row) -> str:
+    return f"*SQRT((1+N{row})/(1-N{row}))"
+
+
 def _half(cells) -> str:
     """Half of the 95% range of a mean, as in metrics/timing.py."""
     return f"TINV(0.05,COUNT({cells})-1)*STDEV({cells})/SQRT(COUNT({cells}))"
@@ -208,10 +230,10 @@ def _half(cells) -> str:
 
 def _within(n, cells, off, tested, share) -> str:
     if not share:
-        return f'=IF(C{n}>1,H{n}*(1+I{n})*{_half(cells)},"")'
+        return f'=IF(C{n}>1,H{n}*(1+I{n})*{_half(cells)}{_wider(n)},"")'
     if tested < 2:
         return UNKNOWN
-    return (f'=IF(C{n}>1,H{n}*(1+I{n})*(K{n}*ABS(L{n})+SQRT(({_half(cells)})^2'
+    return (f'=IF(C{n}>1,H{n}*(1+I{n})*(K{n}*ABS(L{n})+SQRT(({_half(cells)}{_wider(n)})^2'
             f'+(K{n}*{_half(off)})^2)),"")')
 
 
@@ -225,10 +247,10 @@ def _within_total(sheet, normal, errors, tested, last, end) -> str:
     c = letter(4 + len(sheet.steps))
     times = f"'Every repeat'!${c}$2:${c}${last}"
     if not any(errors["share"].values()):
-        return "=" + _half(times)
+        return "=" + _half(times) + _wider(end + 1)
     c = letter(2 + len(sheet.steps))
     off = f"'Errors in the exam'!${c}$2:${c}${tested + 1}"
-    return f"=ABS(AVERAGE({off}))+SQRT(({_half(times)})^2+({_half(off)})^2)"
+    return f"=ABS(AVERAGE({off}))+SQRT(({_half(times)}{_wider(end + 1)})^2+({_half(off)})^2)"
 
 
 def _step_fact(sheet, exam):
@@ -240,9 +262,9 @@ def _step_fact(sheet, exam):
     return [("Step time that was most wrong in the exam", f"{sheet.names[k]}, {off[k]:+.0f}%")]
 
 
-RANGE = ("The spread between the repeats, the constant error of the program in the exam, and how "
-         "well the exam knows that error. Not in it: other people, another camera, another day, "
-         "your rating, and the person who made the labels")
+RANGE = ("The spread between the repeats, more where slow ones come in runs, the constant error "
+         "of the program in the exam, and how well the exam knows that error. Not in it: other "
+         "people, another camera, another day, your rating, and the person who made the labels")
 
 
 def method_facts(sheet, method, approved_by):

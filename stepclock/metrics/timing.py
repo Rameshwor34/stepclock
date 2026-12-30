@@ -23,6 +23,21 @@ def standard_time(observed: float, rating=1.0, allowance=.12) -> float:
     return observed * rating * (1 + allowance)
 
 
+def like_before(times) -> float:
+    """From 0 to 0.9: how much a repeat resembles the one before it, in how slow it is.
+
+    The usual range takes each repeat as new information. Where slow ones come in runs, 40 repeats
+    say as much as 10, and the usual range is too narrow. None marks a repeat without this step.
+    """
+    known = [t for t in times if t is not None]
+    if len(known) < 2 or not np.ptp(known):
+        return 0.
+    mean = float(np.mean(known))
+    pairs = sum((a - mean) * (b - mean) for a, b in zip(times, times[1:])
+                if a is not None and b is not None)
+    return float(min(.9, max(0., pairs / sum((t - mean) ** 2 for t in known))))
+
+
 def _half(values) -> float:
     """Half of the 95% range of a mean."""
     return t975(len(values) - 1) * float(np.std(values, ddof=1)) / math.sqrt(len(values))
@@ -38,15 +53,18 @@ def time_error(times, offs=None, share=0.0) -> dict:
     already, the random error of the program included, so it is not added again. An error that is
     always the same stays, however many repeats there are. It is known from the exam only, so its
     own uncertainty counts too. None means that nobody tested it, which is not the same as zero.
+    times holds None where a repeat left this step out.
     """
+    runs = like_before(times)
+    wider, times = math.sqrt((1 + runs) / (1 - runs)), [t for t in times if t is not None]
     offs = [] if offs is None else list(offs)
     constant = float(np.mean(offs)) if offs else None
     if len(times) < 2 or (share and len(offs) < 2):
         return {"constant": constant, "range": None}
     if constant is None or not share:
-        return {"constant": constant, "range": _half(times)}
+        return {"constant": constant, "range": wider * _half(times)}
     return {"constant": constant, "range": share * abs(constant)
-            + math.hypot(_half(times), share * _half(offs))}
+            + math.hypot(wider * _half(times), share * _half(offs))}
 
 
 def summary(times) -> dict:

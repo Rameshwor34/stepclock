@@ -9,9 +9,9 @@ stepclock/              the repository
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
     steps/    model.py  decode.py  dtw.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
-    app/      api.py  work.py  db.py  export.py  pdf.py  guard.py  phone.py
+    app/      api.py  work.py  again.py  db.py  export.py  pdf.py  guard.py  phone.py
               launch.py  window.py  desktop.py  static/
-    a study   sheet.py  repeats.py  labels.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
+    a study   sheet.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
     factories factories.py  two_people.py  selection.py
     the rest  cli.py  demo.py  synthetic.py  licences.py
   packaging/windows/    the installer
@@ -25,6 +25,10 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **Seconds, not frame numbers.** Phones change their frame rate while they film. All times come from the time stamps in the file. Every video is read at a constant 15 pictures a second, and one row of features covers two of them.
 
+**The clock starts at the first picture.** A phone may start the sound before the picture. The copy that people look at and the features both count from the first picture, so a label means the same moment in both.
+
+**A damaged video is refused.** Where pictures are missing, a decoder shows the last good one, and the program would time a picture that stands still. So a file that ends early, or lost more than one picture in a hundred, does not enter the study.
+
 **The slow part runs once.** Features take minutes for each hour of video. Everything after them takes seconds, so an engineer can correct and learn again while sitting there.
 
 **Parts of 320 seconds.** A crash then costs one part. 320 seconds hold a whole number of windows, so the parts put side by side equal the uncut video. A part is only a start time: the video is not written a second time.
@@ -33,7 +37,15 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **Matching looks for all repeats together.** Subsequence matching on its own prefers matches that are too short. Here a stretch that looks alike lowers the score, one that does not raises it, and the best set of matches is found in one pass. See `find` in `steps/dtw.py`.
 
+**The exam gives nothing away before it opens.** Its labels are not read, and its pictures are cut off while the methods learn and while one is picked. The same footage in another file counts as the same: `footage.py` compares what the pictures show, and the ready list names such a clip. How alike two copies are was measured with `tiny` only, not with the real model.
+
+**The tuning repeats do two jobs.** They say when the step model has learned enough, and they pick the method. That favours the step model a little when the two are close. It does not touch the exam, which judges only the one that was picked.
+
 **A doubt in seconds.** A softmax score answers "which step is it?" The question is "how far off could this edge be?" The forward and backward passes give a chance for each moment of the edge, and its spread is the doubt. Whether it points at the real errors still has to be shown on real labels.
+
+**Slow repeats that come in runs.** The usual 95% range takes each repeat as new information. If slow ones follow slow ones, it is too narrow: in 4,000 made-up studies with a moderate link between neighbours, it held the truth 80 times in 100. The range is therefore made wider by what the neighbours have in common, and held it 92 times in 100 with 40 repeats. With 10 repeats the link is hard to see, and it was 87. See `like_before` in `metrics/timing.py`.
+
+**Copies know who blurred them.** Each blurred copy carries the number of the blur that made it. When the blur gets better, `stepclock blur-again` finds the older ones. A new copy keeps every time stamp, so labels, approval and exam stay, and the viewing copy and the features are made again.
 
 **SQLite and plain JavaScript.** One user on one laptop needs no database server and no build step.
 
@@ -59,7 +71,7 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 |---|---|
 | `GET /about` | Name and version, so that a second start finds the first |
 | `GET /computer` | What this computer has and what is missing |
-| `POST /computer/{what}` | Gets the weights or the face detector |
+| `POST /computer/{what}` | Gets the weights or the face detector, or blurs old copies again |
 | `GET /computer/{what}` | How far that is |
 | `GET /files` | Videos that are here and not in the study yet |
 | `POST /files` | Copies a video in and blurs faces |

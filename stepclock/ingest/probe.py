@@ -38,6 +38,34 @@ def frame_times(path) -> list[float]:
     return sorted(float(x.strip(",")) for x in out.split() if x.strip(",") != "N/A")
 
 
+def begins(path) -> float:
+    """Seconds until the first picture. A phone may start the sound before it.
+
+    The clock of the program starts at the first picture, as in the copy that people look at.
+    """
+    d = json.loads(_ffprobe(path, "-select_streams", "v:0", "-show_entries",
+                            "stream=start_time:format=start_time", "-of", "json"))
+    first, whole = (float(part.get("start_time") or 0) for part in (d["streams"][0], d["format"]))
+    return max(0., first - whole)
+
+
+def _length(path, s, d) -> tuple[float, float]:
+    """(seconds of picture that are there, how long the file says it is).
+
+    Some kinds of file only say how long the whole is, and the sound may go on after the picture.
+    A file that was not copied to its end still says its old length.
+    """
+    out = _ffprobe(path, "-select_streams", "v:0", "-show_entries",
+                   "packet=pts_time,duration_time", "-of", "csv=p=0")
+    rows = [line.split(",")[:2] for line in out.split()]
+    known = [(float(at), float(long) if long != "N/A" else 0.) for at, long in rows if at != "N/A"]
+    said = float(s.get("duration") or 0)
+    if not known or not any(long for _, long in known):     # old kinds of file have no time stamps
+        return (said or float(d["format"].get("duration") or 0),) * 2
+    there = max(at + long for at, long in known) - min(at for at, _ in known)
+    return min(there, said or there), said or there
+
+
 def probe(path) -> Video:
     d = json.loads(_ffprobe(path, "-select_streams", "v:0", "-show_streams", "-show_format",
                             "-of", "json"))
@@ -46,7 +74,10 @@ def probe(path) -> Video:
     s = d["streams"][0]
     top, mean = (Fraction(s[k]) if not s[k].endswith("/0") else Fraction(0)
                  for k in ("r_frame_rate", "avg_frame_rate"))
-    seconds = float(s.get("duration") or d["format"].get("duration") or 0)
+    seconds, said = _length(path, s, d)
+    if said - seconds > max(1, .01 * said):
+        raise ValueError(f"{Path(path).name} is damaged: only the first {seconds:.0f} of "
+                         f"{said:.0f} seconds are there. Copy it again")
     return Video(str(path), fingerprint(path), seconds, float(mean or top),
                  bool(mean) and abs(top - mean) / mean > Fraction(1, 50),
                  s["width"], s["height"], s["codec_name"])

@@ -90,6 +90,27 @@ def blur(a):
     print("The original file is unchanged.")
 
 
+def blur_again(a):
+    from .app.again import all_again, old_copies
+    work = _work(a)
+    old = old_copies(work)
+    if not old:
+        print("No copy here was blurred by an older version.")
+        return
+    if not a.go:
+        print("An older version blurred these. It missed more faces, so do not share them:")
+        for f in old:
+            print(f"  {f.name}")
+        print("`stepclock blur-again --go` blurs them again. All labels and times stay.")
+        return
+    for name, pictures, faces in all_again(work, lambda n, of: print(f"{n} of {of}", flush=True)):
+        print(f"{name}: the old copy still showed faces in {faces} of {pictures} pictures.")
+    for v, why in work.errors.items():
+        print(f"Video {v} has no features yet: {why}")
+    print("Faces can still be missed. Check each copy again before you share it.")
+    print("Pictures outside this data folder, such as contact sheets, are not changed.")
+
+
 def get_detector(a):
     from .ingest.blur import fetch_detector
     print(fetch_detector(a.out))
@@ -379,6 +400,8 @@ def parser():
     c.add_argument("file", help="original video outside the data folder")
     c.add_argument("--data", default="data")
     c.add_argument("--detector", default="weights/yunet.onnx", help="local YuNet ONNX model")
+    c = command(blur_again, "blur-again", "Find copies that an older version blurred")
+    c.add_argument("--go", action="store_true", help="blur them again. All labels stay")
     c = sub.add_parser("detector", help="Get the face detector that blurring needs, 0.2 MB")
     c.set_defaults(run=get_detector)
     c.add_argument("--out", default="weights/yunet.onnx")

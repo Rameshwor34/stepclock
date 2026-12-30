@@ -23,7 +23,7 @@ ERRORS = {"offs": OFFS, "share": {1: 1.0, 2: .5}, "why": None}
 
 
 def rows(times=TIMES):
-    return [(i + 1, Repeat(20 * i, {1: 20 * i + a, 2: 20 * i + a + b}), "w")
+    return [(i + 1, Repeat(20 * i, {1: 20 * i + a} | ({2: 20 * i + a + b} if b else {})), "w")
             for i, (a, b) in enumerate(times)]
 
 
@@ -67,9 +67,15 @@ def test_a_left_out_step_makes_the_total_an_upper_limit():
         sum(s["range"] for s in steps))
 
 
+SLOWER = [(4.0, 5.1), (4.1, 5.3), (4.0, None), (4.9, 6.2), (5.2, 6.4), (5.1, 6.1)]
+
+
 @pytest.mark.skipif(not shutil.which("soffice"), reason="needs LibreOffice to compute formulas")
-def test_the_formulas_give_the_same_ranges(tmp_path):
-    book = workbook(SHEET, rows(), {"errors": ERRORS}, None)
+@pytest.mark.parametrize("times", [TIMES, SLOWER])
+def test_the_formulas_give_the_same_ranges(tmp_path, times):
+    some = rows(times)
+    normal = [r for _, r, _ in some]
+    book = workbook(SHEET, some, {"errors": ERRORS}, None)
     one = book["Standard times"]
     head = next(r for r in range(1, 20) if one.cell(r, 1).value == "Step")
     one.cell(head + 1, 8, 1.1)                          # the engineer rates step 1 at 110%
@@ -79,12 +85,19 @@ def test_the_formulas_give_the_same_ranges(tmp_path):
                     str(tmp_path / "out"), str(tmp_path / "s.xlsx")], check=True,
                    capture_output=True)
     ws = openpyxl.load_workbook(tmp_path / "out" / "s.xlsx", data_only=True)["Standard times"]
-    col = {ws.cell(head, c).value: c for c in range(1, 14)}
+    col = {ws.cell(head, c).value: c for c in range(1, 15)}
     got = [ws.cell(head + n, col["Within, ± s"]).value for n in (1, 2, 3)]
-    a, b = step_statistics(SHEET, normal(), ERRORS)
+    a, b = step_statistics(SHEET, normal, ERRORS)
+    for n, s in ((1, a), (2, b)):
+        assert ws.cell(head + n, col["Like the one before"]).value == pytest.approx(
+            s["like_before"], abs=1e-9)
     # Excel has its own table of t, which goes on after the fourth digit.
     assert got[0] == pytest.approx(1.1 * a["range"], rel=1e-4)
     assert got[1] == pytest.approx(b["range"], rel=1e-4)
+    if times is SLOWER:                 # a step was left out, so the ranges are added
+        assert a["like_before"] > .3 and b["like_before"] > .3
+        assert got[2] == pytest.approx(got[0] + got[1])
+        return
     weigh = {1: 1.1 * 1.12, 2: 1.12}
     total = time_error([weigh[1] * x + weigh[2] * y for x, y in TIMES],
                        [weigh[1] * o[1] + weigh[2] * .5 * o[2] for o in OFFS], 1)

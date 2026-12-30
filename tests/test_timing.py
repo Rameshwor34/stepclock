@@ -1,9 +1,12 @@
+import math
+
 import numpy as np
 import pytest
 
 from stepclock.metrics.bootstrap import by_factory
 from stepclock.metrics.timing import (
     cycles_needed,
+    like_before,
     precision,
     standard_time,
     summary,
@@ -59,6 +62,30 @@ def test_what_was_not_tested_gets_no_range():
     assert time_error([4, 5, 6], [.1], share=.1)["range"] is None
     assert time_error([4.0])["range"] is None
     assert time_error([4, 5, 6], [.1, .2], share=0)["range"] == time_error([4, 5, 6])["range"]
+
+
+def test_slow_repeats_that_come_in_runs_widen_the_range():
+    """Tired people and full boxes make slow repeats follow slow ones. Such repeats say less."""
+    mixed, runs = [4, 5, 4, 5, 4, 5, 4, 5], [4, 4, 4, 4, 5, 5, 5, 5]
+    assert like_before(mixed) == 0 and like_before(runs) == pytest.approx(.625)
+    a, b = (time_error(t)["range"] for t in (mixed, runs))
+    assert b / a == pytest.approx(math.sqrt(1.625 / .375))
+    assert like_before([4, 4, None, 5, 5, 5]) == pytest.approx(.68 / 1.2)
+    assert like_before([4, 4, 4]) == 0 and like_before([4]) == 0
+
+
+def test_the_range_holds_the_truth_when_repeats_come_in_runs():
+    rng, held, plain = np.random.default_rng(0), [], []
+    for _ in range(1500):
+        e = rng.normal(size=90)
+        for i in range(1, 90):
+            e[i] = .4 * e[i - 1] + math.sqrt(1 - .4 ** 2) * e[i]
+        t = 5 + .5 * e[50:]
+        r = time_error(t)["range"]
+        a = like_before(t)
+        held.append(abs(t.mean() - 5) <= r)
+        plain.append(abs(t.mean() - 5) <= r / math.sqrt((1 + a) / (1 - a)))
+    assert np.mean(plain) < .83 and np.mean(held) > .9
 
 
 def studies(count, constant, share=1.0, seed=3):

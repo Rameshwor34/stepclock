@@ -79,6 +79,22 @@ def minutes(videos, *which) -> float:
     return sum(g[-1].end - g[0].start for v in videos for w in which for g in spans(v[w])) / 60
 
 
+def _before_exam(v: dict) -> dict:
+    """The part of a video that the methods may see before the exam opens.
+
+    Its pictures count too, not only its labels. Without this cut, they set the centre of the
+    features and moved the first layers of the step model a little.
+    """
+    mine = [r for which in ("learn", "tune") for r in v[which]]
+    if not mine:
+        return v | {"x": v["x"][:0]}
+    first, last = min(r.start for r in mine), max(r.end for r in mine)
+    a = max((row(r.end) for r in v["exam"] if r.end <= first), default=0)
+    b = min((row(r.start) for r in v["exam"] if r.start >= last), default=len(v["x"]))
+    return {"x": v["x"][a:b], "exam": [],
+            **{k: [_shift(r, -a / HZ) for r in v[k]] for k in ("learn", "tune")}}
+
+
 def _paths(videos, which):
     return [(v["x"], to_path(v[which], len(v["x"]))) for v in videos if v[which]]
 
@@ -91,16 +107,16 @@ def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=
     learn = [r for v in videos for r in v["learn"]]
     if not learn or not any(v["tune"] for v in videos):
         raise ValueError("the exam needs repeats to learn from and repeats to tune with")
-    n = len(sheet.steps)
-    methods = {
-        "matching": Warp.train([(v["x"], v["learn"]) for v in videos if v["learn"]]),
-        "step model": StepModel.train(_paths(videos, "learn"), n, sheet.required,
-                                      _paths(videos, "tune"), rounds, dev=dev),
-    }
+    seen = [_before_exam(v) for v in videos]
+    methods: dict = {"matching": Warp.train([(v["x"], v["learn"]) for v in seen if v["learn"]])}
+    if len(sheet.steps) > 1:
+        methods["step model"] = StepModel.train(
+            _paths(seen, "learn"), len(sheet.steps), sheet.required, _paths(seen, "tune"), rounds,
+            dev=dev)
 
     def finds(m):
         return lambda v, true: m.repeats(v["x"])
-    tune = {name: _score(videos, "tune", finds(m)) for name, m in methods.items()}
+    tune = {name: _score(seen, "tune", finds(m)) for name, m in methods.items()}
 
     def rank(name):
         s = tune[name]

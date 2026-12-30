@@ -14,7 +14,7 @@ SHEET = {"job": "a_job", "version": 1, "repeat_starts": "touch",
 def store(tmp_path):
     s = Store(tmp_path / "s.sqlite")
     s.save_job(parse(SHEET))
-    s.video_id = s.add_video(path=str(tmp_path / "v.mp4"), sha256="f" * 64, fps=30, seconds=60,
+    s.video_id = s.add_video(path=str(tmp_path / "v.mp4"), sha256="f" * 64, fps=30, seconds=90,
                           camera="fixed", factory="f1", worker="w1", consent="C-001")
     return s
 
@@ -80,7 +80,7 @@ def test_exam_labels_made_after_a_model_ran_are_marked(store):
 
 def test_the_exam_opens_once(store):
     store.add_repeat(store.video_id, "a_job", Repeat(1, {1: 2, 2: 3}), split="exam", who="me")
-    store.open_exam("a_job")
+    store.finish_exam(store.open_exam("a_job"), {"found": 1})
     with pytest.raises(ValueError, match="once"):
         store.open_exam("a_job")
     store.add_repeat(store.video_id, "a_job", Repeat(3, {1: 4, 2: 5}), split="exam", who="me")

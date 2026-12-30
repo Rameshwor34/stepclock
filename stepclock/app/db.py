@@ -51,6 +51,9 @@ CREATE VIEW IF NOT EXISTS edge_now AS      -- the newest value of each edge
 """
 
 
+MEET = .2           # seconds that two repeats may share, because nobody marks an edge exactly
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
@@ -62,6 +65,7 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(TABLES)
         self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute("PRAGMA secure_delete = ON")    # what is deleted leaves no trace behind
         self.lock = threading.RLock()
 
     def _all(self, sql, *args) -> list[dict]:
@@ -85,12 +89,29 @@ class Store:
                 delete_after = date.fromisoformat(delete_after).isoformat()
             except ValueError as exc:
                 raise ValueError("delete-after needs a date like 2027-06-30") from exc
-        old = self._all("SELECT id, path FROM video WHERE sha256 = ?", sha256)
-        if old:
-            raise ValueError(f"this video was already added as number {old[0]['id']}")
-        return self._add("video", path=str(path), sha256=sha256, fps=fps, seconds=seconds,
+        self.new_to_study(sha256)
+        return self._add("video", id=self._new_number("video"), path=str(path),
+                         sha256=sha256, fps=fps, seconds=seconds,
                          camera=camera, factory=factory, worker=worker, consent=consent.strip(),
                          delete_after=delete_after, added=_now())
+
+    def new_to_study(self, sha256):
+        old = self._all("SELECT id FROM video WHERE sha256 = ?", sha256)
+        if old:
+            raise ValueError(f"this video was already added as number {old[0]['id']}")
+
+    def _new_number(self, table: str) -> int:
+        """One that no exam or model run remembers, also if its video or repeat is deleted."""
+        used = [r["n"] or 0 for r in self._all(f"SELECT max(id) AS n FROM {table}")]  # noqa: S608
+        for run in self._all("SELECT labels, scores FROM run"):
+            used += (json.loads(run["labels"]) if table == "repeat"
+                     else json.loads(run["scores"]).get("videos", []))
+        return max(used) + 1
+
+    def new_file(self, video: int, sha256: str):
+        """The same footage in another file, for example with more faces blurred."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE video SET sha256 = ? WHERE id = ?", (sha256, video))
 
     def videos(self) -> list[dict]:
         return self._all("SELECT * FROM video ORDER BY id")
@@ -176,16 +197,21 @@ class Store:
         times = [r.start, *(r.ends[k] for k in sorted(r.ends))]
         if not r.ends or not set(r.ends) <= set(sheet.names):
             raise ValueError(f"the steps of {job} are {sorted(sheet.names)}")
-        if any(b <= a for a, b in zip(times, times[1:])) or times[0] < 0:
+        long = self.video(video)["seconds"] or 0
+        if not all(0 <= t <= long + 1 for t in times):          # not a number is refused here too
+            raise ValueError(f"each edge must lie inside the video, between 0 and {long:.0f} s")
+        if any(b <= a for a, b in zip(times, times[1:])):
             raise ValueError("each step must end after it starts")
         if r.kind == "normal" and not sheet.required <= set(r.ends):
             raise ValueError("a normal repeat has every step. Mark this one odd or unfinished")
         with self.lock, self.db:
+            if source == "person":
+                self._free(video, job, round, r)
             id_ = self.db.execute(
-                "INSERT INTO repeat (video, job, version, kind, reason, split, round, source, "
-                "approved, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (video, job, sheet.version, r.kind, reason, split, round, source,
-                 int(source == "person"), _now())).lastrowid or 0
+                "INSERT INTO repeat (id, video, job, version, kind, reason, split, round, source, "
+                "approved, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (self._new_number("repeat"), video, job, sheet.version, r.kind, reason, split,
+                 round, source, int(source == "person"), _now())).lastrowid or 0
             self.db.executemany(
                 "INSERT INTO edge (repeat, step, seconds, doubt, source, who, run, made) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -214,6 +240,13 @@ class Store:
                 {x["step"]: x["doubt"] for x in e if x["doubt"] is not None})))
         return sorted(out, key=lambda x: x[1].start)
 
+    def _free(self, video, job, round, r: Repeat, but=None):
+        """A moment belongs to one repeat. Guesses that nobody approved do not count."""
+        for id_, other in self.repeats(video, job, round=round, approved=1):
+            if id_ != but and min(r.end, other.end) - max(r.start, other.start) > MEET:
+                raise ValueError(f"the repeat from {other.start:.1f} to {other.end:.1f} s is "
+                                 "labelled already. Remove it first, or move its edges")
+
     def repeat_row(self, id_: int) -> dict:
         found = self._all("SELECT * FROM repeat WHERE id = ?", id_)
         if not found:
@@ -237,15 +270,26 @@ class Store:
         old = self.edge(edge)
         now = {e["step"]: e["seconds"] for e in self.edges(old["repeat"])}
         before = max((t for k, t in now.items() if k < old["step"]), default=-1e-9)
-        after = min((t for k, t in now.items() if k > old["step"]), default=float("inf"))
+        long = self.video(self.repeat_row(old["repeat"])["video"])["seconds"] or 0
+        after = min((t for k, t in now.items() if k > old["step"]), default=long + 1)
         if not before < seconds < after:
             raise ValueError(f"this edge must stay between {before:.2f} and {after:.2f} seconds")
-        self._changed(self.repeat_row(old["repeat"])["job"])
+        row = self.repeat_row(old["repeat"])
+        if row["approved"]:
+            now[old["step"]] = seconds
+            self._free(row["video"], row["job"], row["round"],
+                       Repeat(now.pop(0), now), but=row["id"])
+        self._changed(row["job"])
         return self._add("edge", repeat=old["repeat"], step=old["step"], seconds=float(seconds),
                          doubt=None, source="person", who=who, run=None, made=_now())
 
     def review(self, repeat: int, *, approved=None, kind=None, reason=None):
-        self._changed(self.repeat_row(repeat)["job"])
+        row = self.repeat_row(repeat)
+        if approved and not row["approved"]:
+            times = {e["step"]: e["seconds"] for e in self.edges(repeat)}
+            self._free(row["video"], row["job"], row["round"], Repeat(times.pop(0), times),
+                       but=repeat)
+        self._changed(row["job"])
         for name, value in (("approved", approved), ("kind", kind), ("reason", reason)):
             if value is not None:
                 with self.lock, self.db:
@@ -324,31 +368,54 @@ class Store:
                 for r in rows]
 
     def exam_seen_by_a_model(self, job: str) -> list[int]:
-        """Exam repeats labelled on a video after a model had already timed that video.
+        """Exam repeats labelled, or moved, on a video after a model had timed that video.
 
         Older runs did not write down their videos, so they count for every video. An exam shows
         nobody where the edges are, so it spoils nothing.
         """
         runs = [r for r in self.runs(job) if r["kind"] == "model"]
         rows = self._all(
-            "SELECT id, video, made FROM repeat WHERE job = ? AND version = ? AND split = 'exam' "
-            "AND round = 1 ORDER BY id", job, self.job(job).version)
+            "SELECT r.id, r.video, max(e.made) AS made FROM repeat r "
+            "JOIN edge e ON e.repeat = r.id WHERE r.job = ? AND r.version = ? "
+            "AND r.split = 'exam' AND r.round = 1 "
+            "GROUP BY r.id ORDER BY r.id", job, self.job(job).version)
         return [e["id"] for e in rows if any(
             r["made"] < e["made"] and e["video"] in r["scores"].get("videos", [e["video"]])
             for r in runs)]
 
-    def open_exam(self, job: str) -> int:
-        """Record that the exam was opened. A second look at the same repeats is refused."""
-        ids = {i for i, _ in self.repeats(None, job, split="exam")}
-        known = {i for r in self.runs(job) if r["kind"] == "exam" for i in r["labels"]}
-        if not ids:
-            raise ValueError("there are no exam repeats yet")
-        if ids <= known:
-            raise ValueError("an exam opens once, and this one was opened before")
-        if ids & known:
-            raise ValueError(f"{len(ids & known)} exam repeats are known already. Use only new "
-                             "ones: run `stepclock retire-exam`, which moves the old ones to learn")
-        return self.add_run(job, "exam", {}, list(ids))
+    @staticmethod
+    def unfinished(run: dict) -> bool:
+        """An exam that stopped before it had a result. Nobody has seen anything of it.
+
+        The exam of the factory study names its commit at once and never counts as unfinished.
+        """
+        return run["kind"] == "exam" and not run["scores"] and not run["git"]
+
+    def open_exam(self, job: str, labels=None) -> int:
+        """Record that the exam was opened. A second look at the same repeats is refused.
+
+        labels: the numbers of the repeats that the exam has read. If left out, all there are.
+        """
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")      # also against a second Stepclock
+            ids = set(labels or [i for i, _ in self.repeats(None, job, split="exam")])
+            exams = [r for r in self.runs(job) if r["kind"] == "exam"]
+            known = {i for r in exams if not self.unfinished(r) for i in r["labels"]}
+            if not ids:
+                raise ValueError("there are no exam repeats yet")
+            if ids <= known:
+                raise ValueError("an exam opens once, and this one was opened before")
+            if ids & known:
+                raise ValueError(f"{len(ids & known)} exam repeats are known already. Use only new "
+                                 "ones: run `stepclock retire-exam`, which moves the old ones to "
+                                 "learn")
+            for r in exams:
+                if self.unfinished(r) and set(r["labels"]) == ids:
+                    return r["id"]
+            return self.db.execute(
+                "INSERT INTO run (job, version, kind, labels, scores, made) "
+                "VALUES (?, ?, 'exam', ?, '{}', ?)",
+                (job, self.job(job).version, json.dumps(sorted(ids)), _now())).lastrowid or 0
 
     def reserve_factories(self, factories, cases, commit):
         """One transaction so concurrent or failed requests cannot reopen a held-out factory."""
@@ -392,15 +459,23 @@ class Store:
                               "AND split = 'exam'", job, self.job(job).version))
 
     def noise_floor(self, job: str, videos=None) -> float | None:
-        """Median difference in seconds between your first and your second labelling."""
+        """Median difference in seconds between your first and your second labelling.
+
+        Only the first answers count. Otherwise, moving the second labels onto the first ones
+        would make anyone look steady.
+        """
         from ..metrics.edges import match
         gaps = []
         for v in self.videos():
             if videos is not None and v["id"] not in videos:
                 continue
-            one, two = ([r for _, r in self.repeats(v["id"], job, round=n, source="person")]
-                        for n in (1, 2))
+            one, two = ([self._at_first(id_, r) for id_, r in
+                         self.repeats(v["id"], job, round=n, source="person")] for n in (1, 2))
             for i, j in match(two, one):
                 a, b = ({0: r.start, **r.ends} for r in (one[j], two[i]))
                 gaps += [abs(a[k] - b[k]) for k in a.keys() & b.keys()]
         return float(np.median(gaps)) if gaps else None
+
+    def _at_first(self, id_: int, r: Repeat) -> Repeat:
+        times = {e["step"]: self.history(id_, e["step"])[0]["seconds"] for e in self.edges(id_)}
+        return Repeat(times.pop(0), times, r.kind)

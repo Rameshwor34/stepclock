@@ -21,6 +21,9 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Each standard time comes with a range, on the page, in Excel and in the PDF. It holds the spread between the repeats and the constant error that the program made in the exam. Where no exam tested the program, it says "not tested".
 - A new Excel sheet shows how far the program was off in each repeat of the exam.
 - The exam report says how well the error of each step is known, and names repeats that were found in a pause nobody labelled.
+- `stepclock blur-again`, and a button under **This computer**, find copies that an older version blurred and blur them again. All labels stay.
+- The ready list names exam clips that show the same footage as a clip for learning.
+- Closing the program no longer stops the features for good. The next start goes on with them.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
 
@@ -31,12 +34,25 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - The Excel sheet gave one expected error for all steps, taken from the worst edge. A step has two edges, so its error could be twice as large. Each step now has its own.
 - Labels of an opened exam can no longer be deleted.
 - The page tests left their server running on Windows and failed.
+- In a video whose sound starts before its picture, labels were shifted against what the program saw, by up to half a second in our test.
+- A video that was only half copied, or has a hole, was timed as if it were whole. It is refused now.
+- A second click could save a repeat twice, and an edge could lie outside the video. Both are refused.
+- New labels could take over the numbers of deleted ones, and then a new exam counted as opened.
+- The exam's pictures, though not its labels, had a small influence on what the methods learned.
+- An exam edge that was moved after a model ran is now marked, like a label that was made then.
+- Your own noise is measured on your first answers. Moving the second labels onto the first ones no longer makes you look steady.
+- A crash during the exam no longer uses it up, as long as no result was shown.
+- Two orders to learn at the same time mixed their guesses. The second is refused.
+- A job with one step is timed by matching. The step model took all its repeats for a single one.
+- `stepclock forget` left contact sheets and models behind that came from the deleted videos.
+- A mistake in a step sheet gets a plain answer.
 
 ### Different results
 - `stepclock learn` and the button on the page now use the method that the exam tested. Before, they always used the step model.
 - `stepclock benchmark --part calibrate` now needs `--method`, so that the method is fixed before the exam. The exam of the paper study needs the labels of two people.
 - `stepclock pilot` asks for proof that the program and the stopwatch agree within 5%, with 40 timed cycles in place of 20. Before, a tool that was 5% wrong passed half the time.
 - With the small weights file, features made on a processor can differ in the last digits. On a graphics card they stay the same.
+- The range of a standard time gets wider when slow repeats come in runs. Repeats that do not influence each other widen it by about 7%.
 - Ranges over factories are wider than in 0.1.0, about 1.6 times with 5 factories. For errors, the table shows the typical job and not the plain mean.
 
 ## 0.1.0, 22 December 2026

@@ -13,9 +13,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .. import FPS
+from .. import FPS, HZ
 from ..ingest import cut
-from ..ingest.probe import probe
+from ..ingest.probe import begins, probe
 from .weights import read
 
 # The official code, at one fixed commit, so an update there cannot change your numbers.
@@ -84,7 +84,13 @@ def precision(net):
 
 
 def frames(path, start=0.0, seconds=None):
-    """Pictures at a constant 15 a second, taken from the time stamps and not by counting."""
+    """Pictures at a constant 15 a second, taken from the time stamps and not by counting.
+
+    `start` counts from the first picture. A millisecond less, so that rounding never skips one.
+    """
+    late = begins(path)
+    if late:
+        start += late - .001
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{start:.6f}", "-i", str(path), "-map", "0:v:0", "-vf",
            f"fps={FPS}:start_time=0,scale={SIZE}:{SIZE}", "-f", "rawvideo", "-pix_fmt", "rgb24"]
     if seconds is not None:
@@ -188,13 +194,18 @@ def extract_video(net, name, path, folder, batch=8, tell=lambda text: None, stem
     out = folder / f"{stem}.{name}.npy"
     if out.exists():
         return out
-    todo = cut.parts(probe(path).seconds)
+    seconds = probe(path).seconds
+    todo = cut.parts(seconds)
     files = [folder / f"{stem}.{name}.part{i:03d}.npy" for i in range(len(todo))]
-    for i, ((start, seconds), file) in enumerate(zip(todo, files)):
+    for i, ((start, long), file) in enumerate(zip(todo, files)):
         if not file.exists():
-            _save(file, features(net, path, start, seconds, batch))
+            _save(file, features(net, path, start, long, batch))
         tell(f"{path.name}: part {i + 1} of {len(todo)}")
-    _save(out, np.concatenate([np.load(f) for f in files]))
+    whole = np.concatenate([np.load(f) for f in files])
+    if len(whole) < seconds * HZ - max(2, .01 * seconds * HZ):
+        raise ValueError(f"{path.name} is damaged: only the first {len(whole) / HZ:.0f} of "
+                         f"{seconds:.0f} seconds can be read")
+    _save(out, whole)
     for f in files:
         f.unlink()
     return out

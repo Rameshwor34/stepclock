@@ -1,11 +1,33 @@
 """Is everything there for the one-time exam? The exam cannot be taken back, so look first."""
+import functools
 import math
 
+import numpy as np
+
+from .footage import shared
 from .metrics.edges import match
 
 NEED = {"learn": 10, "tune": 5, "exam": 20, "second": 10}
 MOST_WOBBLE = .3        # seconds between your two labellings, in the median
 MOST_MINUTES = 30       # of video to label for learning and tuning
+
+
+@functools.lru_cache(maxsize=256)
+def _shared(a, b, changed) -> float:
+    return shared(np.load(a), np.load(b))
+
+
+def _copies(work, part) -> list[str]:
+    """Exam clips that show the same footage as a clip for learning or tuning."""
+    out = []
+    for v in part["exam"]:
+        for other in sorted((part["learn"].keys() | part["tune"].keys()) - {v}):
+            files = work.feature_file(other), work.feature_file(v)
+            if all(f.exists() for f in files):
+                s = _shared(*files, tuple(f.stat().st_mtime_ns for f in files))
+                if s:
+                    out.append(f"video {v} and video {other} share {s:.0f} seconds")
+    return out
 
 
 def _count(rows, name, have, need, tell):
@@ -51,13 +73,16 @@ def ready(work, job: str) -> dict:
                "end cues clearer with Change steps, then label again")
     late = store.exam_seen_by_a_model(job)
     _check(rows, "Exam labelled before a model timed the clip", not late,
-           f"{len(late)} exam repeats were labelled after a model had timed their clip. "
+           f"{len(late)} exam repeats were labelled or moved after a model had timed their clip. "
            "Label new ones on a clip that you add now")
     mixed = [v for v, rs in part["exam"].items() for s in ("learn", "tune")
              if v in part[s] and min(r.start for r in rs) < max(r.end for r in part[s][v])]
     _check(rows, "Exam comes later in its video", not mixed,
            f"In video {', '.join(map(str, sorted(set(mixed))))} the exam repeats must come after "
            "the ones for learning and tuning")
+    copies = _copies(work, part)
+    _check(rows, "Exam shows other footage than learning and tuning", not copies,
+           f"The same footage is in both: {', '.join(copies)}. Label exam repeats on another clip")
     used = sorted(set().union(*part.values()))
     missing = [str(v) for v in used if not work.feature_file(v).exists()]
     _check(rows, "Features are ready", bool(used) and not missing,
@@ -68,7 +93,8 @@ def ready(work, job: str) -> dict:
            spent <= MOST_MINUTES, f"It is {spent:.0f} minutes, so this row cannot pass any more")
 
     exam_ids = {i for i, _ in store.repeats(None, job, split="exam")}
-    opened = any(exam_ids & set(r["labels"]) for r in store.runs(job) if r["kind"] == "exam")
+    opened = any(exam_ids & set(r["labels"]) for r in store.runs(job)
+                 if r["kind"] == "exam" and not store.unfinished(r))
     first = next((r for r in rows if not r["ok"]), None)
     if opened:
         next_step = "This exam was opened already. Its report is in the runs folder"

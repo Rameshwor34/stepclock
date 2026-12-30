@@ -39,25 +39,39 @@ class JobSheet:
                 "steps": [vars(s) for s in self.steps], "odd_when": list(self.odd_when)}
 
 
+def _step(s) -> Step:
+    if not isinstance(s, dict) or not isinstance(s.get("may_skip", False), bool):
+        raise SheetError("write each step with id, name and ends. may_skip is true or false")
+    return Step(s.get("id", 0), str(s.get("name") or "").strip(), str(s.get("ends") or "").strip(),
+                s.get("may_skip", False))
+
+
 def parse(d: dict) -> JobSheet:
+    if not isinstance(d, dict):
+        raise SheetError("a step sheet has the lines job, version, repeat_starts and steps")
     if not re.fullmatch(r"[a-z0-9_]+", str(d.get("job", ""))):
         raise SheetError("job must be a short name in small letters, digits and _")
-    if not isinstance(d.get("version"), int) or d["version"] < 1:
+    if type(d.get("version")) is not int or d["version"] < 1:
         raise SheetError("version must be a whole number from 1 up")
-    if not d.get("steps"):
-        raise SheetError("the sheet needs at least one step")
-    steps = tuple(Step(s["id"], str(s.get("name", "")).strip(), str(s.get("ends", "")).strip(),
-                       bool(s.get("may_skip", False))) for s in d["steps"])
+    if not d.get("steps") or not isinstance(d["steps"], list | tuple):
+        raise SheetError("the sheet needs a list with at least one step")
+    steps = tuple(map(_step, d["steps"]))
     if [s.id for s in steps] != list(range(1, len(steps) + 1)):
         raise SheetError("number the steps 1, 2, 3 and so on, in the order they happen")
     for s in steps:
         if not s.name or not s.ends:
             raise SheetError(f"step {s.id} needs a name, and 'ends' with something you can see")
-    if not str(d.get("repeat_starts", "")).strip():
+    if all(s.may_skip for s in steps):
+        raise SheetError("at least one step has to be there in every repeat")
+    if not str(d.get("repeat_starts") or "").strip():
         raise SheetError("repeat_starts must say what you see when a repeat begins")
-    return JobSheet(d["job"], d["version"], d["repeat_starts"], steps,
-                    tuple(d.get("odd_when", ())))
+    odd = d.get("odd_when") or ()
+    return JobSheet(str(d["job"]), d["version"], d["repeat_starts"], steps,
+                    (odd,) if isinstance(odd, str) else tuple(odd))
 
 
 def load(path) -> JobSheet:
-    return parse(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+    try:
+        return parse(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+    except yaml.YAMLError as e:
+        raise SheetError(f"{Path(path).name} is not written as a step sheet: {e}") from e
