@@ -7,12 +7,14 @@ import threading
 from pathlib import Path
 
 from stepclock.app import launch
+from stepclock.app import work as at_work
 from stepclock.app.work import Work
 from stepclock.demo import draw
 from stepclock.sheet import load
 
 root, port = Path(sys.argv[1]), int(sys.argv[2])
 (root / "raw").mkdir(parents=True)
+at_work.DETECTOR = str(root / "yunet.onnx")     # missing here, also where the program has one
 work = Work(root, encoder="tiny")
 if sys.argv[3:] != ["empty"]:           # the very first start has neither
     work.store.save_job(load("configs/jobs/made_up_box.yaml"))

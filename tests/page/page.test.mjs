@@ -55,7 +55,7 @@ after(async () => {
   window.close();
   await server.stop();
   setTimeout(() => process.exit(), 500).unref();
-});
+}, { timeout: 30000 });
 
 test("nobody's times are loaded before first or second labelling is chosen", async () => {
   assert.equal(seen.filter((u) => u.includes("/repeats")).length, 0);
