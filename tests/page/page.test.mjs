@@ -2,18 +2,14 @@
 // video and no layout, so how the page looks still needs a look.
 // Run with: npm ci --prefix tests/page && node --test tests/page/page.test.mjs
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
+import { start } from "./server.mjs";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const STATIC = new URL("../../stepclock/app/static/", import.meta.url);
-let server, folder, window, clock = 0, paused = true;
+let server, window, clock = 0, paused = true;
 const seen = [], questions = [];
 let answer = false;                         // what the person says to a question
 
@@ -33,20 +29,9 @@ async function key(k) {
   await new Promise((r) => setTimeout(r, 60));
 }
 
-const freePort = () => new Promise((done) => {
-  const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => done(port)); });
-});
-
 before(async () => {
-  folder = mkdtempSync(join(tmpdir(), "stepclock-"));
-  const port = await freePort();
-  server = spawn(process.env.PYTHON ?? "python", ["tests/page/serve.py", join(folder, "study"), String(port)], { cwd: ROOT });
-  let said = "";
-  server.stderr.on("data", (d) => { said += d; });
-  const base = await new Promise((done, failed) => {
-    server.stdout.on("data", (d) => done(String(d).trim()));
-    server.on("exit", () => failed(new Error(`the server stopped: ${said}`)));
-  });
+  server = await start();
+  const { base } = server;
 
   const dom = new JSDOM(readFileSync(new URL("index.html", STATIC), "utf8"), { url: `${base}/`, pretendToBeVisual: true });
   window = dom.window;
@@ -66,11 +51,9 @@ before(async () => {
   await until("the plan", () => $("plan-rows").children.length > 0);
 });
 
-after(() => {
-  server.removeAllListeners("exit");
-  server.on("exit", () => rmSync(folder, { recursive: true, force: true }));
-  server.kill();
+after(async () => {
   window.close();
+  await server.stop();
   setTimeout(() => process.exit(), 500).unref();
 });
 
@@ -126,7 +109,7 @@ test("the exam stays locked, and Learn warns while exam labels are missing", asy
 
 test("a video from this computer is copied in and offered for adding", async () => {
   $("add").open = true;
-  const film = new File([readFileSync(join(folder, "study", "raw", "box.mp4"))], "my film.mp4");
+  const film = new File([readFileSync(join(server.folder, "study", "raw", "box.mp4"))], "my film.mp4");
   Object.defineProperty($("pick"), "files", { value: [film], configurable: true });
   $("hide").checked = false;                // the drawn video shows nobody
   $("bring-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
@@ -180,6 +163,19 @@ test("where two people are far apart, each looks again without seeing the other 
   here.onclick();
   await until("one place less", () => $("look").hidden);
   $("split").value = "learn";
+});
+
+test("review shows how sure each standard time is, or that nobody tested it", async () => {
+  $("mode-review").disabled = false;
+  $("round").value = "1";
+  $("mode-review").onclick();
+  await until("the totals", () => rows("stats") > 0);
+  const heads = [...$("stats").querySelectorAll("th")].map((h) => h.textContent);
+  assert.equal(heads.at(-1), "Within, ± s");
+  assert.match($("stats").querySelector("tbody tr:last-child").textContent, /^Whole repeat/);
+  assert.equal($("untested").hidden, true);         // all of these were labelled by hand
+  $("mode-label").onclick();
+  await until("labelling again", () => $("review-side").hidden);
 });
 
 test("changing a step saves a new version, and old labels stop counting", async () => {

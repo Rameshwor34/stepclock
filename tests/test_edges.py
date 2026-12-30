@@ -79,6 +79,8 @@ def test_a_step_time_that_is_always_wrong_cannot_hide():
     s = score(pred, truth)
     assert s["repeat_error_pct"] == 0 and s["edge_median"] == 0       # these two see nothing
     assert s["step_error_s"] == {1: pytest.approx(.7), 2: pytest.approx(-.7), 3: 0}
+    assert len(s["step_offs"]) == s["found"]
+    assert s["step_offs"][0] == {1: pytest.approx(.7), 2: pytest.approx(-.7), 3: 0}
     assert s["step_error_pct"] == {1: pytest.approx(17.5), 2: pytest.approx(-35), 3: 0}
     assert s["misbooked_pct"] == pytest.approx(7)                     # 0.7 of 10 seconds
 

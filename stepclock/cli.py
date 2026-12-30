@@ -405,7 +405,8 @@ def parser():
                    help="in a window of its own, on Windows. Closing it stops the program")
     c = command(learn, "learn", "Train on your labels and time the rest of the videos")
     c.add_argument("job")
-    c.add_argument("--method", default="step model", choices=["step model", "matching"])
+    c.add_argument("--method", choices=["step model", "matching"],
+                   help="if left out: what the exam tested, or the step model before an exam")
     c = command(exam, "exam", "Open the exam once: pass, one more weekend, or stop")
     c.add_argument("job")
     c.add_argument("--allow-seen", action="store_true",

@@ -151,19 +151,25 @@ function drawPlan(state) {
   $("open-exam").disabled = !state.ready;
 }
 
-function drawSummary({ approved_by, normal, excluded, steps }) {
+function drawSummary({ approved_by, normal, excluded, steps, total, error_unknown }) {
   const status = approved_by ? `Approved by ${approved_by}` : "Draft";
   $("totals").textContent = `${status} · ${normal} normal repeats · ${excluded} excluded`;
   const seconds = (v) => v == null ? "–" : v.toFixed(2);
+  const within = (s) => s.range == null ? "–" : `±${s.range.toFixed(2)}`;
   const rows = steps.map((s) => {
     const tr = make("tr");
     tr.classList.toggle("short", s.needed === null || s.n < s.needed);
     const values = [s.name, s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
-      s.spread_pct == null ? "–" : s.spread_pct.toFixed(1), seconds(s.standard)];
+      s.spread_pct == null ? "–" : s.spread_pct.toFixed(1), seconds(s.standard), within(s)];
     tr.append(...values.map((v) => make("td", v)));
     return tr;
   });
-  table($("stats"), ["Step", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Standard, s"], rows);
+  const sum = make("tr");
+  sum.append(...["Whole repeat", "", "", "", "", "", seconds(total.standard), within(total)].map((v) => make("td", v)));
+  rows.push(sum);
+  $("untested").hidden = !error_unknown;
+  $("untested").textContent = `How sure these times are is unknown: ${error_unknown}.`;
+  table($("stats"), ["Step", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Standard, s", "Within, ± s"], rows);
 }
 
 // ---- drawing ----

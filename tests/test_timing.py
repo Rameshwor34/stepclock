@@ -4,10 +4,10 @@ import pytest
 from stepclock.metrics.bootstrap import by_factory
 from stepclock.metrics.timing import (
     cycles_needed,
-    measuring_error,
     precision,
     standard_time,
     summary,
+    time_error,
 )
 
 
@@ -38,9 +38,50 @@ def test_a_single_repeat_has_no_spread():
     assert s["mean"] == 12 and s["spread_pct"] is None and s["needed"] is None
 
 
-def test_random_error_shrinks_with_repeats_but_bias_stays():
-    assert measuring_error(.4, .1, 4) == pytest.approx(.3)
-    assert measuring_error(.4, .1, 10_000) == pytest.approx(.104)
+def test_the_range_of_a_mean_by_hand():
+    # Labelled by hand: only the spread counts. t for 4 degrees is 2.7764.
+    times = [4.0, 5, 6, 5, 5]
+    by_hand = time_error(times)
+    assert by_hand["range"] == pytest.approx(2.7764 * np.std(times, ddof=1) / 5**.5)
+    # The program is 0.2 s late on average in 3 exam repeats, t for 2 degrees is 4.3027.
+    off = [.1, .2, .3]
+    e = time_error(times, off, share=1)
+    assert e["constant"] == pytest.approx(.2)
+    assert e["range"] == pytest.approx(
+        .2 + np.hypot(by_hand["range"], 4.3027 * .1 / 3**.5))
+    # Only half of the times come from the program, so half of its error is in the mean.
+    assert time_error(times, off, share=.5)["range"] == pytest.approx(
+        .1 + np.hypot(by_hand["range"], .5 * 4.3027 * .1 / 3**.5))
+
+
+def test_what_was_not_tested_gets_no_range():
+    assert time_error([4, 5, 6], None, share=.1)["range"] is None
+    assert time_error([4, 5, 6], [.1], share=.1)["range"] is None
+    assert time_error([4.0])["range"] is None
+    assert time_error([4, 5, 6], [.1, .2], share=0)["range"] == time_error([4, 5, 6])["range"]
+
+
+def studies(count, constant, share=1.0, seed=3):
+    """Made-up studies of one step of 4 s: (times in the sheet, errors seen in the exam)."""
+    r = np.random.default_rng(seed)
+    for _ in range(count):
+        c = r.choice([-1, 1]) * constant
+        times = r.normal(4, .5, 30)
+        by_program = r.random(30) < share
+        yield (times + by_program * (c + r.normal(0, .3, 30)), c + r.normal(0, .3, 20),
+               float(by_program.mean()))
+
+
+@pytest.mark.parametrize("constant, share", [(0, 1), (.1, 1), (.3, 1), (.3, .5), (.3, 0)])
+def test_the_range_holds_the_true_step_time_at_least_95_times_in_100(constant, share):
+    held = [abs(np.mean(t) - 4) <= time_error(t, off, s)["range"]
+            for t, off, s in studies(2000, constant, share)]
+    assert np.mean(held) > .94
+
+
+def test_without_the_error_of_the_program_the_range_would_be_an_empty_promise():
+    held = [abs(np.mean(t) - 4) <= time_error(t)["range"] for t, *_ in studies(2000, .3)]
+    assert np.mean(held) < .3
 
 
 def test_the_range_by_hand():

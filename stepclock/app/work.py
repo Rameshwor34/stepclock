@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import threading
+from collections import Counter
 from contextlib import suppress
 from pathlib import Path, PureWindowsPath
 from uuid import uuid4
@@ -224,8 +225,18 @@ class Work:
                 or any(state == "blurring" for state, _ in self.arriving.values()))
 
     @_long
-    def learn(self, job: str, method="step model", rounds=300, videos=None) -> dict:
-        """Train on every approved repeat outside the exam, then time the rest of the videos."""
+    def _exam_of(self, job: str) -> dict | None:
+        """The scores of the last exam of this very step sheet."""
+        version = self.store.job(job).version
+        return next((r["scores"] for r in reversed(self.store.runs(job))
+                     if r["kind"] == "exam" and r["scores"] and r["version"] == version), None)
+
+    def learn(self, job: str, method=None, rounds=300, videos=None) -> dict:
+        """Train on every approved repeat outside the exam, then time the rest of the videos.
+
+        method: if left out, the one that the exam tested. Another one has an unknown error.
+        """
+        method = method or (self._exam_of(job) or {}).get("method", "step model")
         sheet = self.store.job(job)
         learn, tune = self._labelled(job, "learn", "work"), self._labelled(job, "tune")
         if not learn:
@@ -242,7 +253,8 @@ class Work:
                for i, _ in self.store.repeats(None, job, split=s, approved=1)]
         timed = [v for v in videos or [v["id"] for v in self.store.videos()]
                  if self.feature_file(v).exists()]
-        run = self.store.add_run(job, "model", {"method": method, "videos": timed}, ids,
+        run = self.store.add_run(job, "model", {"method": method, "videos": timed,
+                                             "encoder": self.encoder}, ids,
                                  git_commit(), file)
         if method != "matching":
             model.save(self.runs / f"{job}.run{run:04d}.pt", self.sources(learn))
@@ -314,20 +326,54 @@ class Work:
     def _report(self, job: str):
         rows = [(id_, r, v["worker"]) for v in self.store.videos()
                 for id_, r in self.store.repeats(v["id"], job, approved=1)]
-        runs = self.store.runs(job)
-        exam = next((r for r in reversed(runs) if r["kind"] == "exam" and r["scores"]), None)
-        model = next((r for r in reversed(runs) if r["kind"] == "model"), None)
+        exam = self._exam_of(job)
+        model = next((r for r in reversed(self.store.runs(job)) if r["kind"] == "model"), None)
         return (self.store.job(job), rows, {
-            "exam": exam["scores"] if exam else None, "noise": self.store.noise_floor(job),
+            "exam": exam, "noise": self.store.noise_floor(job),
             "run": model and f"run {model['id']}, {model['scores']['method']}, code {model['git']}",
-            "encoder": self.encoder}, self.store.approved_by(job))
+            "encoder": self.encoder,
+            "errors": self.errors_of(job, [i for i, r, _ in rows if r.kind == "normal"], exam),
+        }, self.store.approved_by(job))
+
+    def errors_of(self, job: str, repeats: list[int], exam: dict | None) -> dict:
+        """What the exam says about the times of these repeats, and why it may say nothing.
+
+        offs: found minus true time of each step, for each repeat of the exam.
+        share: for each step, the part of the times with an edge that the program placed.
+        why: set if the program placed edges and no exam tested that program.
+        """
+        runs = {r["id"]: r["scores"] for r in self.store.runs(job)}
+        counted, placed, used = Counter[int](), Counter[int](), set()
+        for id_ in repeats:
+            edges = self.store.edges(id_)
+            for a, b in zip(edges, edges[1:]):
+                by_program = [e for e in (a, b) if e["source"] == "model"]
+                counted[b["step"]] += 1
+                placed[b["step"]] += bool(by_program)
+                used |= {(s.get("method", "an unknown method"), s.get("encoder", "unknown"))
+                         for s in (runs.get(e["run"], {}) for e in by_program)}
+        share = {k: placed[k] / n for k, n in counted.items()}
+        offs, why = None, None
+        if used and not exam:
+            why = "no exam of this step sheet yet"
+        elif exam and used - {(exam["method"], exam["encoder"])}:
+            others = " and ".join(f"{m} with {e}" for m, e in sorted(used))
+            why = (f"the exam tested {exam['method']} with {exam['encoder']}, "
+                   f"the times come from {others}")
+        elif exam and exam.get("step_offs"):
+            offs = [{int(k): v for k, v in o.items()} for o in exam["step_offs"]]
+        elif used:
+            why = "the exam comes from an older version of Stepclock, or it found no whole repeat"
+        return {"offs": offs, "share": share, "why": why}
 
     def summary(self, job: str):
-        from .export import step_statistics
-        sheet, rows, _, who = self._report(job)
+        from .export import step_statistics, whole_repeat
+        sheet, rows, method, who = self._report(job)
+        errors = method["errors"]
         normal = [r for _, r, _ in rows if r.kind == "normal"]
         return {"approved_by": who, "normal": len(normal), "excluded": len(rows) - len(normal),
-                "steps": step_statistics(sheet, normal)}
+                "error_unknown": errors["why"], "total": whole_repeat(sheet, normal, errors),
+                "steps": step_statistics(sheet, normal, errors)}
 
     def workbook(self, job: str):
         from .export import workbook

@@ -50,6 +50,13 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - run: scripts\setup_windows.ps1 -Cpu
         shell: powershell
+      - name: Logic of the page, with the python.exe of .venv
+        shell: powershell
+        run: |
+          npm ci --prefix tests/page --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:PYTHON = "$PWD\.venv\Scripts\python.exe"
+          node --test tests/page/page.test.mjs tests/page/server.test.mjs
   installer:
     # A computer that has never seen Stepclock: install, first start, use, uninstall.
     runs-on: windows-latest

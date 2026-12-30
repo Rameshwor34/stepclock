@@ -83,6 +83,7 @@ def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
     invented += sum(len(p.ends) for i, p in enumerate(pred) if i not in used | odd)
     count = sum(t.kind == "normal" for t in truth)
     whole = [(pred[i], truth[j]) for i, j in normal if set(pred[i].ends) == set(truth[j].ends)]
+    offs = [{k: p.step_times()[k] - t for k, t in true.step_times().items()} for p, true in whole]
     return {
         "missed_per_100": 100 * missed / count if count else float("nan"),
         "invented_per_100": 100 * invented / count if count else float("nan"),
@@ -93,6 +94,7 @@ def score(pred: list[Repeat], truth: list[Repeat]) -> dict:
         "edge_worst_tenth": float(np.quantile(every, .9)) if len(every) else float("nan"),
         "inner_median": float(np.median(np.abs(inner))) if inner else float("nan"),
         **step_times([p.step_times() for p, _ in whole], [t.step_times() for _, t in whole]),
+        "step_offs": offs,              # found minus true time of each step, for each repeat
         "bias": {k: float(np.mean(v)) for k, v in sorted(off.items())},
         "missed_steps": missed, "invented_steps": invented,
         "edges": edges,                 # (how far off, the doubt that the method gave)

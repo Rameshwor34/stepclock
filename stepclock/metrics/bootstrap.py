@@ -15,6 +15,11 @@ T975 = (12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622,
         2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518, 2.0484, 2.0452, 2.0423)
 
 
+def t975(df: int) -> float:
+    """Student's t for a 95% range."""
+    return T975[df - 1] if df <= len(T975) else 1.96 + 2.4 / df
+
+
 def by_factory(scores: dict, typical=False) -> dict:
     """scores: {(factory, job): one number for that job}. low to high is a 95% range.
 
@@ -33,7 +38,6 @@ def by_factory(scores: dict, typical=False) -> dict:
     if k > 1:
         # Each factory counts once, however many of its jobs were timed.
         spread = math.sqrt(k / (k - 1) * ((totals - mean * counts) ** 2).sum()) / counts.sum()
-        t = T975[k - 2] if k - 2 < len(T975) else 1.96 + 2.4 / (k - 1)
-        low, high = mean - t * spread, mean + t * spread
+        low, high = mean - t975(k - 1) * spread, mean + t975(k - 1) * spread
     return {"kind": "typical" if typical else "mean", "mean": back(mean), "low": back(low),
             "high": back(high), "factories": k, "jobs": len(scores)}

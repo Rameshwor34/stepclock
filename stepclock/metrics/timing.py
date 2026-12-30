@@ -1,5 +1,9 @@
 """From step times to a standard time. The rating is typed by a person and never computed."""
+import math
+
 import numpy as np
+
+from .bootstrap import t975
 
 Z = 1.96            # 95% confidence
 
@@ -19,9 +23,30 @@ def standard_time(observed: float, rating=1.0, allowance=.12) -> float:
     return observed * rating * (1 + allowance)
 
 
-def measuring_error(edge_error: float, bias: float, repeats: int) -> float:
-    """Random errors shrink when you average many repeats. A constant error does not."""
-    return edge_error / np.sqrt(repeats) + abs(bias)
+def _half(values) -> float:
+    """Half of the 95% range of a mean."""
+    return t975(len(values) - 1) * float(np.std(values, ddof=1)) / math.sqrt(len(values))
+
+
+def time_error(times, offs=None, share=0.0) -> dict:
+    """How far the mean of these times may be from the true mean of the job, with 95% confidence.
+
+    offs: found minus true time of this same step, for each repeat of the exam.
+    share: the part of `times` that the program measured. The rest was labelled by a person.
+
+    More repeats shrink what differs from repeat to repeat. The spread of `times` holds that
+    already, the random error of the program included, so it is not added again. An error that is
+    always the same stays, however many repeats there are. It is known from the exam only, so its
+    own uncertainty counts too. None means that nobody tested it, which is not the same as zero.
+    """
+    offs = [] if offs is None else list(offs)
+    constant = float(np.mean(offs)) if offs else None
+    if len(times) < 2 or (share and len(offs) < 2):
+        return {"constant": constant, "range": None}
+    if constant is None or not share:
+        return {"constant": constant, "range": _half(times)}
+    return {"constant": constant, "range": share * abs(constant)
+            + math.hypot(_half(times), share * _half(offs))}
 
 
 def summary(times) -> dict:

@@ -47,7 +47,7 @@ class NewRepeat(BaseModel):
 
 
 class Learn(BaseModel):
-    method: Literal["step model", "matching"] = "step model"
+    method: Literal["step model", "matching"] | None = None     # None: what the exam tested
     rounds: int = Field(300, ge=1, le=5000)
 
 
