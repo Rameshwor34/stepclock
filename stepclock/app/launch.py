@@ -1,4 +1,5 @@
 """Start the page, open it in the browser, and notice when it runs already."""
+import sqlite3
 import threading
 import time
 import webbrowser
@@ -29,9 +30,17 @@ def run(server: uvicorn.Server, port: int, browser=None):
     server.run()
 
 
+def _copy_labels(work: Work):
+    try:
+        work.store.backup()
+    except (OSError, sqlite3.Error) as e:       # a full disk must not lock anybody out
+        print(f"Your labels could not be copied: {e}")
+
+
 def start(work: Work, port: int, show: bool, own_window=False):
     """show: open it in the browser. own_window: opening.py shows it. Returns what stops it."""
     if own_window:
+        _copy_labels(work)
         return _behind_window(work, port)
     browser = webbrowser.open if show else None
     if running(port):
@@ -39,6 +48,7 @@ def start(work: Work, port: int, show: bool, own_window=False):
         if browser:
             browser(address(port))
         return
+    _copy_labels(work)
     print(f"Open {address(port)} in your browser. Ctrl+C or closing this window stops the program.")
     s = server(work, port)
     try:

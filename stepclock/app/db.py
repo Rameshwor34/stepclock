@@ -4,6 +4,7 @@ Three rules are built in. Times are seconds, not frame numbers. A correction is 
 old value stays. An exam label that was made after a model ran is marked, and an exam opens once.
 """
 import json
+import os
 import sqlite3
 import threading
 from datetime import UTC, date, datetime, timedelta
@@ -58,6 +59,20 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
+def _content(db) -> list[str]:
+    return list(db.iterdump())
+
+
+def _saved(file) -> list[str] | None:
+    db = sqlite3.connect(file)
+    try:
+        return _content(db)
+    except sqlite3.DatabaseError:       # a broken copy counts as no copy
+        return None
+    finally:
+        db.close()
+
+
 class Store:
     def __init__(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -67,6 +82,42 @@ class Store:
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA secure_delete = ON")    # what is deleted leaves no trace behind
         self.lock = threading.RLock()
+        self.name, self.backups = Path(path).stem, Path(path).parent / "backup"
+
+    # ---- copies, because nobody can label the same repeat blind a second time ----
+    def copies(self) -> list[Path]:
+        return sorted(self.backups.glob(f"{self.name}.*.sqlite"))
+
+    def healthy(self) -> bool:
+        try:
+            return self._all("PRAGMA quick_check") == [{"quick_check": "ok"}]
+        except sqlite3.DatabaseError:
+            return False
+
+    def backup(self, keep=10) -> Path | None:
+        """Copy everything into the folder `backup`. None if the newest copy says the same."""
+        old = self.copies()
+        if not self.healthy():
+            raise ValueError("the file with your labels is damaged. Close the program and put a "
+                             f"copy in its place. Newest copy: {old[-1] if old else 'none'}")
+        self.backups.mkdir(parents=True, exist_ok=True)
+        new = self.backups / f"{self.name}.{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}.sqlite"
+        part = new.with_suffix(".part")
+        try:
+            db = sqlite3.connect(part)
+            try:
+                with self.lock:
+                    self.db.backup(db)
+                if old and _content(db) == _saved(old[-1]):
+                    return None
+            finally:
+                db.close()
+            os.replace(part, new)
+        finally:
+            part.unlink(missing_ok=True)
+        for f in self.copies()[:-keep]:
+            f.unlink()
+        return new
 
     def _all(self, sql, *args) -> list[dict]:
         with self.lock:
@@ -140,7 +191,7 @@ class Store:
         return sorted(rows, key=lambda item: item["deadline"])
 
     def forget(self, consent: str, files=lambda video: ()) -> dict:
-        """Delete every row and every file that belongs to one consent number."""
+        """Delete every row and every file that belongs to one consent number, in the copies too."""
         videos = self._all("SELECT * FROM video WHERE consent = ?", consent)
         n = 0
         for v in videos:
@@ -148,12 +199,17 @@ class Store:
                 if f.exists():
                     f.unlink()
                     n += 1
+        old = self.copies() if videos else []
+        for f in old:
+            f.unlink()
         with self.lock, self.db:
             self.db.execute(
                 "UPDATE job SET approved_by = NULL WHERE id IN "
                 "(SELECT r.job FROM repeat r JOIN video v ON r.video=v.id WHERE v.consent=?)",
                 (consent,))
             self.db.execute("DELETE FROM video WHERE consent = ?", (consent,))
+        if old:
+            self.backup()
         return {"videos": len(videos), "files": n}
 
     # ---- jobs ----
