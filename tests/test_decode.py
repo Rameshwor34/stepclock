@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from stepclock import HZ
-from stepclock.repeats import Repeat, from_path, to_path
+from stepclock.repeats import Repeat, from_path, row, to_path
 from stepclock.steps.decode import edge_doubt, transitions, viterbi
 from stepclock.steps.model import StepModel, loss
 
@@ -75,6 +75,21 @@ def test_repeats_survive_the_trip_to_a_path_and_back():
 def test_a_rest_between_two_repeats_is_background():
     path = to_path([Repeat(0, {1: 2}), Repeat(2.8, {1: 4.8})], 60)
     assert set(path[15:21]) == {0} and path[21] == 1
+
+
+def test_a_long_pause_is_background_only_if_no_repeat_can_hide_in_it():
+    def between(start):
+        path = to_path([Repeat(0, {1: 4}), Repeat(start, {1: start + 4})], 150)
+        return set(path[row(4):row(start)])
+    assert between(7.5) == {0}          # more than half a repeat, less than a whole one
+    assert between(8) == {-100}
+    assert between(12) == {-100}
+
+
+def test_a_pause_beside_an_odd_repeat_is_background_and_the_odd_one_is_not():
+    path = to_path([Repeat(0, {1: 4}), Repeat(7, {1: 9}, "odd"), Repeat(12, {1: 16})], 150)
+    assert set(path[row(4):row(7)]) == {0} and set(path[row(9):row(12)]) == {0}
+    assert set(path[row(7):row(9)]) == {-100}
 
 
 def test_a_repeat_with_a_required_step_missing_is_unfinished():

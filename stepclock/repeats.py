@@ -51,7 +51,13 @@ def spans(repeats: list[Repeat]) -> list[list[Repeat]]:
 
 
 def to_path(repeats: list[Repeat], n: int) -> np.ndarray:
+    """Pauses are background if no whole repeat fits in them. In a longer one a repeat may hide."""
     y = np.full(n, UNKNOWN)
+    whole = min((r.end - r.start for r in repeats if r.kind == "normal"), default=0)
+    rs = sorted(repeats, key=lambda r: r.start)
+    for a, b in zip(rs, rs[1:]):
+        if 0 < b.start - a.end < whole:
+            y[row(a.end):row(b.start)] = 0
     for group in spans(repeats):
         y[row(group[0].start):row(group[-1].end)] = 0
         for r in group:

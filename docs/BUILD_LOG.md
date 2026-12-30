@@ -471,3 +471,15 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** The program computes each number again from the results of each job. If one differs from what the study wrote down, it stops. To try it today, it draws the results of 25 factories at random. Such files carry "MADE-UP" in their name and in their text, and so does any result that does not say where its videos come from.
 
 **Word to know: reproducible.** Someone else gets the same result from the same data. It does not mean that the result is true, only that it can be checked.
+
+## 43. A pause is not a step
+
+**What.** The program now also learns from the longer pauses between two labelled repeats, for example when a worker fetches new parts.
+
+**Why.** In a rehearsal on two public clips, the last step often seemed to end seconds too late. Each time a pause followed. Longer pauses had been left out of the training, so the program had hardly seen any and counted them as the last step.
+
+**How it works.** A pause counts as "none of the steps" if it is shorter than the shortest labelled repeat. In a longer one, somebody may have left a repeat unlabelled, so it still teaches nothing.
+
+**Not proven yet.** An AI read the times for that rehearsal from pictures, and no person has checked them. The same two clips showed the problem and tested the cure. Only the exam, with labels from a person, can say how well it works.
+
+**Word to know: background.** The time that belongs to none of the steps.
