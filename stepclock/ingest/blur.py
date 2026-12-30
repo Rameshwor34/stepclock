@@ -20,6 +20,9 @@ YUNET_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/m
              "face_detection_yunet/face_detection_yunet_2023mar.onnx")
 
 
+LOOK = 640      # the detector knows faces up to about 300 pixels, so it also sees a small copy
+
+
 def fetch_detector(path) -> Path:
     """Get the face detector, a file of 0.2 MB. A file with another checksum is not kept."""
     with download.client() as web:
@@ -32,11 +35,21 @@ def detector(model):
                          "`stepclock detector` to get them")
     net = cv2.FaceDetectorYN.create(str(model), "", (320, 320), .6)
 
-    def boxes(image):
+    def look(image):
         height, width = image.shape[:2]
         net.setInputSize((width, height))
         _, faces = net.detect(image)
-        return [] if faces is None else faces[:, :4]
+        return np.empty((0, 4)) if faces is None else faces[:, :4]
+
+    def boxes(image):
+        """Small faces show in the full picture. A face that fills it shows only in a small one."""
+        found = look(image)
+        height, width = image.shape[:2]
+        if max(height, width) <= LOOK:
+            return found
+        size = [max(1, round(n * LOOK / max(height, width))) for n in (width, height)]
+        small = look(cv2.resize(image, size, interpolation=cv2.INTER_AREA))
+        return np.vstack([found, small * np.tile(np.divide((width, height), size), 2)])
 
     return boxes
 

@@ -1,4 +1,5 @@
 import av
+import numpy as np
 import pytest
 
 from stepclock import cli
@@ -60,3 +61,30 @@ def test_the_face_detector_is_fetched_once_and_checked(tmp_path, monkeypatch, ca
     assert cli.main(["detector", "--out", str(file)]) == 0 and file.read_bytes() == good
     assert cli.main(["detector", "--out", str(file)]) == 0
     assert len(sent) == 2 and all(u.startswith("https://") for u in sent)
+
+
+def test_a_face_that_fills_a_large_picture_is_found_too(tmp_path, monkeypatch):
+    class Net:
+        """Like the real one, it misses faces of more than about 700 pixels."""
+        def setInputSize(self, size): self.size = size
+
+        def detect(self, image):
+            assert image.shape[:2] == self.size[::-1]
+            on = np.argwhere(image[:, :, 0] > 128)
+            (top, left), (bottom, right) = on.min(0), on.max(0) + 1
+            if bottom - top > 700:
+                return 1, None
+            return 1, np.array([[left, top, right - left, bottom - top, *[0] * 11]], np.float32)
+
+    monkeypatch.setattr(blur, "fingerprint", lambda _: blur.YUNET)
+    monkeypatch.setattr(blur.cv2.FaceDetectorYN, "create", lambda *_: Net())
+    file = tmp_path / "net.onnx"
+    file.touch()
+    find = blur.detector(file)
+    for width, height in ((3840, 2160), (2160, 3840)):
+        image = np.zeros((height, width, 3), np.uint8)
+        image[400:1800, 600:1700] = 255
+        assert np.allclose(find(image), [[600, 400, 1100, 1400]], atol=12)
+    small = np.zeros((360, 640, 3), np.uint8)
+    small[100:200, 100:180] = 255
+    assert np.allclose(find(small), [[100, 100, 80, 100]])      # one look is enough here
