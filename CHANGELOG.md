@@ -27,6 +27,15 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Holes in a recording are found and shown, and no repeat across one counts.
 - A bar to move through the video, a line with all its repeats, zoom, full screen, and speeds up to 16. Arrow keys move by one picture of that very video.
 - Edges of accepted repeats can be corrected on the page or pulled on the strip, with their earlier values beside them. A missed step can be added, two halves can be joined, and Backspace opens the repeat that was saved last.
+- The exam fits the job: a short step needs exact edges, long repeats may use more labelled video, and a step whose mean time is more than 10% off lowers the result. The results are called passed, not yet and not suitable. Its table has a sixth row.
+- Fewer repeats can be asked for when the work comes a few times a day. The report says what that costs.
+- The report of the exam says when and in how many sittings its labels were made, and warns when its file was changed. `stepclock exam` asks for the name of the job first.
+- The sheet says whether the model that was tested made the times, or one that was trained again.
+- Marked pauses inside a repeat are learned. The question "Was it skipped?" also comes for the first and the last step, and `stepclock skips` shows how often it was right.
+- Matching says how sure each edge is, leaves out optional steps that were not done, and lists what is much shorter or longer than usual.
+- A model is used again while the labels stay the same. After ten corrections the page offers to learn again.
+- The page says how long the features take on this computer. Too little graphics memory no longer stops them. Apple and Intel chips are used if PyTorch supports them; nobody has tried those yet.
+- `stepclock pilot` compares single steps, prints a table and writes a PDF. The limit can be set before the readings.
 - **Next likely start** jumps to where a repeat may begin. It stays off for videos with exam labels.
 - After a sample of 20 was checked, the other guesses of a video can be accepted together. The sheet says so.
 - Better words for the same steps keep all labels. Jobs can be copied and taken off the list.

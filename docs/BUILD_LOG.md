@@ -91,13 +91,13 @@ Newer steps are at the bottom.
 
 **Word to know: append-only.** Data that is only ever added to. Banks keep their books the same way.
 
-## 9. The exam: pass, one more weekend, or stop
+## 9. The exam: passed, not yet, or not suitable
 
 **What.** `exam.py` runs three methods on repeats that none of them has seen, and checks the result against limits that were fixed before.
 
 **Why.** It is easy to fool yourself. If you try ten settings and keep the one with the best exam score, you have trained on the exam. And a score means little without an opponent.
 
-**How it works.** The learning repeats teach all methods. The tuning repeats pick the best one. Only then is the exam read, once, and the worst of five rows decides. The opponent is the plain average: it gives each step its usual share of the time. It is even told where every repeat starts and ends, so beating it takes real skill.
+**How it works.** The learning repeats teach all methods. The tuning repeats pick the best one. Only then is the exam read, once, and the worst row decides. The opponent is the plain average: it gives each step its usual share of the time. It is even told where every repeat starts and ends, so beating it takes real skill.
 
 **Word to know: data leak.** When something about the test slips into the training. The score looks great, and the program fails at the first customer.
 
@@ -751,3 +751,51 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** The answer of `ffprobe` is read as UTF-8 on every system. The button first asks for the file, and then either saves it or shows the reason. The page tests also knew only the account name and the parts of one computer. Now they pass on any.
 
 **Word to know: encoding.** The table that turns bytes into letters. Two programs that use different tables read different words.
+
+## 68. An exam that fits the job
+
+**What.** The limits of the exam now look at the length of the repeat and of the shortest step. A step whose mean time is wrong lowers the result. Fewer repeats are allowed, and then the report says how little they prove.
+
+**Why.** One set of numbers for all jobs was unfair both ways. A job with repeats of two minutes could never open the exam, because fifteen of them take longer than 30 minutes. And a job with steps of one second could pass with edges that are half a second off.
+
+**How it works.** `allowed` and `decide` in `exam.py` hold the rules. Five repeats for tuning are few, and one odd repeat could pick the method. So the learning repeats help: they are cut into three parts, and each method learns without one part and is asked for it. The model that was tested is kept, and the sheet says whether it made the times or was trained again. The report also says when the labels of the exam were made, because the program cannot see whether somebody helped.
+
+**Limits.** A person can still change the numbers. The study writes down who did it and when.
+
+**Word to know: cross-validation.** Each part of the data takes a turn as the test while the rest teaches.
+
+## 69. Three networks in place of one
+
+**What.** The step model is now three small networks that learn the same labels from different starting numbers. Their mean decides. How far they are apart is part of the doubt.
+
+**Why.** Learning twice moved single edges by up to 0.3 seconds, and the user saw one answer that looked certain.
+
+**How it works.** An edge used to lie on a row of the features, and rows are 0.13 seconds apart. The chances of the rows around it say where in between it lies. A model that sees 68 seconds to each side is blind in a repeat of five minutes, so long repeats get more layers. Pauses that a person marked inside a repeat become a class of their own. On made-up jobs three networks were a little better than one. Real jobs have to show the rest.
+
+**Word to know: ensemble.** Several models that answer together. Their mistakes differ, so the mean is steadier.
+
+## 70. Matching that admits what it does not know
+
+**What.** Matching gives a doubt for each edge, leaves out an optional step that was not done, and lists what is much shorter or longer than usual for a person to check.
+
+**Why.** It moved one example along the video and was silent about everything else. A slow repeat simply vanished.
+
+**How it works.** The edges are also carried over from up to six other examples. Where these disagree, the doubt is large. The usual distance is taken from twenty repeats, so eighty labels cost no more than twenty.
+
+## 71. Pictures for the video model
+
+**What.** `--encoder vitl+fit`, `vitl+areas` and `vitl+384` show the picture in another way: with its true shape, with four areas kept apart, or in the size that the model was trained with. `scripts/views.py` compares them on your own labels.
+
+**Why.** All three may help and all three cost something. A guess is no reason to change what everybody gets, so the usual way stays until somebody has measured it.
+
+**How it works.** Each file of features now names the weights that made it, and features of two kinds are never mixed in one study. A graphics card that is too small gets fewer pieces at a time, and the page says how long the work takes on this computer. Apple and Intel chips are used when PyTorch knows them. Nobody has tried those on a real machine yet.
+
+**Word to know: out of memory.** The card cannot hold what it was given. Half as much at a time takes a little longer and works.
+
+## 72. A stopwatch comparison for each step
+
+**What.** `stepclock pilot` prints a table, writes a PDF, compares single steps, and takes a limit that is written down before the readings.
+
+**Why.** A tool can be right for the whole repeat and wrong for each step. And forty cycles in a row are not forty separate proofs when slow ones come together.
+
+**How it works.** The range grows by the same rule as in the standard times when one error resembles the one before. If the limit was changed after an earlier result, the output says so.
