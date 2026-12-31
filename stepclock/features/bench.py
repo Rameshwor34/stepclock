@@ -7,8 +7,20 @@ from pathlib import Path
 import torch
 
 from ..words import say
-from .extract import CLIP, FPS, HOP, SIZE, precision
+from .extract import CLIP, FPS, HOP, MODELS, SIZE, precision, view_of
 from .weights import FROM, KNOWN, address, trusted
+
+
+def device(wanted=None) -> str:
+    """The fastest part of this computer that PyTorch can use: a card from NVIDIA, a chip from
+    Apple, a card from Intel, or the processor."""
+    if wanted:
+        return wanted
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "xpu" if hasattr(torch, "xpu") and torch.xpu.is_available() else "cpu"
 
 
 def minutes_per_hour(seconds_per_clip: float) -> float:
@@ -21,7 +33,8 @@ def bench(net, name, batch=8, rounds=10, dev="cuda") -> dict:
     gpu = str(dev).startswith("cuda")
     net = net.eval().to(dev)
     net = net.half() if gpu else net.float()
-    x = torch.randn(batch, 3, CLIP, SIZE, SIZE, device=dev, dtype=torch.half if gpu else None)
+    side = view_of(name).size if name.split("+")[0] in {*MODELS, "tiny"} else SIZE
+    x = torch.randn(batch, 3, CLIP, side, side, device=dev, dtype=torch.half if gpu else None)
     if gpu:
         torch.cuda.reset_peak_memory_stats()
 
@@ -52,6 +65,8 @@ def doctor(weights, folder=".") -> list[tuple[str, bool, str]]:
     if gpu:
         p = torch.cuda.get_device_properties(0)
         rows.append(("gpu", True, f"{p.name}, {p.total_memory / 1e9:.1f} GB"))
+    elif (dev := device()) != "cpu":
+        rows.append(("gpu", True, say("{dev}, through PyTorch", dev=dev)))
     else:
         rows.append(("gpu", False, say(
             "torch sees no GPU. A plain 'pip install torch' on Windows gives the CPU version. "

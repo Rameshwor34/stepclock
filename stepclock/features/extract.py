@@ -4,9 +4,14 @@ One row covers 2 frames, so there are 7.5 rows a second. The model looks at wind
 Windows overlap by half and only the middle rows of each are kept, because a row at the rim of a
 window sees nothing on one side.
 """
+import json
+import math
 import os
 import subprocess
 import tempfile
+import time
+from dataclasses import dataclass
+from functools import partial
 from itertools import chain
 from pathlib import Path
 
@@ -17,7 +22,7 @@ from .. import FPS, HZ
 from ..ingest import cut
 from ..ingest.probe import begins, probe
 from ..words import say
-from .weights import address, read
+from .weights import address, base, identity, read
 
 # The official code, at one fixed commit, so an update there cannot change your numbers.
 HUB = "facebookresearch/vjepa2:204698b45b3712590f06245fbfba32d3be539812"
@@ -32,6 +37,37 @@ MODELS = {
     "vitl2": ("vjepa2_vit_large", HUGGING + "model.safetensors", 1024),
 }
 SIZE, CLIP, HOP, LEAD = 256, 16, 8, 4
+VERSION = 1         # goes up when the same weights and the same video would give other numbers
+
+
+@dataclass(frozen=True)
+class View:
+    """How a picture reaches the model. Which one is best has to be measured on labelled clips:
+    `python scripts/views.py`. Until then the usual one stays the default."""
+    size: int = SIZE        # points on each side. The files were trained with 384
+    fit: bool = False       # keep the shape and fill the rest with grey, instead of squeezing
+    areas: int = 1          # areas on each side whose averages are kept apart
+
+
+VIEW = View()
+VIEWS: dict[str, dict] = {"fit": {"fit": True}, "areas": {"areas": 2}, "384": {"size": 384}}
+
+
+def view_of(name: str) -> View:
+    """vitl is the usual view. vitl+fit, vitl+areas and vitl+384 differ in one thing each, and
+    vitl+fit+areas in two."""
+    first, *more = name.split("+")
+    if first not in {*MODELS, "tiny"} or not set(more) <= set(VIEWS) or len(more) > len(set(more)):
+        raise ValueError(say("there is no video model called {name}", name=name))
+    return View(**{k: v for m in more for k, v in VIEWS[m].items()})
+
+
+def width(name: str) -> int:
+    """Numbers in one row of the features."""
+    row = Tiny.WIDTH if base(name) == "tiny" else MODELS[base(name)][2]
+    return row if base(name) == "tiny" else row * view_of(name).areas ** 2
+
+
 MEAN, STD = (.485, .456, .406), (.229, .224, .225)
 
 
@@ -59,6 +95,7 @@ class Tiny(torch.nn.Module):
 
 def network(name: str):
     """The model with random weights. Enough to measure speed and memory."""
+    name = base(name)
     if name == "tiny":
         return Tiny()
     # skip_validation: torch only accepts a commit while it is the newest of a branch. Without
@@ -70,7 +107,8 @@ def network(name: str):
 
 def encoder(name: str, weights=None, dev="cuda"):
     """The model with its trained weights, ready to use."""
-    if name == "tiny":
+    view_of(name)                       # refuses a name that does not exist
+    if base(name) == "tiny":
         return Tiny().eval().to(dev)
     if weights is None or not Path(weights).exists():
         raise FileNotFoundError(say("no weights at {weights}. Get them from {address}",
@@ -78,6 +116,7 @@ def encoder(name: str, weights=None, dev="cuda"):
     net = network(name)
     net.load_state_dict(read(weights, name))
     net = net.eval().to(dev)
+    net.made_from = identity(weights)
     return net.half() if str(dev).startswith("cuda") else net.float()
 
 
@@ -90,7 +129,7 @@ def precision(net):
     return torch.autocast(w.device.type, dtype=torch.half, enabled=w.dtype == torch.half)
 
 
-def frames(path, start=0.0, seconds=None):
+def frames(path, start=0.0, seconds=None, view=VIEW):
     """Pictures at a constant 15 a second, taken from the time stamps and not by counting.
 
     `start` counts from the first picture. A millisecond less, so that rounding never skips one.
@@ -98,8 +137,11 @@ def frames(path, start=0.0, seconds=None):
     late = begins(path)
     if late:
         start += late - .001
+    s = view.size
+    scale = (f"scale={s}:{s}:force_original_aspect_ratio=decrease,"
+             f"pad={s}:{s}:(ow-iw)/2:(oh-ih)/2:gray,setsar=1" if view.fit else f"scale={s}:{s}")
     cmd = ["ffmpeg", "-v", "error", "-ss", f"{start:.6f}", "-i", str(path), "-map", "0:v:0", "-vf",
-           f"fps={FPS}:start_time=0,scale={SIZE}:{SIZE}", "-f", "rawvideo", "-pix_fmt", "rgb24"]
+           f"fps={FPS}:start_time=0,{scale}", "-f", "rawvideo", "-pix_fmt", "rgb24"]
     if seconds is not None:
         cmd += ["-frames:v", str(round(seconds * FPS))]
     # Warnings go to a file. A pipe that nobody reads fills up, and then ffmpeg stands still.
@@ -109,9 +151,9 @@ def frames(path, start=0.0, seconds=None):
     assert p.stdout is not None         # noqa: S101, for the type checker: we asked for a pipe
     done = False
     try:
-        size = SIZE * SIZE * 3
+        size = s * s * 3
         while len(b := p.stdout.read(size)) == size:
-            yield np.frombuffer(b, np.uint8).reshape(SIZE, SIZE, 3)
+            yield np.frombuffer(b, np.uint8).reshape(s, s, 3)
         done = True
     finally:
         if not done:                    # the reader stopped early, so ffmpeg may stop too
@@ -145,18 +187,54 @@ def _windows(stream, limit):
         hold, i = hold[HOP:], i + 1
 
 
+def _rows(z, areas: int):
+    """[windows, tokens, width] to [windows, 8 moments, width]. With areas, the averages of each
+    part of the picture stand side by side, so that the place is not lost."""
+    z = z.unflatten(1, (CLIP // 2, -1))
+    side = math.isqrt(z.shape[2])
+    if areas == 1 or side < areas or side * side != z.shape[2]:
+        return z.mean(2)
+    b, t = z.shape[:2]
+    z = z.reshape(b * t, side, side, -1).permute(0, 3, 1, 2)
+    return torch.nn.functional.adaptive_avg_pool2d(z, areas).flatten(1).unflatten(0, (b, t))
+
+
+def _no_room(e: Exception) -> bool:
+    return isinstance(e, torch.OutOfMemoryError) or "out of memory" in str(e).lower()
+
+
+def _as_many_as_fit(net, one, xs, batch) -> list[np.ndarray]:
+    """Half as many windows at a time whenever the memory of the card is too small. The number
+    that worked stays with the model, so that this happens once."""
+    out, i = [], 0
+    while i < len(xs):
+        many = min(getattr(net, "fits", batch), batch)
+        try:
+            out.append(one(xs[i:i + many]))
+        except RuntimeError as e:
+            if many == 1 or not _no_room(e):
+                raise
+            net.fits = many // 2
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            continue
+        i += many
+    return out
+
+
 @torch.inference_mode()
-def features(net, path, start=0.0, seconds=None, batch=8) -> np.ndarray:
-    """One row for every 2 frames of this part of the video."""
+def features(net, path, start=0.0, seconds=None, batch=8, view=VIEW,
+             done=lambda seconds: None) -> np.ndarray:
+    """One row for every 2 frames of this part of the video. done hears how far it is."""
     w = next(net.parameters())
     m, s = (torch.tensor(v, device=w.device).view(1, 3, 1, 1, 1) for v in (MEAN, STD))
     limit = None if seconds is None else round(seconds * FPS)
     if start > 0:       # begin one second early, so that the first rows see what came before
-        stream = frames(path, start - 1, None if limit is None else 1 + seconds + 1)
+        stream = frames(path, start - 1, None if limit is None else 1 + seconds + 1, view)
         for _ in range(FPS - LEAD):
             next(stream)
     else:
-        stream = frames(path, 0, None if limit is None else seconds + 1)
+        stream = frames(path, 0, None if limit is None else seconds + 1, view)
         first = next(stream, None)
         if first is None:
             raise RuntimeError(say("no pictures in {path}", path=path))
@@ -166,15 +244,19 @@ def features(net, path, start=0.0, seconds=None, batch=8) -> np.ndarray:
     xs: list[np.ndarray] = []
     keep: list[int] = []
 
-    def run():
-        x = torch.from_numpy(np.stack(xs)).to(w.device).permute(0, 4, 1, 2, 3).float() / 255
+    def one(some):
+        x = torch.from_numpy(np.stack(some)).to(w.device).permute(0, 4, 1, 2, 3).float() / 255
         with precision(net):
             z = net(((x - m) / s).to(w.dtype))
-        z = z.unflatten(1, (CLIP // 2, -1)).mean(2)
-        for row, n in zip(z[:, LEAD // 2:LEAD // 2 + HOP // 2].float().cpu().numpy(), keep):
+        return _rows(z, view.areas)[:, LEAD // 2:LEAD // 2 + HOP // 2].float().cpu().numpy()
+
+    def run():
+        z = np.concatenate(_as_many_as_fit(net, one, xs, batch))
+        for row, n in zip(z, keep):
             out.append(row[:n].astype(np.float16))
         xs.clear()
         keep.clear()
+        done(sum(map(len, out)) / HZ)
 
     for x, n in _windows(stream, limit):
         xs.append(x)
@@ -194,8 +276,24 @@ def _save(path: Path, a):
     os.replace(tmp, path)
 
 
-def extract_video(net, name, path, folder, batch=8, tell=lambda text: None, stem=None) -> Path:
-    """Features of one whole video. Finished parts are kept, so a crash costs one part."""
+def about_file(file) -> Path:
+    return Path(file).with_suffix(".json")
+
+
+def made_with(file) -> tuple | None:
+    """(checksum of the weights, version of this code), or None for a file from before 2027."""
+    if not about_file(file).exists():
+        return None
+    about = json.loads(about_file(file).read_text("utf-8"))
+    return about["weights"], about["version"]
+
+
+def extract_video(net, name, path, folder, batch=8, tell=lambda text: None, stem=None,
+                  pace=lambda done, total, spent: None) -> Path:
+    """Features of one whole video. Finished parts are kept, so a crash costs one part.
+
+    pace hears (seconds of video that are done, all of them, seconds of work since the start).
+    """
     path, folder = Path(path), Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     stem = stem or path.stem
@@ -205,15 +303,26 @@ def extract_video(net, name, path, folder, batch=8, tell=lambda text: None, stem
     seconds = probe(path).seconds
     todo = cut.parts(seconds)
     files = [folder / f"{stem}.{name}.part{i:03d}.npy" for i in range(len(todo))]
+    ends = [start + (long or seconds - start) for start, long in todo]
+    left = sum(e - p[0] for e, p, f in zip(ends, todo, files) if not f.exists())
+    new, since = 0., time.monotonic()
+
+    def far(before, now):
+        pace(before + now, left, time.monotonic() - since)
     for i, ((start, long), file) in enumerate(zip(todo, files)):
         if not file.exists():
-            _save(file, features(net, path, start, long, batch))
+            _save(file, features(net, path, start, long, batch, view_of(name), partial(far, new)))
+            new += ends[i] - start
         tell(f"{path.name}: part {i + 1} of {len(todo)}")
     whole = np.concatenate([np.load(f) for f in files])
     if len(whole) < seconds * HZ - max(2, .01 * seconds * HZ):
         raise ValueError(say("{name} is damaged: only the first {there:.0f} of {seconds:.0f} "
                              "seconds can be read",
                              name=path.name, there=len(whole) / HZ, seconds=seconds))
+    tmp = about_file(out).with_suffix(".about.tmp")
+    tmp.write_text(json.dumps({"model": name, "weights": getattr(net, "made_from", "none"),
+                               "version": VERSION}), "utf-8")
+    os.replace(tmp, about_file(out))
     _save(out, whole)
     for f in files:
         f.unlink()

@@ -84,11 +84,11 @@ def test_a_stopped_run_keeps_its_finished_parts(ffmpeg_video, tmp_path, monkeypa
     monkeypatch.setattr(cut, "PART", 8.0)
     real, calls = extract.features, []
 
-    def fails_on_second(net, path, start=0, seconds=None, batch=8):
+    def fails_on_second(net, path, start=0, seconds=None, batch=8, *more):
         calls.append(start)
         if len(calls) == 2:
             raise KeyboardInterrupt
-        return real(net, path, start, seconds, batch)
+        return real(net, path, start, seconds, batch, *more)
     monkeypatch.setattr(extract, "features", fails_on_second)
     with pytest.raises(KeyboardInterrupt):
         extract_video(Tiny(), "tiny", v, tmp_path)

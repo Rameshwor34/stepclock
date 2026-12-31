@@ -7,7 +7,7 @@ from urllib.parse import quote
 import numpy as np
 
 from . import HZ
-from .features.extract import MODELS
+from .features.extract import width as width_of
 from .steps.period import period
 from .steps.transfer import discover
 
@@ -26,7 +26,7 @@ def viewer(result, clip, destination):
 
 
 def inspect_features(x, seconds, name):
-    width = MODELS[name][2] if name in MODELS else 256
+    width = width_of(name)
     if x.ndim != 2 or x.shape[1] != width or not len(x):
         raise ValueError(f"expected rows of width {width}")
     if abs(len(x) - seconds * HZ) > 1.5:

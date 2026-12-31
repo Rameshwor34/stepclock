@@ -21,14 +21,20 @@ KNOWN = {"vitl": "7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838
 FROM = {"vitl": say("5.2 GB from Meta"), "vitl2": say("1.3 GB from Meta on Hugging Face")}
 
 
+def base(name: str) -> str:
+    """The model behind a name such as vitl+fit, whose second part says how the picture is shown."""
+    return name.split("+")[0]
+
+
 def address(name: str) -> str:
     from .extract import MODELS, URL
-    file = MODELS[name][1]
+    file = MODELS[base(name)][1]
     return file if file.startswith("https://") else URL + file
 
 
 def full_name(name: str) -> Path:
     """The file as it is downloaded. The small one is made from it."""
+    name = base(name)
     return Path(FOLDER) / (name + (Path(address(name)).suffix if name in FROM else ".pt"))
 
 
@@ -50,7 +56,7 @@ def read(path, name: str) -> dict:
     if "stepclock" not in saved:
         return {k.replace("module.", "").replace("backbone.", ""): v
                 for k, v in saved["ema_encoder"].items()}
-    if saved["stepclock"] != name:
+    if saved["stepclock"] != base(name):
         raise ValueError(say("{path} holds the weights of {other} and not of {name}",
                              path=path, other=saved["stepclock"], name=name))
     return saved["encoder"]
@@ -77,7 +83,7 @@ def _from_hugging_face(path) -> dict:
 
 def slim(path, name: str) -> Path:
     """Write the small file next to the full one, which stays as it is."""
-    source = fingerprint(path)
+    name, source = base(name), fingerprint(path)
     if source != KNOWN.get(name, source):
         raise ValueError(say("the checksum of {path} differs from the known one: download it again",
                              path=path))
@@ -96,6 +102,7 @@ def get(name: str, tell=lambda done, total: None) -> Path:
     A stopped download goes on at the next call. The big file is removed if this call brought it.
     """
     from .extract import network
+    name = base(name)
     full = full_name(name)
     small = small_name(full)
     if not small.exists():
@@ -112,9 +119,19 @@ def get(name: str, tell=lambda done, total: None) -> Path:
 
 def trusted(path, name: str) -> bool:
     """Does this file come from the known one?"""
+    name = base(name)
     if name not in KNOWN:
         return True
     if Path(path).name.endswith(".small.pt"):
         saved = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
         return saved.get("stepclock") == name and saved.get("source_sha256") == KNOWN[name]
     return fingerprint(path) == KNOWN[name]
+
+
+def identity(path) -> str:
+    """The checksum of the file that these weights come from. The small file knows its source."""
+    if Path(path).name.endswith(".small.pt"):
+        saved = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+        if saved.get("source_sha256"):
+            return saved["source_sha256"]
+    return fingerprint(path)
