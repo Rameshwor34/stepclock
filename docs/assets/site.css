@@ -287,3 +287,5 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
   .guide h2, .guide h3 { break-after: avoid; } .shot, .code, .warn, li { break-inside: avoid; } .shot img { max-height: 110mm; width: auto; max-width: 100%; }
   pre { white-space: pre-wrap; } }
 .tongues { font-size: .94rem; }
+
+.film { display: block; width: 100%; max-width: 960px; height: auto; border-radius: 6px; border: 1px solid var(--line, #ccd6d3); }

@@ -4,6 +4,7 @@
 *.mp4
 *.mov
 *.mkv
+!/docs/assets/stepclock-film.mp4
 *.npy
 *.pt
 *.sqlite*

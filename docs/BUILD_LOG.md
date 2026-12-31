@@ -962,7 +962,7 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 
 **How it works.** The browser is photographed ten times a second, and ffmpeg joins the pictures. For the matching, eight small random recordings go through both versions, and the answers have to be the same. An example with one step taken out is checked row by row.
 
-**Limits.** The film is not on the website. Its words wait for the person who made the program.
+**Limits.** It shows the drawn video, not real work.
 
 ## 90. A folder that belongs to somebody else
 
@@ -991,3 +991,15 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** uv runs the first start and keeps its cache locked meanwhile. The first start asked uv to empty that cache, so it waited for itself until uv gave up. Now it deletes the folder on its own. Letters that an output cannot show are written as codes, such as `\u09b8`.
 
 **Limits.** In a file that Windows writes with old letters, such a name is hard to read. It is right in the window and in all files that Stepclock writes.
+
+## 93. Faces and steps that other people marked
+
+**What.** `scripts/blur_public.py` counts how many faces the blur misses in public pictures, and `scripts/public_labels.py` runs the whole test on 17 people who put a wooden box together. The website shows the film and says what a licence costs and what support there is.
+
+**Why.** All numbers so far came from drawn videos and from the person who wrote the program. Boxes and times from strangers cannot be bent to fit.
+
+**How it works.** In 2,686 pictures people had drawn 4,757 faces. The usual search leaves 494 of them visible, the harder one 211. A face cut off by the edge is missed most often. For the wooden box, the people who teach and the people who test are never the same, and the plan stood in EVIDENCE.md before any result.
+
+All 1,335 texts were read once more in the six other languages. About 380 changed. Most had two words for one thing, a few were wrong: two languages sent people to a tab that has another name. The page for the phone is now tested in a browser with the screen of a phone, with a file as an iPhone and an Android phone write it, and with parts of it getting lost on the way.
+
+**Limits.** The languages are still a machine's. The phone in the test is a browser on a computer. Pictures from a photo site are no workshop, and the test with the box has not run yet, because it needs the large video model and a night.

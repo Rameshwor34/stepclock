@@ -24,6 +24,7 @@ Two pages with what you will ask before you allow a new program. [SECURITY.md](.
 | In | `127.0.0.1:8321`, or the next free port | While the program runs. Other computers cannot reach it |
 | In | One port in the local network, encrypted | Only after a click on **Send a video from a phone**. It ends after 30 minutes without use |
 | Out | `dl.fbaipublicfiles.com` or `huggingface.co` | Video model, on order, once |
+| Out | `zenodo.org`, `storage.googleapis.com`, `open-images-dataset.s3.amazonaws.com` | Never by the program. Only two test scripts for developers |
 | Out | `github.com` | Code of the video model, once |
 | Out | `media.githubusercontent.com` | Face detector, on order, once |
 | Out | `api.github.com` | Look for a newer version, on order |

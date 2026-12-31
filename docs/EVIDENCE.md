@@ -15,7 +15,8 @@ Nothing here has been shown yet on real work. This page says how each proof goes
 | 9 | Does a fixed camera work as well? | A phone on a stand over a table, 35 repeats of your own work | The exam says "passed" | open |
 | 10 | What do light and gloves do? | The same table work, ten repeats for each condition | No limit. The error of each condition is written down | open |
 | 11 | Does it get through a long shift? | The laptop at night, three hours of video | It finishes, and memory at the end is at most a tenth above the first hour | open |
-| 12 | How many faces does the blur miss? | One person marks faces in 300 pictures without seeing what the program found | No limit. The share with its range is written down | open |
+| 12 | How many faces does the blur miss? | One person marks faces in 300 pictures without seeing what the program found | No limit. The share with its range is written down | open for a workshop. On public pictures [10%, or 4% with a harder search](#12-the-blur) |
+| 13 | Does it time people it has never seen, by labels of others? | The laptop at night, on a public data set with 17 people | In the main test an edge is less far off than with the plain average. All other numbers are written down | open |
 
 `python scripts/public_check.py` fetches three public clips, runs everything on them and compares with saved numbers. That shows that another computer gets the same, not that the times are right.
 
@@ -76,4 +77,52 @@ Give it a folder with videos, and it goes through them again and again. It write
 
 ## 12. The blur
 
-`scripts/blur_check.py` takes the pictures, makes a page to mark them on, and counts.
+`scripts/blur_check.py` takes the pictures, makes a page to mark them on, and counts. That is the number for your workshop, and nobody has it yet.
+
+`scripts/blur_public.py` counts on pictures in which other people drew a box around each face: 2,686 pictures and 4,757 faces from the validation part of [Open Images](https://storage.googleapis.com/openimages/web/index.html). Measured on 31 December 2026 with version 3 of the blur. With the usual search:
+
+| Faces | Marked | Still visible | Share | Between |
+|---|---|---|---|---|
+| all | 4757 | 494 | 10.4% | 9.5 to 11.3% |
+| in full view | 2943 | 224 | 7.6% | 6.7 to 8.6% |
+| partly behind something | 1566 | 189 | 12.1% | 10.5 to 13.8% |
+| cut off by the edge | 248 | 81 | 32.7% | 27.1 to 38.7% |
+| face below 5% of the picture's height | 448 | 123 | 27.5% | 23.5 to 31.8% |
+| face 5 to 10% | 956 | 136 | 14.2% | 12.2 to 16.6% |
+| face 10 to 20% | 1321 | 82 | 6.2% | 5.0 to 7.6% |
+| face 20 to 40% | 1258 | 73 | 5.8% | 4.6 to 7.2% |
+| face larger than 40% | 774 | 80 | 10.3% | 8.4 to 12.7% |
+
+With **Search harder**:
+
+| Faces | Marked | Still visible | Share | Between |
+|---|---|---|---|---|
+| all | 4757 | 211 | 4.4% | 3.9 to 5.1% |
+| in full view | 2943 | 97 | 3.3% | 2.7 to 4.0% |
+| partly behind something | 1566 | 79 | 5.0% | 4.1 to 6.2% |
+| cut off by the edge | 248 | 35 | 14.1% | 10.3 to 19.0% |
+| face below 5% of the picture's height | 448 | 57 | 12.7% | 10.0 to 16.1% |
+| face 5 to 10% | 956 | 66 | 6.9% | 5.5 to 8.7% |
+| face 10 to 20% | 1321 | 34 | 2.6% | 1.8 to 3.6% |
+| face 20 to 40% | 1258 | 29 | 2.3% | 1.6 to 3.3% |
+| face larger than 40% | 774 | 25 | 3.2% | 2.2 to 4.7% |
+
+These are single pictures from a photo site. None shows a factory. In a video the program also hides a face for half a second before and after it was found, which single pictures cannot show. The people who drew the boxes made mistakes too.
+
+## 13. Labels that other people made
+
+```
+python scripts/public_labels.py night
+```
+
+It fetches videos of [17 people who put a wooden box together](https://zenodo.org/records/4047982) in nine steps, with gloves and without, before two fixed cameras. The makers of the data set wrote down when each step starts and ends. That is about 14 GB and 13 hours of video, so it takes a night or more. The videos never become part of a study.
+
+This plan was written before anybody saw a result:
+
+- By their number in the data set, people 1 to 5 teach the program, 6 to 8 choose the method, and all others test it. Nobody is in two groups.
+- A step ends where the data set says so. The gap before a step belongs to that step.
+- A repeat with a missing step or steps in another order is left out, and its name is printed.
+- The main test uses the first camera with and without gloves. Four more tests follow: the other camera, learned on one camera and tested on the other, learned without gloves and tested with them, and learned in good light and tested in pictures that were made darker.
+- `docs/public-labels.json` keeps every number, good or bad, for each video model.
+
+It cannot replace number 1. Each person builds the box once or twice and takes minutes, not seconds, and it happened in a laboratory.

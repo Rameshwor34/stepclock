@@ -1,0 +1,80 @@
+{
+ "version": 3,
+ "source": "Open Images V7, validation, human face",
+ "usual": {
+  "all": [
+   4757,
+   494
+  ],
+  "face 10 to 20%": [
+   1321,
+   82
+  ],
+  "in full view": [
+   2943,
+   224
+  ],
+  "face 20 to 40%": [
+   1258,
+   73
+  ],
+  "partly behind something": [
+   1566,
+   189
+  ],
+  "face 5 to 10%": [
+   956,
+   136
+  ],
+  "face larger than 40%": [
+   774,
+   80
+  ],
+  "face below 5% of the picture's height": [
+   448,
+   123
+  ],
+  "cut off by the edge": [
+   248,
+   81
+  ]
+ },
+ "harder": {
+  "all": [
+   4757,
+   211
+  ],
+  "face 10 to 20%": [
+   1321,
+   34
+  ],
+  "in full view": [
+   2943,
+   97
+  ],
+  "face 20 to 40%": [
+   1258,
+   29
+  ],
+  "partly behind something": [
+   1566,
+   79
+  ],
+  "face 5 to 10%": [
+   956,
+   66
+  ],
+  "face larger than 40%": [
+   774,
+   25
+  ],
+  "face below 5% of the picture's height": [
+   448,
+   57
+  ],
+  "cut off by the edge": [
+   248,
+   35
+  ]
+ }
+}

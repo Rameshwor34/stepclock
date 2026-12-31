@@ -164,8 +164,8 @@ def test_the_page_says_how_well_somebody_labels(page, study):
     t = work.store.video(v)["facts"]["truth"][0]
     work.store.add_repeat(v, "made_up_box", Repeat(t[0], dict(enumerate(t[1:], 1))), who="RP")
     page.evaluate("localStorage.removeItem('tour')")
+    page.goto("about:blank")      # else the open page writes its own video into the address
     page.goto(f"{study[1].split('?')[0]}#video={v}&job=made_up_box&view=label")
-    page.reload()
     page.wait_for_selector("#plan-rows li", state="attached")
     page.select_option("#round", "1")
     if page.locator("#tour").is_hidden():

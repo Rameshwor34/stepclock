@@ -1,6 +1,6 @@
 # Security
 
-Only the newest version gets repairs. `stepclock --version` and **This computer** say which one you have.
+The newest version gets repairs. The one before it gets repairs of serious faults for six more months. `stepclock --version` and **This computer** say which one you have.
 
 ## Report a weakness
 
@@ -38,5 +38,6 @@ Nothing of your study leaves the computer. The program opens a connection only w
 | Get the face detector | `media.githubusercontent.com` (OpenCV) |
 | Look for a newer version | `api.github.com` |
 | Get public clips, with a script | `huggingface.co` |
+| Test with labels of others, with a script | `zenodo.org`, `storage.googleapis.com` and `open-images-dataset.s3.amazonaws.com` |
 
 After that it works without internet. Installing it also gets Python packages from `pypi.org` and `download.pytorch.org`.

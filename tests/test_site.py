@@ -2,6 +2,8 @@
 import importlib.util
 import json
 import re
+import shutil
+import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -30,7 +32,7 @@ class Page(HTMLParser):
         self.ids += [a["id"]] if "id" in a else []
         if tag == "a":
             self.links.append(a["href"])
-        elif tag in ("script", "img") and "src" in a:
+        elif tag in ("script", "img", "video", "source", "track") and "src" in a:
             self.loads.append(a["src"])
         elif tag == "meta" and "content" in a:
             self.meta[a.get("name") or a.get("property")] = a["content"]
@@ -57,6 +59,18 @@ def test_every_link_leads_somewhere(name):
             there = (DOCS / name).parent / file if file else DOCS / name
             assert there.is_file(), link
             assert not anchor or anchor in Page(there.relative_to(DOCS)).ids, link
+
+
+def test_git_keeps_every_file_that_the_site_loads():
+    """Git leaves out videos, because no study may go online. Only the film is an exception."""
+    if not shutil.which("git") or not (ROOT / ".git").exists():
+        pytest.skip("not a clone")
+    files = [((DOCS / name).parent / f).resolve().relative_to(ROOT).as_posix()
+             for name in PAGES for f in Page(name).loads
+             if not f.startswith(("https://", "data:"))]
+    assert any(f.endswith(".mp4") for f in files)
+    r = subprocess.run(["git", "check-ignore", *files], cwd=ROOT, capture_output=True, text=True)
+    assert r.stdout == ""
 
 
 @pytest.mark.parametrize("name", PAGES)

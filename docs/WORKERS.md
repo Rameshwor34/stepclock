@@ -22,6 +22,8 @@ If someone uses the times to judge a person, that is another purpose. In the EU 
 
 Nothing is uploaded. The program uses the internet only to get the video model, its code, the face detector and public clips, and only when you ask for them.
 
+**The blur misses faces.** On public pictures in which people had marked 4,757 faces it missed 10%, and 4% with **Search harder**. [The numbers](EVIDENCE.md#12-the-blur) show which ones. No workshop has been measured yet.
+
 **Only faces are blurred.** The program looks for nothing else: name badges, screens, papers, tattoos and products stay as they are. So a person looks through every copy, and the program shows one picture a second with the places it has hidden, lists what to look for, and keeps who looked and when. Something that must not show can be cut off with a smaller area, or covered with `stepclock cover`.
 
 **Blurring is not anonymising.** A coworker can recognise a person by clothes, hands or the place. Treat a blurred video as personal data.

@@ -15,7 +15,11 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - The website answers fifteen common questions, names the known limits and when a stopwatch is better, looks at other tools, says what is stored about you, and has a first page in six more languages.
 - The guide shows the program in eight pictures, knows the newer functions, helps when a phone cannot connect, and comes as a PDF to print. Two example files show what you get.
 - For firms: [two pages for the IT department](docs/IT.md), [ten addresses that other programs can use](docs/API.md), and [what happens if somebody else has to take over](docs/MAINTAIN.md).
-- [What still has to be proven](docs/EVIDENCE.md) lists twelve open questions, how each is tested, and has room for the results.
+- [What still has to be proven](docs/EVIDENCE.md) lists thirteen open questions, how each is tested, and has room for the results.
+- **A first number for the face blur, from faces that other people marked.** On 2,686 public pictures it missed 10% of the faces, and 4% with **Search harder**. `python scripts/blur_public.py` counts again.
+- `python scripts/public_labels.py night` tests the timing on 17 people and labels that others made. The plan stands in EVIDENCE.md. There is no result yet.
+- The seven languages use one word for one thing now: *label*, *edge*, *odd* and *sheet* no longer change their name from page to page. The texts are still made by a machine.
+- The website shows a film of the program and says what a licence costs and what support you get. A form on GitHub takes questions about a licence.
 - The notice for people at work in six more languages.
 - Headings on the printed sheet say what they mean in every language. `python scripts/words.py --sheet de check.xlsx` makes a file for a native speaker.
 - **Every decision has a name and a date.** An approval is kept with its day, its numbers and its sheet, also after a later correction ends it. The study also records who accepted, removed or changed a repeat.

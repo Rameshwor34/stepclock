@@ -1,0 +1,26 @@
+name: Ask for a licence
+description: A firm wants to use Stepclock, or to know what it costs
+title: "Licence: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this page. Leave out names, prices, addresses and anything your firm keeps to itself. The author answers here within three working days in Nepal and agrees with you on a private way for the rest.
+  - type: input
+    id: computers
+    attributes:
+      label: On how many computers do you want to use it?
+    validations: { required: true }
+  - type: input
+    id: country
+    attributes:
+      label: In which country?
+  - type: textarea
+    id: work
+    attributes:
+      label: What kind of work do you want to time?
+      description: In general words, such as sewing or packing.
+  - type: textarea
+    id: more
+    attributes:
+      label: What would you like to know first?

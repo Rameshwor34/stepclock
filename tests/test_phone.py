@@ -1,7 +1,10 @@
 """A phone may send a video over the local network, and nothing else."""
 import hashlib
+import json
 import ssl
+import subprocess
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -242,3 +245,76 @@ def test_the_laptop_shows_what_the_phone_can_compare():
     want = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.decode())).hexdigest().upper()
     said = fingerprint(cert.decode())
     assert said.replace(":", "") == want and said.count(":") == 31
+
+
+def phone_file(path, kind):
+    """What a phone writes: held upright with the turn only noted, with sound, a place and, on newer
+    ones, HEVC with HDR."""
+    turned = path.with_name("flat.mov")
+    codec = (["-c:v", "libx265", "-x265-params", "log-level=none", "-pix_fmt", "yuv420p10le",
+              "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace",
+              "bt2020nc", "-tag:v", "hvc1"] if kind == "iPhone" else
+             ["-c:v", "libx264", "-qp", "8", "-pix_fmt", "yuv420p"])
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=s=640x360:r=30:d=4,noise=alls=40:allf=t", "-f", "lavfi", "-i",
+                    "sine=440:d=4", *codec, "-c:a", "aac", "-metadata", "location=+27.7+85.3/",
+                    str(turned)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-display_rotation", "90", "-i", str(turned),
+                    "-c", "copy", str(path)], check=True)
+    return path
+
+
+@pytest.mark.parametrize("kind, screen, language", [("Android", (412, 839), "de"),
+                                                    ("iPhone", (390, 664), "ne")])
+def test_a_browser_with_the_screen_of_a_phone_sends_its_video(
+        browser, work, tmp_path, monkeypatch, kind, screen, language):
+    """The real page over its real encrypted address. It stands in for a phone, not for a hand that
+    holds one: only the screen, the touch and the file are those of a phone."""
+    monkeypatch.setattr("stepclock.app.phone.own_address", lambda: "127.0.0.1")
+    if kind == "iPhone" and "libx265" not in subprocess.run(
+            ["ffmpeg", "-v", "error", "-encoders"], capture_output=True, text=True).stdout:
+        pytest.skip("this ffmpeg writes no HEVC")
+    clip = phone_file(tmp_path / f"IMG 0042 {kind}.MOV", kind)
+    assert clip.stat().st_size > 1_000_000
+    phone = Phone(work)
+    phone.start()
+    context = browser.new_context(ignore_https_errors=True, is_mobile=True, has_touch=True,
+                                  device_scale_factor=3, locale=language,
+                                  viewport={"width": screen[0], "height": screen[1]})
+    try:
+        page = context.new_page()
+        dropped = []
+
+        def flaky(route):
+            """The first two parts get lost, as in a hall with bad Wi-Fi."""
+            if len(dropped) < 2:
+                dropped.append(route.request.url)
+                route.abort()
+            else:
+                route.continue_()
+        page.route("**/part/**", flaky)
+        for _ in range(100):
+            if phone.server.started:
+                break
+            time.sleep(.05)
+        page.goto(f"https://127.0.0.1:{phone.port}/#{phone.code}")
+        words = json.loads(Path(f"stepclock/languages/{language}.json").read_text("utf-8"))
+        words = words["machine"] | words["checked"]
+        page.get_by_text(words["Send a video to Stepclock"]).first.wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator("label.big").bounding_box()["height"] >= 44     # for a thumb
+        page.locator("#pick").set_input_files(str(clip))
+        done = words["Done. Watch the blurred copy on the laptop before you delete the video here."]
+        page.get_by_text(done).wait_for(timeout=60_000)
+        assert len(dropped) == 2
+    finally:
+        context.close()
+        phone.stop()
+    [copy] = work.waiting()
+    file = next(work.incoming.parent.rglob(copy["name"]))
+    said = json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(file)],
+        capture_output=True, text=True, check=True).stdout)
+    assert [s["codec_type"] for s in said["streams"]] == ["video"]
+    assert (said["streams"][0]["width"], said["streams"][0]["height"]) == (360, 640)
+    assert "location" not in str(said["format"].get("tags", {})).lower()
