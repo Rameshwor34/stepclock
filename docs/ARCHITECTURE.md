@@ -7,7 +7,7 @@ stepclock/              the repository
   stepclock/            the Python package
     ingest/   cut.py  probe.py  blur.py  pictures.py  download.py
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
-    steps/    model.py  decode.py  dtw.py  period.py  skips.py  transfer.py
+    steps/    model.py  decode.py  dtw.py  familiar.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
     app/      api.py  work.py  again.py  db.py  export.py  pdf.py  guard.py  phone.py
               opening.py  launch.py  window.py  desktop.py  static/
@@ -28,6 +28,10 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 **The clock starts at the first picture.** A phone may start the sound before the picture. The copy that people look at and the features both count from the first picture, so a label means the same moment in both.
 
 **A damaged video is refused.** Where pictures are missing, a decoder shows the last good one, and the program would time a picture that stands still. So a file that ends early, or lost more than one picture in a hundred, does not enter the study.
+
+**A guess has to look like the job.** A step model puts some step on every moment, so it also "finds" the job in a video of another one. Each guess is lined up with the labelled repeats. One that is no closer to them than halfway to chance is marked, and a video where most guesses are like that gets none. See `steps/familiar.py`. Tried on made-up jobs only.
+
+**Two ranges.** Ten more repeats of one person say nothing about another person. So a sheet says how sure the times are for the people filmed, and beside it for any worker, where each person counts once.
 
 **The slow part runs once.** Features take minutes for each hour of video. Everything after them takes seconds, so an engineer can correct and learn again while sitting there.
 
@@ -82,7 +86,7 @@ An edge with step 0 is the start of a repeat. Any other step number means that t
 
 ## The API
 
-It binds to 127.0.0.1, refuses requests under any other name, and refuses changes that another web page sends.
+It binds to 127.0.0.1, refuses requests under any other name, and refuses changes that another web page sends. All but `GET /about` need the key of this start, which `launch.py` makes and the page keeps in a cookie that scripts cannot read.
 
 | Call | Does |
 |---|---|

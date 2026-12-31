@@ -5,6 +5,7 @@ import pytest
 
 from stepclock.metrics.bootstrap import by_factory
 from stepclock.metrics.timing import (
+    between_people,
     cycles_needed,
     like_before,
     precision,
@@ -158,3 +159,25 @@ def test_the_range_holds_the_truth_about_95_times_in_100():
         s = by_factory({(f, 0): v for f, v in enumerate(r.lognormal(1, .5, 5))}, typical=True)
         hits += s["low"] <= np.e <= s["high"]
     assert .935 < hits / 3000 < .965
+
+
+def test_the_range_between_people_by_hand():
+    # Means of 4, 5 and 6: spread 1, t for 2 degrees is 4.3027.
+    times, people = [4., 4, 5, 5, 6, 6], list("aabbcc")
+    assert between_people(times, people) == pytest.approx(4.3027 / 3**.5)
+    assert between_people([4., 5], ["a", "a"]) is None and between_people([], []) is None
+    assert between_people([None, *times], ["d", *people]) == pytest.approx(4.3027 / 3**.5)
+
+
+@pytest.mark.parametrize("people, uneven", [(2, False), (3, True), (6, False), (6, True)])
+def test_the_range_for_any_worker_holds_for_workers_who_were_not_filmed(people, uneven):
+    """Repeats of one person are no independent news. Taken as such, the range held in half."""
+    r, held, plain = np.random.default_rng(5), [], []
+    for _ in range(1500):
+        counts = r.integers(12, 28, people) if uneven else [20] * people
+        who = np.repeat(np.arange(people), counts)
+        t = 5 + r.normal(0, .5, people)[who] + r.normal(0, .5, len(who))
+        e = time_error(t, others=between_people(t, who))
+        held.append(abs(t.mean() - 5) <= e["anyone"])
+        plain.append(abs(t.mean() - 5) <= e["range"])
+    assert np.mean(held) > .93 and np.mean(plain) < .75

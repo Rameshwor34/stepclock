@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from stepclock.app.api import make_app
 from stepclock.app.work import Work
 from stepclock.ingest import blur
+from stepclock.ingest.probe import _ffprobe, frame_times
 
 
 @pytest.fixture
@@ -69,7 +70,62 @@ def test_a_clip_without_people_can_skip_the_blur(web, tmp_path, ffmpeg_video):
     assert web.post("/files", params={"name": "drawn.mp4", "blur": False},
                     content=clip).json() == {"name": "drawn.mp4"}
     assert wait(web, "drawn.mp4")["state"] == "ready"
-    assert (tmp_path / "raw" / "drawn.mp4").read_bytes() == clip
+    assert len(frame_times(tmp_path / "raw" / "drawn.mp4")) == 30
+
+
+def test_also_without_blurring_no_sound_no_place_and_no_name_stays(web, tmp_path, ffmpeg_video):
+    clip = ffmpeg_video("told.mp4", seconds=2, extra=(
+        "-f", "lavfi", "-i", "sine=duration=2", "-map", "0:v", "-map", "1:a", "-vf",
+        "select='lt(t,1)+not(mod(n,3))'", "-fps_mode", "vfr",
+        "-metadata", "title=Line 3, Ram", "-metadata", "location=+27.7+085.3/",
+        "-metadata", "location-eng=+27.7+085.3/", "-metadata:s:v", "handler_name=Rams phone",
+        "-movflags", "+use_metadata_tags"))
+    before = _ffprobe(clip, "-show_streams", "-show_format", "-of", "json")
+    assert "27.7" in before and '"audio"' in before and "Ram" in before
+    web.post("/files", params={"name": "told.mp4", "blur": False}, content=clip.read_bytes())
+    assert wait(web, "told.mp4")["state"] == "ready"
+    copy = tmp_path / "raw" / "told.mp4"
+    after = _ffprobe(copy, "-show_streams", "-show_format", "-of", "json")
+    assert "27.7" not in after and '"audio"' not in after and "Ram" not in after
+    assert b"27.7" not in copy.read_bytes()
+    a, b = frame_times(clip), frame_times(copy)
+    assert [round(t - a[0], 3) for t in a] == [round(t - b[0], 3) for t in b]
+
+
+@pytest.mark.parametrize("kind", [".mov", ".m4v", ".mkv", ".avi"])
+def test_every_kind_of_file_can_come_in_without_blurring(web, tmp_path, ffmpeg_video, kind):
+    clip = ffmpeg_video(f"kind{kind}", seconds=1)
+    web.post("/files", params={"name": clip.name, "blur": False}, content=clip.read_bytes())
+    assert wait(web, clip.name)["state"] == "ready"
+    assert len(frame_times(tmp_path / "raw" / clip.name)) == 30
+
+
+def test_an_upload_has_to_say_how_large_it_is(web, tmp_path, seen):
+    """Otherwise it could go on until the disk is full, with a study open on it."""
+    r = web.post("/files", params={"name": "a.mp4"}, content=iter([b"x" * 10]))
+    assert r.status_code == 400 and "how large" in r.json()["detail"]
+    assert not any((tmp_path / "incoming").iterdir())
+
+
+def test_a_name_is_free_again_after_an_upload_that_broke_off(tmp_path, seen):
+    work = Work(tmp_path, encoder="tiny")
+    target = work.expect("a.mp4", True, 5)
+    with pytest.raises(ValueError, match="already"):
+        work.expect("a.mp4", True, 5)
+    work.give_up(target)
+    assert work.expect("a.mp4", True, 5) == target
+
+
+def test_what_others_announced_counts_as_taken(tmp_path, seen, monkeypatch):
+    from collections import namedtuple
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr("stepclock.app.work.shutil.disk_usage", lambda p: usage(0, 0, 20e9))
+    work = Work(tmp_path, encoder="tiny")
+    work.expect("a.mp4", True, int(8e9))
+    with pytest.raises(ValueError, match="space"):
+        work.expect("b.mp4", True, int(8e9))
+    work.give_up("a.blurred.mp4")
+    work.expect("b.mp4", True, int(8e9))
 
 
 def test_a_file_that_is_no_video_says_so_and_leaves_nothing_behind(web, tmp_path, seen):

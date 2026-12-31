@@ -53,6 +53,8 @@ CREATE TRIGGER IF NOT EXISTS practice_is_never_overwritten BEFORE UPDATE ON prac
   BEGIN SELECT RAISE(ABORT, 'add a change as a new row'); END;
 CREATE TRIGGER IF NOT EXISTS edge_is_never_overwritten BEFORE UPDATE ON edge
   BEGIN SELECT RAISE(ABORT, 'add a correction as a new row'); END;
+CREATE INDEX IF NOT EXISTS repeat_of_job ON repeat (job, version, video);
+CREATE INDEX IF NOT EXISTS edge_of_repeat ON edge (repeat, step, id);
 CREATE VIEW IF NOT EXISTS edge_now AS      -- the newest value of each edge
   SELECT * FROM edge WHERE id IN (SELECT max(id) FROM edge GROUP BY repeat, step);
 """
@@ -63,6 +65,13 @@ MEET = .2           # seconds that two repeats may share, because nobody marks a
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
+
+
+def as_repeat(row: dict) -> Repeat:
+    """From a row of Store.rows."""
+    e = row["edges"]
+    return Repeat(e[0]["seconds"], {x["step"]: x["seconds"] for x in e[1:]}, row["kind"],
+                  {x["step"]: x["doubt"] for x in e if x["doubt"] is not None})
 
 
 def _content(db) -> list[str]:
@@ -304,9 +313,7 @@ class Store:
             self._changed(job)
         return id_
 
-    def repeats(self, video: int | None, job: str, split=None, round=1, source=None,
-                approved=None) -> list[tuple[int, Repeat]]:
-        """[(repeat number, Repeat)] in order of time, for the newest version of the job."""
+    def _which(self, video, job, split=None, round=1, source=None, approved=None):
         sql, args = "SELECT * FROM repeat WHERE job = ? AND version = ?", [job,
                                                                            self.job(job).version]
         sql += " AND id NOT IN (SELECT original FROM dismissed)"
@@ -315,13 +322,25 @@ class Store:
             if value is not None:
                 sql += f" AND {name} = ?"
                 args.append(value)
-        rows, out = self._all(sql, *args), []
-        for r in rows:
-            e = self.edges(r["id"])
-            out.append((r["id"], Repeat(
-                e[0]["seconds"], {x["step"]: x["seconds"] for x in e[1:]}, r["kind"],
-                {x["step"]: x["doubt"] for x in e if x["doubt"] is not None})))
-        return sorted(out, key=lambda x: x[1].start)
+        return sql, args
+
+    def rows(self, video: int | None, job: str, **which) -> list[dict]:
+        """The rows of `repeats`, each with its edges as they are now. Two questions to the
+        database, however many repeats there are."""
+        sql, args = self._which(video, job, **which)
+        rows: dict[int, dict] = {r["id"]: r | {"edges": []} for r in self._all(sql, *args)}
+        for e in self._all(
+                f"SELECT * FROM edge e WHERE repeat IN (SELECT id FROM ({sql})) "  # noqa: S608
+                "AND id = (SELECT max(id) FROM edge WHERE repeat = e.repeat AND step = e.step) "
+                "ORDER BY step", *args):
+            rows[e["repeat"]]["edges"].append(e)
+        return sorted(rows.values(), key=lambda r: r["edges"][0]["seconds"])
+
+    def repeats(self, video: int | None, job: str, split=None, round=1, source=None,
+                approved=None) -> list[tuple[int, Repeat]]:
+        """[(repeat number, Repeat)] in order of time, for the newest version of the job."""
+        return [(r["id"], as_repeat(r)) for r in self.rows(
+            video, job, split=split, round=round, source=source, approved=approved)]
 
     def _free(self, video, job, round, r: Repeat, but=None):
         """A moment belongs to one repeat. Guesses that nobody approved do not count."""
@@ -338,7 +357,8 @@ class Store:
         return found[0]
 
     def edges(self, repeat: int) -> list[dict]:
-        return self._all("SELECT * FROM edge_now WHERE repeat = ? ORDER BY step", repeat)
+        return self._all("SELECT * FROM edge WHERE id IN (SELECT max(id) FROM edge "
+                         "WHERE repeat = ? GROUP BY step) ORDER BY step", repeat)
 
     def edge(self, id_: int) -> dict:
         found = self._all("SELECT * FROM edge WHERE id = ?", id_)
@@ -374,6 +394,10 @@ class Store:
             times = {e["step"]: e["seconds"] for e in self.edges(repeat)}
             self._free(row["video"], row["job"], row["round"], Repeat(times.pop(0), times),
                        but=repeat)
+        normal = (kind or row["kind"]) == "normal"
+        if normal and (kind or approved) and not self.job(row["job"]).required <= {
+                e["step"] for e in self.edges(repeat)}:
+            raise ValueError(say("a normal repeat has every step. Mark this one odd or unfinished"))
         self._changed(row["job"])
         for name, value in (("approved", approved), ("kind", kind), ("reason", reason)):
             if value is not None:

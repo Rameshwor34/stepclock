@@ -91,12 +91,15 @@
             <input id="pick" type="file" accept="video/*,.mkv" required></label>
           <label class="check"><input id="hide" type="checkbox" checked> Blur faces</label>
           <button id="bring">Copy it in</button>
-          <p class="hint">Your original is not changed. The video stays on this computer.</p>
+          <p class="hint">Your original is not changed. The video stays on this computer. The copy keeps only the
+            pictures and their times. Sound, place, title and the name of the camera are left out, also without
+            blurring.</p>
         </form>
         <details id="phone">
           <summary>Send a video from a phone</summary>
           <p class="hint">Both must be on the same Wi-Fi. The phone can only send, and it sees nothing of the study.</p>
           <button type="button" id="phone-on">Allow it for now</button>
+          <p id="phone-why" class="question"></p>
           <div id="phone-open" hidden>
             <img id="phone-qr" alt="Picture with the address for the camera of the phone" width="220" height="220">
             <ol>
@@ -104,6 +107,8 @@
               <li>The phone warns that it does not know this laptop. That is expected, because the laptop made
                 its own certificate a moment ago. Continue only if the address begins with
                 <strong id="phone-host"></strong>.</li>
+              <li>To be sure that nobody stands in between, open the details of the certificate in that
+                warning. Its SHA-256 fingerprint has to be this one: <code id="phone-print"></code></li>
               <li>Film or choose a video. It appears below when it is blurred.</li>
             </ol>
             <button type="button" id="phone-off">Turn it off</button>

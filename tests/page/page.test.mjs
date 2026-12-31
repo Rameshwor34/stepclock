@@ -31,7 +31,7 @@ async function key(k) {
 
 before(async () => {
   server = await start();
-  const { base } = server;
+  const { base, key: secret } = server;
 
   const dom = new JSDOM(readFileSync(new URL("index.html", STATIC), "utf8"), { url: `${base}/`, pretendToBeVisual: true });
   window = dom.window;
@@ -45,7 +45,7 @@ before(async () => {
   const real = globalThis.fetch;
   const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData,
     requestAnimationFrame: (f) => window.requestAnimationFrame(f),
-    fetch: (path, options) => { seen.push(path); return real(base + path, options); } };
+    fetch: (path, options) => { seen.push(path); return real(base + path, { ...options, headers: { ...options?.headers, "x-key": secret } }); } };
   for (const [name, value] of Object.entries(own)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   await import(new URL("app.mjs", STATIC));
   await until("the plan", () => $("plan-rows").children.length > 0);
@@ -191,8 +191,9 @@ test("nobody can approve before someone has entered the rating and the allowance
   const row = $("rate-steps").querySelectorAll("tbody tr");
   assert.equal(row.length, 5);
   const field = (i, name) => row[i].querySelector(`[name=${name}]`);
-  assert.equal(field(0, "rating").value, "100");
-  assert.equal(field(0, "allowance").value, "12");
+  assert.equal(field(0, "rating").value, "", "a value that nobody typed would look like a judgement");
+  assert.equal(field(0, "allowance").value, "");
+  for (let i = 0; i < 5; i++) { field(i, "rating").value = "100"; field(i, "allowance").value = "12"; }
   field(0, "rating").value = "110";
   field(0, "allowance").value = "15";
   field(0, "value").value = "adds value";

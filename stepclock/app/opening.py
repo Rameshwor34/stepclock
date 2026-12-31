@@ -4,12 +4,14 @@ Loading PyTorch takes many seconds, most of all the first time. This file loads 
 the window is there at once. Then it loads the program next to it and turns into the real page.
 """
 import json
+import os
+import secrets
 import socket
 import threading
 from contextlib import suppress
 from pathlib import Path
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from ..words import of_computer, say, tell
 from . import window
@@ -23,8 +25,43 @@ progress { width: 18rem; accent-color: #00574d }
 </style><h1>Stepclock</h1><p id="now" role="status">Starting</p><progress></progress>"""
 
 
-def address(port: int) -> str:
-    return f"http://127.0.0.1:{port}"
+def address(port: int, key: str = "") -> str:
+    return f"http://127.0.0.1:{port}" + (f"/?key={key}" if key else "")
+
+
+def _key_file(folder, port: int) -> Path:
+    return Path(folder).resolve() / f"open-{port}.key"
+
+
+def new_key(folder, port: int) -> str:
+    """A key for this start. Whoever may read the study may read it, and so open the page."""
+    file, key = _key_file(folder, port), secrets.token_urlsafe(24)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.unlink(missing_ok=True)
+    with os.fdopen(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(key)
+    return key
+
+
+def drop_key(folder, port: int, key: str):
+    """After the program has stopped. A newer start may have written its own key by then."""
+    file = _key_file(folder, port)
+    with suppress(OSError):
+        if file.read_text() == key:
+            file.unlink()
+
+
+def entrance(port: int, folder) -> str:
+    """The address, with its key, of the Stepclock that runs on this port with this very study."""
+    try:
+        key = _key_file(folder, port).read_text()
+        ask = Request(f"{address(port)}/jobs", headers={"x-key": key})      # noqa: S310
+        with urlopen(ask, timeout=5):                       # noqa: S310, this computer
+            return address(port, key)
+    except (URLError, OSError, ValueError):
+        raise RuntimeError(say("Stepclock runs on port {port} already, with another study or for "
+                               "another person. Close it, or try --port {next}", port=port,
+                               next=port + 1)) from None
 
 
 def running(port: int) -> str | None:
@@ -54,7 +91,7 @@ def in_window(make_work, port: int, folder):
         raise RuntimeError(say("this computer cannot show the window. Use --open for the browser"))
     folder = Path(folder).resolve()
     if running(port):                   # a second window on the same program. It goes on after it
-        window.show(address(port), folder)
+        window.show(entrance(port, folder), folder)
         return
     if not _free(port):
         raise taken(port)
@@ -77,8 +114,9 @@ def in_window(make_work, port: int, folder):
             show(say("Starting the page."))
             if closed.is_set():
                 return
-            server.append(launch.start(work, port, show=False, own_window=True))
-            w.load_url(address(port))
+            stop, page = launch.behind_window(work, port)
+            server.append(stop)
+            w.load_url(page)
         except BaseException as e:      # raised again below, in the main thread
             failed.append(e)
             w.destroy()

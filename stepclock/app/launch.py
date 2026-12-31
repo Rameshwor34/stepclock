@@ -8,21 +8,37 @@ from contextlib import suppress
 import uvicorn
 
 from .api import make_app
-from .opening import address, running, taken
+from .opening import address, drop_key, entrance, new_key, running, taken
 from .work import Work
 
 
-def server(work: Work, port: int) -> uvicorn.Server:
-    return uvicorn.Server(uvicorn.Config(make_app(work), host="127.0.0.1", port=port,
-                                         log_level="warning"))
+class Server(uvicorn.Server):
+    """page: the address with the key that belongs to this start."""
+    page = ""
+
+    def __init__(self, work: Work, port: int):
+        self.folder, self.port, self.key = work.root, port, new_key(work.root, port)
+        self.page = address(port, self.key)
+        super().__init__(uvicorn.Config(make_app(work, self.key), host="127.0.0.1", port=port,
+                                        log_level="warning"))
+
+    def run(self, sockets=None):
+        try:
+            super().run(sockets)
+        finally:
+            drop_key(self.folder, self.port, self.key)
 
 
-def run(server: uvicorn.Server, port: int, browser=None):
+def server(work: Work, port: int) -> Server:
+    return Server(work, port)
+
+
+def run(server: Server, browser=None):
     """browser: what opens the page. It is called once, when the server answers."""
     def wait():
         for _ in range(200):
             if server.started:
-                browser(address(port))
+                browser(server.page)
                 return
             time.sleep(.1)
     if browser:
@@ -37,30 +53,32 @@ def _copy_labels(work: Work):
         print(f"Your labels could not be copied: {e}")
 
 
-def start(work: Work, port: int, show: bool, own_window=False):
-    """show: open it in the browser. own_window: opening.py shows it. Returns what stops it."""
-    if own_window:
-        _copy_labels(work)
-        return _behind_window(work, port)
+def start(work: Work, port: int, show: bool):
+    """show: open it in the browser."""
     browser = webbrowser.open if show else None
     if running(port):
-        print(f"Stepclock runs already at {address(port)}")
+        page = entrance(port, work.root)
+        print(f"Stepclock runs already at {page}")
         if browser:
-            browser(address(port))
+            browser(page)
         return
     _copy_labels(work)
-    print(f"Open {address(port)} in your browser. Ctrl+C or closing this window stops the program.")
     s = server(work, port)
+    print(f"Open {s.page} in your browser. Ctrl+C or closing this window stops the program.")
     try:
-        run(s, port, browser)
+        run(s, browser)
     except SystemExit:                  # uvicorn leaves like this when the port is taken
         raise taken(port) from None
     if not s.started:
         raise taken(port)
 
 
-def _behind_window(work: Work, port: int):
-    """The window has to live in the main thread, so the server gets another one."""
+def behind_window(work: Work, port: int):
+    """For opening.py. The window has to live in the main thread, so the server gets another one.
+
+    Returns what stops it, and the address for the window.
+    """
+    _copy_labels(work)
     s = server(work, port)
 
     def serve():
@@ -76,4 +94,4 @@ def _behind_window(work: Work, port: int):
     def stop():
         s.should_exit = s.force_exit = True
         t.join(10)
-    return stop
+    return stop, s.page

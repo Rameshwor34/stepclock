@@ -64,7 +64,8 @@ def test_the_window_shows_the_page_and_closing_it_stops_the_program(tmp_path, po
     webview.while_open = lambda: webview.made[0].__setattr__("answer", launch.running(port))
     assert app(tmp_path, port, "--window") == 0
     [w] = webview.made
-    assert w.url == f"http://127.0.0.1:{port}" and w.title == "Stepclock" and w.answer
+    assert w.url.startswith(f"http://127.0.0.1:{port}/?key=") and w.answer
+    assert w.title == "Stepclock"
     assert launch.running(port) is None                     # nothing goes on unseen
     assert w.options["text_select"] is True
     assert webview.settings["ALLOW_DOWNLOADS"] is True      # the Excel sheet
@@ -85,7 +86,7 @@ def test_the_window_is_there_before_anything_slow_and_says_what_it_does(tmp_path
     said = [json.loads(s[s.index("=") + 1:].strip(" ;")) for s in w.said]
     assert [s.split(".")[0] for s in said] == [
         "Loading the program", "Opening your study", "Starting the page"]
-    assert w.url == f"http://127.0.0.1:{port}"
+    assert w.url.startswith(f"http://127.0.0.1:{port}/?key=")
 
 
 def run_alone(code):
@@ -116,11 +117,11 @@ def test_closing_the_window_while_it_loads_starts_nothing(tmp_path, port, webvie
 def test_a_second_start_shows_the_program_that_runs_already(tmp_path, port, webview):
     server = launch.server(Work(tmp_path, encoder="tiny"), port)
     up = threading.Event()
-    t = threading.Thread(target=launch.run, args=(server, port, lambda url: up.set()), daemon=True)
+    t = threading.Thread(target=launch.run, args=(server, lambda url: up.set()), daemon=True)
     t.start()
     assert up.wait(20)
     assert app(tmp_path, port, "--window") == 0
-    assert webview.made[0].url.endswith(str(port))
+    assert webview.made[0].url == server.page
     assert launch.running(port)                             # it belongs to the first window
     server.should_exit = True
     t.join(20)

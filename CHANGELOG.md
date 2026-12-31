@@ -5,6 +5,10 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ## 0.2.0, not released yet
 
 ### New
+- Each start opens the page with its own key. Other programs and other accounts on the computer cannot open your study any more. Use the address that `stepclock app` prints, or let it open the page.
+- With two or more people filmed, each time also gets a range for any worker, judged by how far the people differ. With two people it is very wide, because two say little about a third.
+- **Learn** says when a video seems to show another job and adds nothing there. A single guess that does not look like your repeats is marked for review.
+- The page shows the fingerprint of the certificate, so you can check that the phone talks to your laptop.
 - The page counts what the first exam still needs and keeps the exam locked until then. `stepclock ready` prints the same list.
 - The exam report says how wrong the mean time of each step is, and warns when one is more than 10% off.
 - `stepclock split` also takes 23 to 28 factories, and `stepclock benchmark --part calibrate` finds error ranges that hold in new factories.
@@ -69,6 +73,13 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - A job with one step is timed by matching. The step model took all its repeats for a single one.
 - `stepclock forget` left contact sheets and models behind that came from the deleted videos.
 - A mistake in a step sheet gets a plain answer.
+
+- The phone receiver stayed on for ever when an upload broke off. It turns itself off after 30 minutes now, and the same video can be sent again after a minute.
+- Without blurring, a video kept its sound, place and title. All of that is left out now.
+- With some versions of ffmpeg, a damaged video could be blurred down to its first pictures without an error. It is refused now.
+- Space and Enter press the button that has the focus. In Review, Enter on any button accepted the repeat before. No key works behind an open window any more.
+- A sheet without a normal repeat could be approved. Untouched placeholders counted as a rating. An odd repeat with missing steps could be made a normal one.
+- Large studies are much faster. 2,000 repeats took 44 seconds to add up.
 
 ### Different results
 - `stepclock learn` and the button on the page now use the method that the exam tested. Before, they always used the step model.

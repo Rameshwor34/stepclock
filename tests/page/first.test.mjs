@@ -24,7 +24,7 @@ before(async () => {
   const real = globalThis.fetch;
   // The download itself is played, so that the test needs no internet.
   const fetch = async (path, options) => {
-    if (!path.startsWith("/computer/")) return real(server.base + path, options);
+    if (!path.startsWith("/computer/")) return real(server.base + path, { ...options, headers: { ...options?.headers, "x-key": server.key } });
     if (options?.method === "POST") state = { state: "working", done: 1e9, total: 4e9 };
     return new Response(JSON.stringify(state), { headers: { "content-type": "application/json" } });
   };

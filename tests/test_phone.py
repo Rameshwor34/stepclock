@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stepclock.app.api import make_app
-from stepclock.app.phone import PART, Phone, phone_app
+from stepclock.app.phone import PART, Phone, certificate, fingerprint, phone_app
 from stepclock.app.work import Work
 from stepclock.ingest import blur
 
@@ -175,3 +175,70 @@ def test_it_turns_itself_off(phone, monkeypatch):
     assert not phone.forgotten()
     now[0] += 2 * 60
     assert phone.forgotten()
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr("stepclock.app.phone.time.monotonic", lambda: now[0])
+    return now
+
+
+def test_an_upload_that_was_left_does_not_keep_it_on(phone, web, work, clock):
+    """SECURITY.md promises 30 minutes. A video that never arrived counted as work for ever."""
+    phone.touch()
+    id_ = web.post("/begin", json={"name": "a.mp4", "size": 100}).json()["id"]
+    web.put(f"/part/{id_}", params={"at": 0}, content=b"x" * 50)
+    assert [f["state"] for f in work.waiting()] == ["arriving"]
+    clock[0] += 29 * 60
+    assert not phone.forgotten()
+    clock[0] += 2 * 60
+    assert phone.forgotten()
+    # What is whole and being blurred is work, however long that takes.
+    web.put(f"/part/{id_}", params={"at": 50}, content=b"x" * 50)
+    phone.finish(id_)
+    clock[0] += 60 * 60
+    assert [f["state"] for f in work.waiting()] == ["blurring"] and not phone.forgotten()
+
+
+def test_the_same_video_can_be_sent_again_after_a_minute_of_silence(web, work, clock):
+    first = web.post("/begin", json={"name": "a.mp4", "size": 100}).json()["id"]
+    web.put(f"/part/{first}", params={"at": 0}, content=b"x" * 50)
+    r = web.post("/begin", json={"name": "a.mp4", "size": 100})
+    assert r.status_code == 400 and "already" in r.json()["detail"]
+    clock[0] += 61
+    assert web.post("/begin", json={"name": "a.mp4", "size": 100}).status_code == 200
+    assert web.get(f"/state/{first}").status_code == 404
+    [copy] = work.incoming.iterdir()
+    assert copy.stat().st_size == 0             # the half with faces is gone
+
+
+def test_no_more_than_two_arrive_at_once(web, clock):
+    for name in ("a.mp4", "b.mp4"):
+        assert web.post("/begin", json={"name": name, "size": 5}).status_code == 200
+    r = web.post("/begin", json={"name": "c.mp4", "size": 5})
+    assert r.status_code == 400 and "two videos" in r.json()["detail"]
+
+
+def test_it_turns_itself_off_after_many_wrong_codes(phone):
+    phone.server = type("Server", (), {"should_exit": False})()     # as if it were on
+    phone.certificate = certificate("192.168.1.5")[0].decode()
+    stranger = TestClient(phone_app(phone), base_url=HOST)
+    for _ in range(30):                                     # a phone asks for an icon, for example
+        stranger.get("/favicon.ico")
+    assert phone.info()["on"]
+    for n in range(20):
+        stranger.get("/state/x", headers={"x-code": f"guess {n}"})
+    for _ in range(100):
+        if not phone.server:
+            break
+        time.sleep(.02)
+    info = phone.info()
+    assert info["on"] is False and "20 wrong codes" in info["why"]
+
+
+def test_the_laptop_shows_what_the_phone_can_compare():
+    cert, _ = certificate("192.168.1.5")
+    want = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.decode())).hexdigest().upper()
+    said = fingerprint(cert.decode())
+    assert said.replace(":", "") == want and said.count(":") == 31

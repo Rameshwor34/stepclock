@@ -171,22 +171,22 @@ function drawSummary({ approved_by, normal, excluded, steps, total, error_unknow
   const status = approved_by ? t("Approved by {who}", { who: approved_by }) : t("Draft");
   $("totals").textContent = [status, t("{n} normal repeats", { n: normal }), t("{n} excluded", { n: excluded })].join(" · ");
   const seconds = (v) => v == null ? "–" : num(v, 2);
-  const within = (s) => s.range == null ? "–" : `±${num(s.range, 2)}`;
+  const range = (v) => v == null ? "–" : `±${num(v, 2)}`;
   const rows = steps.map((s) => {
     const tr = make("tr");
     tr.classList.toggle("short", s.needed === null || s.n < s.needed);
-    const values = [s.name, seconds(s.standard), within(s), s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
+    const values = [s.name, seconds(s.standard), range(s.range), range(s.anyone), s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
       s.spread_pct == null ? "–" : num(s.spread_pct, 1), s.n && s.per < 1 ? num(s.per, 2) : "1",
       s.by === "machine" ? t("machine") : num(s.rating, 2), `${brief(100 * s.allowance, 1)}%`];
     tr.append(...values.map((v) => make("td", v)));
     return tr;
   });
   const sum = make("tr");
-  sum.append(...[t("Whole repeat"), seconds(total.standard), within(total), "", "", "", "", "", "", "", ""].map((v) => make("td", v)));
+  sum.append(...[t("Whole repeat"), seconds(total.standard), range(total.range), range(total.anyone), "", "", "", "", "", "", "", ""].map((v) => make("td", v)));
   rows.push(sum);
   $("untested").hidden = !error_unknown;
   $("untested").textContent = error_unknown ? t("How sure these times are is unknown: {why}.", { why: error_unknown }) : "";
-  table($("stats"), [t("Step"), t("Standard, s"), t("Within, ± s"), t("Have"), t("Need"), t("Mean, s"), t("Median, s"), t("Spread, %"), t("Per repeat"),
+  table($("stats"), [t("Step"), t("Standard, s"), t("Within, ± s"), t("Any worker, ± s"), t("Have"), t("Need"), t("Mean, s"), t("Median, s"), t("Spread, %"), t("Per repeat"),
     t("Rating"), t("Allowance")], rows);
   $("rated").textContent = t("Rating and allowance: {said}.", practice);
   $("rated").classList.toggle("question", !practice.who);
@@ -254,12 +254,13 @@ const edgeName = (e) => e.step === 0 ? t("Start of the repeat") : t("End of {ste
 // The program keeps this one in English, because it lies in the study and not only on the page.
 const doubted = (reason) => Number(reason?.match(/^Check for step (\d+): /)?.[1]) || null;
 const question = (id) => t("Check for step {id}: {step}", { id, step: stepName(id) });
+const UNLIKE = "Does not look like your labelled repeats";          // the same words as in work.py
 
 function drawQueue() {
   if (!job) return;
   table($("queue"), [t("Edge"), t("At"), t("Doubt, s")], queue.slice(0, 200).map((e) => {
     const tr = make("tr");
-    const step = doubted(e.repeat.reason), note = step ? question(step) : "";
+    const step = doubted(e.repeat.reason), note = step ? question(step) : e.repeat.reason === UNLIKE ? t("Does not look like your labelled repeats") : "";
     const label = make("td", edgeName(e));
     if (note) label.append(make("small", note, { className: "question" }));
     tr.append(label, make("td", clock(e.seconds)),
@@ -272,7 +273,8 @@ function drawQueue() {
   const left = new Set(queue.map((e) => e.repeat.id)).size;
   const reason = current?.repeat.reason ?? "", step = doubted(reason);
   $("question").textContent = step
-    ? t("{question}. Was it skipped? Review before accepting.", { question: question(step) }) : reason;
+    ? t("{question}. Was it skipped? Review before accepting.", { question: question(step) })
+    : reason === UNLIKE ? t("Does not look like your labelled repeats. Is it this job at all?") : reason;
   $("divide").disabled = $("dismiss").disabled = !current;
   $("now").textContent = current ? t("{edge}, at {at}", { edge: edgeName(current), at: clock(current.seconds) })
     : left ? t("{n} repeats to check. The most doubtful edge comes first.", { n: left })
@@ -403,7 +405,9 @@ const learn = safely(async () => {
     const r = await ask(`/jobs/${job.job}/learn`, "POST", {});
     current = null;
     await refresh();
-    say(t("Learned from {learned_from} repeats and found {repeats_found} more. Check them below.", r));
+    say([t("Learned from {learned_from} repeats and found {repeats_found} more. Check them below.", r),
+      r.not_this_job.length ? t("Nothing was added to video {videos}, which seems to show another job.", { videos: r.not_this_job.join(", ") }) : "",
+    ].filter(Boolean).join(" "));
   } finally { $("learn").disabled = false; }
 });
 const approve = safely(async () => {
@@ -425,12 +429,13 @@ function rateRow(step, rule) {
     e.value = value;
     return e;
   };
-  const rating = input("rating", percent(rule.rating), { required: true });
+  const share = (value) => value == null ? "" : percent(value);
+  const rating = input("rating", share(rule.rating), { required: true, placeholder: "100 = " + t("normal pace") });
   const by = select("by", [["hand", t("by hand")], ["machine", t("machine")]], rule.by);
-  by.onchange = () => { rating.disabled = by.value === "machine"; if (rating.disabled) rating.value = "100"; };
+  by.onchange = () => { rating.disabled = by.value === "machine"; if (rating.disabled) rating.value = "100"; else if (rule.rating == null) rating.value = ""; };
   by.onchange();
   const every = step.may_skip ? input("every", rule.every ?? "", { min: 1, placeholder: t("as in the video") }) : "";
-  const cells = [step.name, by, rating, input("allowance", percent(rule.allowance), { required: true }), every,
+  const cells = [step.name, by, rating, input("allowance", share(rule.allowance), { required: true }), every,
     select("value", VALUES, rule.value)];
   const tr = make("tr");
   tr.append(...cells.map((c) => { const td = make("td"); td.append(c); return td; }));
@@ -444,9 +449,10 @@ const rate = safely(async () => {
   who();
   const now = await ask(`/jobs/${job.job}/practice`);
   const form = $("rate-form");
-  const rule = { rating: 1, allowance: .12, by: "hand", every: null, value: "" };
+  // Empty until a person has decided. A value that was there already would look like a judgement.
+  const rule = { rating: null, allowance: null, by: "hand", every: null, value: "" };
   table($("rate-steps"), RATE,
-    job.steps.map((s) => rateRow(s, now.steps[s.id] ?? rule)));
+    job.steps.map((s) => rateRow(s, now.who ? now.steps[s.id] ?? rule : rule)));
   form.elements.pieces.value = now.pieces;
   for (const f of FACTS) form.elements[f].value = now.facts[f] ?? "";
   $("rate-error").textContent = "";
@@ -456,7 +462,7 @@ $("cancel-rate").onclick = () => $("rate-dialog").close();
 $("rate-form").onsubmit = async (e) => {
   e.preventDefault();
   const form = $("rate-form"), steps = {};
-  const share = (text) => Math.round(Number(text) * 100) / 1e4;
+  const share = (text) => text === "" ? null : Math.round(Number(text) * 100) / 1e4;
   [...$("rate-steps").querySelectorAll("tbody tr")].forEach((tr, i) => {
     const of = (name) => tr.querySelector(`[name=${name}]`)?.value;
     steps[job.steps[i].id] = { by: of("by"), rating: share(of("rating")), allowance: share(of("allowance")),
@@ -592,11 +598,11 @@ async function drawWaiting() {
       use.onclick = () => { $("add-form").elements.path.value = f.path; $("add-form").elements.consent.focus(); };
       li.append(make("a", t("Watch"), { href: `/files/${encodeURIComponent(f.name)}`, target: "_blank", className: "button" }), use);
     }
-    const tell = f.state === "blurring" ? t("Blurring. This can take several minutes.") : f.tell;
+    const tell = f.state === "arriving" ? t("Arriving.") : f.state === "blurring" ? t("Blurring. This can take several minutes.") : f.tell;
     if (tell) li.append(make("small", tell, { className: f.state === "failed" ? "question" : "hint" }));
     return li;
   }));
-  return files.some((f) => f.state === "blurring");
+  return files.some((f) => ["arriving", "blurring"].includes(f.state));
 }
 
 async function followWaiting() {
@@ -624,8 +630,10 @@ $("add").ontoggle = safely(async () => { if ($("add").open) await followWaiting(
 function drawPhone(info) {
   $("phone-on").hidden = info.on;
   $("phone-open").hidden = !info.on;
+  $("phone-why").textContent = info.why ?? "";
   if (!info.on) return;
   $("phone-host").textContent = info.address.split("/#")[0];
+  $("phone-print").textContent = info.fingerprint;
   $("phone-qr").src = `/phone/qr.svg?${Date.now()}`;           // each time it is turned on, a new code
 }
 const followPhone = safely(async () => {
@@ -708,9 +716,16 @@ const keys = {
   label: { s: begin, o: odd, Backspace: undo },
   review: { p: around, e: here, Enter: accept, n: next, x: strange, s: divide, d: dismiss },
 };
+let clicked = null;
+document.addEventListener("focusin", () => { clicked = null; });
+document.addEventListener("click", (e) => { clicked = e.detail ? e.target.closest("button, a, summary") : null; });
 document.addEventListener("keydown", (e) => {
-  if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.matches("input, select, textarea")) return;
+  // Whoever walks through the page with Tab presses a button with Space or Enter, as everywhere.
+  // Whoever clicked it with the mouse goes on with the keys of the video.
+  const on = e.target.closest?.("button, a, summary");
+  if (on && on !== clicked && (e.key === " " || e.key === "Enter")) return;
   // On a keyboard with other letters, such as a Bengali one, the place of the key counts.
   const other = /^(?:Key|Digit)(.)$/.exec(e.code ?? "")?.[1].toLowerCase();
   const key = e.key.length === 1 && e.key > "~" && other ? other : e.key;

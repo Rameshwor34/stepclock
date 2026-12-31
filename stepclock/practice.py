@@ -53,6 +53,13 @@ class Practice:
         return {"steps": {str(k): vars(r) for k, r in sorted(self.steps.items())},
                 "pieces": self.pieces, "facts": self.facts}
 
+    def to_fill_in(self, sheet: JobSheet) -> dict:
+        """As as_dict, with an empty place wherever a person still has to decide."""
+        steps = {str(s.id): vars(self.rule(s.id)) for s in sheet.steps}
+        if not self.who:
+            steps = {k: r | {"rating": None, "allowance": None} for k, r in steps.items()}
+        return self.as_dict() | {"steps": steps}
+
     @property
     def said(self) -> str:
         return say("{who} on {day}", who=self.who, day=(self.made or "")[:10]
@@ -73,7 +80,7 @@ def _rule(step, given) -> Rule:
     if extra := set(given) - set(vars(Rule())):
         raise ValueError(say("{what}{name} is not known here",
                              what=what, name=sorted(map(str, extra))[0]))
-    rule = Rule(**given)
+    rule = Rule(**{k: v for k, v in given.items() if v is not None})
     if rule.by not in ("hand", "machine"):
         raise ValueError(say("{what}it is done by hand or machine", what=what))
     rating = _number(rule.rating, .3, 2, say("{what}write the rating as 1.10 for 110%. It must lie "
@@ -96,8 +103,23 @@ def _rule(step, given) -> Rule:
     return Rule(rating, allowance, rule.by, every, rule.value)
 
 
-def parse(d: Any, sheet: JobSheet) -> Practice:
-    """Check what a person entered. Everything that is left out keeps its placeholder."""
+def _not_judged(d, sheet: JobSheet) -> list[str]:
+    """Steps where nobody wrote a rating or an allowance. Silence is no judgement."""
+    given = {str(k): v for k, v in (d.get("steps") or {}).items()}
+    out = []
+    for s in sheet.steps:
+        rule = given.get(str(s.id)) or {}
+        if isinstance(rule, dict) and (rule.get("allowance") is None or (
+                rule.get("rating") is None and rule.get("by") != "machine")):
+            out.append(s.name)
+    return out
+
+
+def parse(d: Any, sheet: JobSheet, everything=False) -> Practice:
+    """Check what a person entered. Everything that is left out keeps its placeholder.
+
+    everything: a person is saving this now, so nothing may be left out.
+    """
     if not isinstance(d, dict) or not isinstance(d.get("steps") or {}, dict):
         raise ValueError(say("write it as steps, pieces and facts, with the steps by their number"))
     known = {str(s.id): s for s in sheet.steps}
@@ -105,6 +127,9 @@ def parse(d: Any, sheet: JobSheet) -> Practice:
     for k in given:
         if k not in known:
             raise ValueError(say("{job} has no step {k}", job=sheet.job, k=k))
+    if everything and (open_ := _not_judged(d, sheet)):
+        raise ValueError(say("enter a rating and an allowance for each step, also if it is the "
+                             "normal pace. Still open: {steps}", steps=", ".join(open_)))
     pieces = d.get("pieces", 1)
     if type(pieces) is not int or not 1 <= pieces <= 10_000:
         raise ValueError(say("pieces must be a whole number: how many one repeat finishes"))

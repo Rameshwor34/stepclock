@@ -49,4 +49,4 @@ def stop_with_the_test():
 
 
 threading.Thread(target=stop_with_the_test, daemon=True).start()
-launch.run(server, port, lambda address: print(address, flush=True))
+launch.run(server, lambda address: print(address, flush=True))

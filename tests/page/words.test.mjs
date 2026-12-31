@@ -50,7 +50,7 @@ before(async () => {
   // A browser sends the cookie by itself. Node does not.
   const fetch = (path, options) => {
     asked.push(path);
-    return real(server.base + path, { ...options, headers: { ...options?.headers, cookie: window.document.cookie } });
+    return real(server.base + path, { ...options, headers: { ...options?.headers, cookie: window.document.cookie, "x-key": server.key } });
   };
   const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData,
     requestAnimationFrame: (f) => window.requestAnimationFrame(f), fetch };
@@ -123,12 +123,18 @@ test("no text is left out of the windows for steps and for rating", async () => 
   await $("rate").onclick();
   assert.equal($("rate-dialog").hasAttribute("open"), true);
   assert.deepEqual(english(), []);
+  $("rate-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await until("the open steps", () => $("rate-error").textContent);
+  assert.ok($("rate-error").textContent.includes("•"));
+  assert.deepEqual(english(), []);
+  $("rate-error").textContent = "";
+  for (const e of $("rate-form").querySelectorAll("[name=rating], [name=allowance]")) e.value = "12";
   $("rate-form").querySelector("[name=rating]").value = "900";
   $("rate-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
   await until("the refusal", () => $("rate-error").textContent);
   assert.ok($("rate-error").textContent.includes("•"));
   assert.deepEqual(english(), []);
-  $("rate-form").querySelector("[name=rating]").value = "110";
+  for (const e of $("rate-form").querySelectorAll("[name=rating]")) e.value = "110";
   $("rate-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
   await until("the end", () => !$("rate-dialog").hasAttribute("open"));
   assert.deepEqual(english(), []);

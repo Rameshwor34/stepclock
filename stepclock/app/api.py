@@ -8,7 +8,7 @@ from threading import Thread
 from typing import Annotated, Literal
 
 from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -19,11 +19,13 @@ from ..repeats import Repeat
 from ..sheet import parse
 from ..two_people import look_again
 from ..words import SPOKEN, about, known, languages, say, tell, texts
-from .guard import HEADERS, detail, from_elsewhere
+from .db import as_repeat
+from .guard import HEADERS, detail, from_elsewhere, is_key
 from .phone import Phone, qr
 from .work import Work
 
 STATIC = Path(__file__).parent / "static"
+NO_STORE = {"cache-control": "no-store"}     # no picture of a worker outside the data folder
 # Some Windows machines say that .js is plain text, and then the browser refuses to run it.
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
@@ -83,22 +85,36 @@ class Revision(Approval):
     at: float | None
 
 
-def make_app(work: Work) -> FastAPI:
+def make_app(work: Work, key: str | None = None) -> FastAPI:
+    """key: what a browser has to know. Other programs and accounts on this computer can reach the
+    server too, and they do not know it. None: open to all of them, only for a made-up study."""
     @asynccontextmanager
     async def goes_on(_):
         Thread(target=work.go_on, daemon=True).start()
         yield
 
     # Without the usual help pages: they load their code from the internet.
-    app = FastAPI(title="Stepclock", docs_url=None, redoc_url=None, lifespan=goes_on,
-                  default_response_class=Told)
+    app = FastAPI(title="Stepclock", docs_url=None, redoc_url=None, openapi_url=None,
+                  lifespan=goes_on, default_response_class=Told)
 
     @app.middleware("http")
     async def guard(request, answer):
         """Some orders need no body, such as opening the exam. A browser lets any web page send
         those to this computer, so the server has to refuse them itself."""
         SPOKEN.set(known(request.cookies.get("language")))
-        if request.method not in ("GET", "HEAD") and from_elsewhere(request):
+        cookie = f"stepclock-{request.url.port or 80}"      # two studies can be open at once
+        path = request.url.path
+        if key and path == "/" and is_key(request.query_params.get("key"), key):
+            # Another address, so that the key does not stay in sight.
+            r: Response = RedirectResponse("/", 303)
+            r.set_cookie(cookie, key, httponly=True, samesite="strict")
+        elif key and path != "/about" and not (is_key(request.cookies.get(cookie), key)
+                                               or is_key(request.headers.get("x-key"), key)):
+            text = say("This page belongs to an earlier start, or it was opened without its key. "
+                       "Open Stepclock again")
+            r = (Response(tell(text, SPOKEN.get()), 403, media_type="text/plain") if path == "/"
+                 else Response(detail(text), 403, media_type="application/json"))
+        elif request.method not in ("GET", "HEAD") and from_elsewhere(request):
             r = Response(detail(say("this came from another site, so nothing was done")), 403,
                          media_type="application/json")
         else:
@@ -179,7 +195,10 @@ def make_app(work: Work) -> FastAPI:
     @app.post("/files")
     async def bring_in(request: Request, name: str, later: BackgroundTasks, blur: bool = True):
         """The body is the video itself, written straight to disk because it can be large."""
-        target = work.expect(name, blur, int(request.headers.get("content-length", 0)))
+        size = request.headers.get("content-length", "")
+        if not size.isdigit():
+            raise ValueError(say("the browser did not say how large the video is"))
+        target = work.expect(name, blur, int(size))
         copy = work.new_copy()
         try:
             with copy.open("xb") as f:
@@ -187,7 +206,7 @@ def make_app(work: Work) -> FastAPI:
                     f.write(part)
         except BaseException:           # also when the page is closed halfway
             copy.unlink(missing_ok=True)
-            work.arriving.pop(target, None)
+            work.give_up(target)
             raise
         later.add_task(work.bring_in, copy, target, blur)
         return {"name": target}
@@ -197,7 +216,7 @@ def make_app(work: Work) -> FastAPI:
         """To check the blurred copy for missed faces before it is added."""
         if name not in {f["name"] for f in work.waiting() if f["state"] == "ready"}:
             raise KeyError(say("no file {name}", name=name))
-        return FileResponse(work.raw / name, media_type="video/mp4")
+        return FileResponse(work.raw / name, media_type="video/mp4", headers=NO_STORE)
 
     @app.post("/videos")
     def add_video(v: NewVideo, later: BackgroundTasks):
@@ -216,7 +235,7 @@ def make_app(work: Work) -> FastAPI:
     @app.get("/videos/{id_}/file")
     def file(id_: int):
         store.video(id_)
-        return FileResponse(work.proxy_file(id_), media_type="video/mp4")
+        return FileResponse(work.proxy_file(id_), media_type="video/mp4", headers=NO_STORE)
 
     @app.get("/jobs")
     def jobs():
@@ -254,13 +273,13 @@ def make_app(work: Work) -> FastAPI:
     def repeats(id_: int, job: str, blind: bool = False, round: int = 1):
         """blind hides everything that a model guessed. The labelling page always asks for that."""
         out = []
-        for n, r in store.repeats(id_, job, round=round, source="person" if blind else None):
-            row = store.repeat_row(n)
+        for row in store.rows(id_, job, round=round, source="person" if blind else None):
+            n, r = row["id"], as_repeat(row)
             out.append({"id": n, "start": r.start, "end": r.end, "kind": r.kind,
                         "reason": row["reason"], "split": row["split"], "source": row["source"],
                         "approved": bool(row["approved"]),
                         "edges": [{k: e[k] for k in ("id", "step", "seconds", "doubt", "source")}
-                                  for e in store.edges(n)]})
+                                  for e in row["edges"]]})
         return out
 
     @app.get("/videos/{id_}/look-again")
@@ -305,7 +324,7 @@ def make_app(work: Work) -> FastAPI:
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "clip.mp4"
             clip(work.proxy_file(r["video"]), out, e["seconds"])
-            return Response(out.read_bytes(), media_type="video/mp4")
+            return Response(out.read_bytes(), media_type="video/mp4", headers=NO_STORE)
 
     @app.get("/jobs/{job}/ready")
     def ready(job: str):

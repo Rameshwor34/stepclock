@@ -1,5 +1,7 @@
 import sqlite3
 
+import pytest
+
 from stepclock.app import launch
 from stepclock.app.db import Store
 from stepclock.app.work import Work
@@ -76,7 +78,7 @@ def test_starting_the_page_makes_a_copy(tmp_path, monkeypatch):
     monkeypatch.setattr(launch, "running", lambda port: None)
 
     class Started:
-        started = True
+        started, page = True, ""
     monkeypatch.setattr(launch, "server", lambda work, port: Started())
     monkeypatch.setattr(launch, "run", lambda *_: None)
     launch.start(work, 1, False)
@@ -86,6 +88,12 @@ def test_starting_the_page_makes_a_copy(tmp_path, monkeypatch):
 def test_opening_the_window_makes_a_copy_too(tmp_path, monkeypatch):
     work = Work(tmp_path, encoder="tiny")
     work.store.save_job(load("configs/jobs/made_up_box.yaml"))
-    monkeypatch.setattr(launch, "_behind_window", lambda work, port: "stops it")
-    assert launch.start(work, 1, False, own_window=True) == "stops it"
+
+    class Stopped:
+        started, page = False, ""
+        run = join = lambda *_: None
+
+    monkeypatch.setattr(launch, "server", lambda work, port: Stopped())
+    with pytest.raises(RuntimeError):
+        launch.behind_window(work, 1)
     assert len(list(work.store.backups.iterdir())) == 1

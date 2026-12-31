@@ -7,7 +7,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
-from ..metrics.timing import like_before, summary, time_error
+from ..metrics.timing import between_people, like_before, summary, time_error
 from ..practice import BY, FACTS, VALUES, Practice, outputs
 from ..sheet import JobSheet
 from ..words import Said, note, say, tell
@@ -19,7 +19,7 @@ COLUMNS = [say("Step"), say("Name"), say("Repeats"), say("Mean, s"), say("Median
            say("Spread, %"), say("Repeats needed"), say("Rating"), say("Allowance"),
            say("Standard time, s"), say("Timed by the program"), say("Constant error, s"),
            say("Within, ± s"), say("Like the one before"), say("Per repeat"), say("Done by"),
-           say("Value")]
+           say("Value"), say("Any worker, ± s")]
 KINDS = {"normal": say("normal"), "odd": say("odd"), "unfinished": say("unfinished")}
 NO_ERRORS: dict[str, Any] = {"offs": None, "share": {}, "why": None}
 UNKNOWN = say("not tested")
@@ -49,13 +49,14 @@ def _offs(errors, step) -> list[float]:
     return [round(o[step], 3) for o in errors["offs"] or [] if step in o]
 
 
-def step_statistics(sheet, normal, errors=None, practice=None):
+def step_statistics(sheet, normal, errors=None, practice=None, people=None):
     """errors: what the exam says about the program that measured these times. See Work.errors_of.
 
     practice: what the engineer entered. Without it, rating 1.00 and 12%.
     per: how often the step happens in one repeat. A box that is changed in every fifth repeat
     counts for a fifth of its time.
     range: the true standard time lies within plus or minus this, if rating and allowance are right.
+    people: who did each repeat. anyone: the same range for a trained person who was not filmed.
     """
     errors, practice = errors or NO_ERRORS, practice or Practice()
     results = []
@@ -66,7 +67,7 @@ def step_statistics(sheet, normal, errors=None, practice=None):
         per = 1 / rule.every if rule.every else len(values) / len(cells) if cells else 0.
         stats: dict[str, Any] = {"n": len(values), "mean": None, "median": None, "spread_pct": None,
                                  "needed": None, "standard": None, "range": None,
-                                 "constant": None, "by_program_pct": 100 * share,
+                                 "anyone": None, "constant": None, "by_program_pct": 100 * share,
                                  "per": per, "like_before": like_before(
                                      cells if rule.every else _filled(cells)),
                                  "rating": rule.rating, "allowance": rule.allowance,
@@ -76,10 +77,12 @@ def step_statistics(sheet, normal, errors=None, practice=None):
             stats["standard"] = stats["mean"] * per * rule.weight
             offs = _offs(errors, step.id)
             if rule.every:
-                e, scale = time_error(values, offs, share), per * rule.weight
+                e, scale = time_error(values, offs, share, between_people(cells, people or [])
+                                      ), per * rule.weight
             else:       # 0 where it did not happen, so not knowing how often widens the range too
-                e, scale = time_error(_filled(cells), offs, share * per), rule.weight
-            stats |= e | {"range": None if e["range"] is None else scale * e["range"]}
+                e, scale = time_error(_filled(cells), offs, share * per,
+                                      between_people(_filled(cells), people or [])), rule.weight
+            stats |= e | {k: None if e[k] is None else scale * e[k] for k in ("range", "anyone")}
         results.append({"id": step.id, "name": step.name, **stats})
     return results
 
@@ -93,29 +96,32 @@ def _stated(sheet, practice) -> bool:
     return any(practice.rule(s.id).every for s in sheet.steps)
 
 
-def whole_repeat(sheet, normal, errors=None, practice=None) -> dict:
+def whole_repeat(sheet, normal, errors=None, practice=None, people=None) -> dict:
     """The same for the whole repeat. A late edge makes one step longer and the next one shorter,
     so the total is safer than its steps. If a person said how often a step happens, the ranges
     are added, which is an upper limit."""
     errors, practice = errors or NO_ERRORS, practice or Practice()
-    steps = step_statistics(sheet, normal, errors, practice)
+    steps = step_statistics(sheet, normal, errors, practice, people)
     timed = [s for s in steps if s["n"]]
     standard = sum(s["standard"] for s in timed) if timed else None
     out = {"standard": standard,
            "constant": sum(s["constant"] * s["per"] for s in timed)
            if timed and all(s["constant"] is not None for s in timed) else None,
-           "range": None} | outputs(standard, practice, timed)
+           "range": None, "anyone": None} | outputs(standard, practice, timed)
     if not timed or any(s["range"] is None for s in timed):
         return out
     if _stated(sheet, practice):
-        return out | {"range": sum(s["range"] for s in timed)}
+        return out | {"range": sum(s["range"] for s in timed),
+                      "anyone": None if any(s["anyone"] is None for s in timed)
+                      else sum(s["anyone"] for s in timed)}
     weight = {s["id"]: practice.rule(s["id"]).weight for s in timed}
     share = {k: errors["share"].get(k, 0.0) for k in weight}
     total = [sum(v) for v in zip(*([weight[k] * t for t in _filled(_cells(normal, k))]
                                    for k in weight))]
     offs = [sum(weight[k] * share[k] * round(o.get(k, 0.0), 3) for k in weight)
             for o in errors["offs"] or []]
-    return out | {"range": time_error(total, offs, float(any(share.values())))["range"]}
+    e = time_error(total, offs, float(any(share.values())), between_people(total, people or []))
+    return out | {"range": e["range"], "anyone": e["anyone"]}
 
 
 def _rename(book, language):
@@ -137,7 +143,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
         return tell(text, language)
     normal = [(i, r) for i, r, _ in rows if r.kind == "normal"]
     left_out = [(i, r) for i, r, _ in rows if r.kind != "normal"]
-    people = {w for _, r, w in rows if r.kind == "normal"}
+    filmed = [who for _, r, who in rows if r.kind == "normal"]
+    people = set(filmed)
     errors = method.get("errors") or NO_ERRORS
     practice = method.get("practice") or Practice()
     book = Workbook()
@@ -182,8 +189,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
     one["A2"].font = Font(name="Calibri", bold=True, color="1B6B43" if approved_by else "B3261E")
     one["A3"] = " ".join([w(say("Step sheet version {version}. Times are for the job, not for a "
                                 "person.", version=sheet.version)), note(language)]).strip()
-    if len(people) == 1:
-        one["A4"] = w(ONE_PERSON)
+    if people and len(people) < ENOUGH:
+        one["A4"] = w(few_people(len(people)))
         one["A4"].font = Font(name="Calibri", bold=True, color="8A5A00")
     one["A5"] = " ".join(w([rated(practice), say(
         "Try others in the blue cells. They stay in this file. Amber means too few repeats for a "
@@ -193,7 +200,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
         "confidence, if your rating is right. It is wider when slow repeats come in runs, which "
         "\"Like the one before\" shows, from 0 to {most:.1f}.", most=.9),
         *([say("Not tested: {why}.", why=errors["why"])] if errors["why"] else [])]))
-    _head(one, 7, w(COLUMNS), [7, 26, 10, 10, 10, 10, 11, 9, 11, 12, 11, 11, 11, 11, 9, 9, 13])
+    _head(one, 7, w(COLUMNS), [7, 26, 10, 10, 10, 10, 11, 9, 11, 12, 11, 11, 11, 11, 9, 9, 13, 11])
+    known = step_statistics(sheet, [r for _, r in normal], errors, practice, filmed)
     for n, s in enumerate(sheet.steps, 8):
         c, rule = letter(3 + s.id), practice.rule(s.id)
         cells = f"'Every repeat'!${c}$2:${c}${max(last, 2)}"
@@ -213,10 +221,12 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
                 f"=AVERAGE({off})" if tested else "",
                 w(_within(n, cells, off, tested, share, seen)), _like_before(c, last, seen),
                 1 / rule.every if rule.every else f"=C{n}/{seen}" if seen else 1,
-                w(BY[rule.by]), w(VALUES.get(rule.value, ""))], 1):
+                w(BY[rule.by]), w(VALUES.get(rule.value, "")),
+                _any_worker(known[n - 8], n)], 1):
             one.cell(n, k, value)
         for k, form in {4: "0.00", 5: "0.00", 6: "0.0", 8: "0.00", 9: "0%", 10: "0.00",
-                        11: "0%", 12: "+0.00;-0.00", 13: "0.00", 14: "0.00", 15: "0.00"}.items():
+                        11: "0%", 12: "+0.00;-0.00", 13: "0.00", 14: "0.00", 15: "0.00",
+                        18: "0.00"}.items():
             one.cell(n, k).number_format = form
         for k in (8, 9, 15):
             one.cell(n, k).fill = INPUT
@@ -227,6 +237,9 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
         cell.font, cell.number_format = BOLD, "0.00"
     cell = one.cell(end + 1, 13, w(_within_total(sheet, [r for _, r in normal], errors, practice,
                                                  len(offs), last, end)))
+    cell.font, cell.number_format = BOLD, "0.00"
+    cell = one.cell(end + 1, 18, _any_worker(whole_repeat(
+        sheet, [r for _, r in normal], errors, practice, filmed), end + 1))
     cell.font, cell.number_format = BOLD, "0.00"
     if not _stated(sheet, practice):
         one.cell(end + 1, 14, _like_before(letter(4 + len(sheet.steps)), last)
@@ -251,6 +264,14 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     _rename(book, language)
     return book
+
+
+def _any_worker(stats, row) -> str:
+    """The sheet names nobody, so it holds no times per person. The range is worked out before and
+    follows the blue cells as a share of the standard time."""
+    if stats["anyone"] is None or not stats["standard"]:
+        return ""
+    return f"={stats['anyone'] / stats['standard']:.6f}*J{row}"
 
 
 def _weighed(sheet, row, before, share=None) -> str:
@@ -353,10 +374,20 @@ def _step_fact(sheet, exam):
              say("{step}, {off:+.0f}%", step=sheet.names[k], off=float(off[k])))]
 
 
-ONE_PERSON = say("One person was filmed, so do not use as a target.")
+ENOUGH = 5          # people, before the times say something about workers who were not filmed
+
+
+def few_people(n: int) -> Said:
+    if n == 1:
+        return say("One person was filmed, so do not use as a target.")
+    return say("Only {n} people were filmed. The times hold for them. For any other worker they "
+               "are uncertain, so do not use them as a target.", n=n)
+
+
 RANGE = say("The spread between the repeats, more where slow ones come in runs, the constant error "
             "of the program in the exam, and how well the exam knows that error. Not in it: other "
-            "people, another camera, another day, your rating, and the person who made the labels")
+            "people, another camera, another day, your rating, and the person who made the labels. "
+            "The range for any worker counts each person once, so it needs several people")
 
 
 def rated(practice) -> Said:

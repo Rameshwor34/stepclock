@@ -179,7 +179,8 @@ def test_every_message_that_the_page_can_show_is_offered_for_translation():
 
 # Codes that go to the server or into the study. The page never shows them like this.
 CODES = {"something else", "marked in review", "adds value", "not said", "face detector",
-         "blurred copies", "input, select, textarea", "tbody tr"}
+         "blurred copies", "input, select, textarea", "tbody tr", "button, a, summary",
+         "Does not look like your labelled repeats"}
 
 
 def test_no_script_of_the_page_writes_a_text_that_is_not_offered():

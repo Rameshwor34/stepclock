@@ -62,7 +62,8 @@ def work(tmp_path):
         for i in range(4):
             t = 20. * i
             w.store.add_repeat(v, job, Repeat(t, {1: t + 1, 2: t + 1 + long + .1 * i}), who="RP")
-    w.rate("press", {"pieces": 2, "steps": {"2": {"by": "machine", "allowance": 0,
+    w.rate("press", {"pieces": 2, "steps": {"1": {"rating": 1, "allowance": .12},
+                                           "2": {"by": "machine", "allowance": 0,
                                                  "value": "adds value"}}}, "RP")
     w.approve("press", "RP")
     return w

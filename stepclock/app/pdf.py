@@ -18,9 +18,10 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from ..practice import VALUES, Practice
 from ..words import note, number, say, tell
 from .export import (
+    ENOUGH,
     NO_ERRORS,
-    ONE_PERSON,
     UNKNOWN,
+    few_people,
     method_facts,
     rated,
     step_statistics,
@@ -139,12 +140,13 @@ def report(sheet, rows, method, approved_by, language="en") -> bytes:
             draw(canvas, 42, 16, note(language), 7)
 
     normal = [r for _, r, _ in rows if r.kind == "normal"]
-    people = {who for _, r, who in rows if r.kind == "normal"}
+    filmed = [who for _, r, who in rows if r.kind == "normal"]
+    people = set(filmed)
     story = [line(sheet.job.replace("_", " "), 20, True),
              line(w(say("{n} normal repeats included    /    {out} odd or unfinished repeats "
                         "excluded", n=len(normal), out=len(rows) - len(normal))), 10)]
-    if len(people) == 1:
-        story.append(line(w(ONE_PERSON), 10, True, "#895200"))
+    if people and len(people) < ENOUGH:
+        story.append(line(w(few_people(len(people))), 10, True, "#895200"))
     if not normal:
         story.append(line(w(say("No approved normal repeats yet.")), 10, True))
     head = w([say("Step"), say("Have"), say("Mean"), say("Spread"), say("Need"), say("Rating"),
@@ -181,13 +183,17 @@ def report(sheet, rows, method, approved_by, language="en") -> bytes:
                      "-" if needed is None else needed, n(stats["rating"], ".2f"),
                      n(100 * stats["allowance"], ".3g") + "%", n(stats["standard"], ".2f"),
                      within(stats)])
-    total = whole_repeat(sheet, normal, errors, practice)
+    total = whole_repeat(sheet, normal, errors, practice, filmed)
     some = total["standard"] is not None
     data.append([line(w(say("Whole repeat")), 9, True), "", n(mean, ".2f") if some else "-",
                  "", "", "", "", n(total["standard"], ".2f") if some else "-",
                  within(total, True) if some else "-"])
     story.extend([Spacer(1, 16), table(data, [510 - sum(widths), *widths], numeric=True,
                                       warnings=warnings), Spacer(1, 10)])
+    if total["anyone"] is not None:
+        story.append(line(w(say("For any trained worker, judged by the differences between the "
+                                "{n} people filmed: whole repeat \u00b1{x:.2f} s.", n=len(people),
+                                x=float(total["anyone"]))), 9, True))
     if total["pieces_per_hour"]:
         story.append(line(w(say("{minutes:.3f} standard minutes per piece    /    {pieces:.0f} "
                                 "pieces per hour", minutes=total["minutes_per_piece"],

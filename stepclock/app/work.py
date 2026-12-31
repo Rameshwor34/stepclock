@@ -17,18 +17,22 @@ from .. import exam as exams
 from ..features import weights as model_files
 from ..features.extract import encoder, extract_video
 from ..ingest import blur
-from ..ingest.cut import make_proxy
+from ..ingest.cut import make_proxy, only_pictures
 from ..ingest.probe import frame_times, probe
 from ..practice import Practice
 from ..practice import parse as parse_practice
 from ..repeats import Repeat, to_path
 from ..steps.dtw import Warp
+from ..steps.familiar import Familiar, another_job
 from ..steps.model import StepModel
 from ..words import Listed, say, tell, why
 from .db import Store
 
 KINDS = (".mp4", ".mov", ".m4v", ".mkv", ".avi")
 DETECTOR = "weights/yunet.onnx"
+# Stands in the study as the reason of a guess, in English. The page translates it.
+UNLIKE = "Does not look like your labelled repeats"
+BUSY = ("arriving", "blurring")         # states of a file that nobody can use yet
 METHODS = {"matching": say("matching"), "step model": say("step model"),
            "plain average": say("plain average"), "an unknown method": say("an unknown method")}
 
@@ -74,6 +78,7 @@ class Work:
         self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
                         for what in ("weights", "detector", "copies")}
         self.arriving: dict[str, tuple[str, str]] = {}      # file name: (state, what to say)
+        self.announced: dict[str, int] = {}                 # file name: bytes that will come
 
     # ---- files ----
     def raw_path(self, path) -> Path:
@@ -169,18 +174,26 @@ class Work:
         if given.suffix.lower() not in KINDS or not stem:
             raise ValueError(say("choose a video file: {kinds}", kinds=", ".join(KINDS)))
         target = f"{stem}.blurred.mp4" if hide else stem + given.suffix.lower()
-        if (self.raw / target).exists() or self.arriving.get(target, ("",))[0] == "blurring":
+        if (self.raw / target).exists() or self.arriving.get(target, ("",))[0] in BUSY:
             raise ValueError(say("{target} is in the data folder already", target=target))
         if hide:
             blur.detector(DETECTOR)
         # The copy and its blurred version are there together for a while.
-        if shutil.disk_usage(self.root).free < 2 * size + 1e9:
+        # What the others announced is not on the disk yet, or only a part of it.
+        if shutil.disk_usage(self.root).free < 2 * (size + sum(self.announced.values())) + 1e9:
             raise ValueError(say("there is not enough free space on this disk"))
-        self.arriving[target] = ("blurring", say("copying"))
+        self.arriving[target], self.announced[target] = ("arriving", say("copying")), size
         return target
 
+    def give_up(self, target: str):
+        """It will not come. The name and the space are free for the next try."""
+        self.arriving.pop(target, None)
+        self.announced.pop(target, None)
+
     def bring_in(self, temporary: Path, target: str, hide=True):
-        """Blur the copy, or move it into place. The copy with faces is deleted in every case."""
+        """Blur the copy, or only take out the sound and everything that the file says about the
+        phone and the place. The copy that came in is deleted in every case."""
+        self.arriving[target] = ("blurring", say("copying"))
         blurred = self.new_copy()       # half a video must never have a good name
         try:
             if hide:
@@ -190,12 +203,15 @@ class Work:
                                                       faces=faces, pictures=pictures))
             else:
                 probe(temporary)
-                os.replace(temporary, self.raw / target)
+                only_pictures(temporary, blurred, Path(target).suffix)
+                os.replace(blurred, self.raw / target)
                 self.arriving[target] = ("ready", say("not blurred"))
         except Exception as e:                  # shown on the page, next to the file
             self.arriving[target] = ("failed", why(e))
         finally:
+            self.announced.pop(target, None)
             temporary.unlink(missing_ok=True)
+            blurred.unlink(missing_ok=True)
 
     def new_copy(self) -> Path:
         return self.incoming / f"{uuid4().hex}.part"
@@ -285,7 +301,7 @@ class Work:
         """Would closing the program now lose something?"""
         return (self.long.locked() or self.busy.locked()
                 or any(g["state"] == "working" for g in self.getting.values())
-                or any(state == "blurring" for state, _ in self.arriving.values()))
+                or any(state in BUSY for state, _ in self.arriving.values()))
 
     def _exam_of(self, job: str) -> dict | None:
         """The scores of the last exam of this very step sheet."""
@@ -322,21 +338,27 @@ class Work:
                                  git_commit(), file)
         if method != "matching":
             model.save(self.runs / f"{job}.run{run:04d}.pt", self.sources(learn | tune))
-        found = 0
+        found, unlike, elsewhere = 0, 0, []
+        familiar = Familiar([(self.x(v), rs) for v, rs in learn.items()])
         for v in timed:
             self.store.clear_guesses(v, job)
             mine = [r for _, r in self.store.repeats(v, job)]
             x = self.x(v)
             candidates = (model.review(x) if isinstance(model, StepModel)
                           else [(r, None) for r in model.repeats(x)])
-            for r, missing in candidates:
-                if not self._touches(r, mine):
-                    reason = None
-                    if missing:
-                        reason = f"Check for step {missing}: {sheet.names[missing]}"
-                    self.store.add_repeat(v, job, r, source="model", run=run, reason=reason)
-                    found += 1
-        return {"run": run, "method": method, "learned_from": len(ids), "repeats_found": found}
+            candidates = [(r, missing) for r, missing in candidates if not self._touches(r, mine)]
+            strange = [familiar.strange(x, r) for r, _ in candidates]
+            if not mine and another_job(strange):       # a person's label says that it is there
+                elsewhere.append(v)
+                continue
+            for (r, missing), odd in zip(candidates, strange):
+                reason = f"Check for step {missing}: {sheet.names[missing]}" if missing else None
+                if odd:
+                    reason, unlike = UNLIKE, unlike + 1
+                self.store.add_repeat(v, job, r, source="model", run=run, reason=reason)
+                found += 1
+        return {"run": run, "method": method, "learned_from": len(ids), "repeats_found": found,
+                "unlike": unlike, "not_this_job": elsewhere}
 
     @staticmethod
     def _touches(r: Repeat, mine) -> bool:
@@ -412,7 +434,7 @@ class Work:
                                                                          rows[-1]["made"])
 
     def rate(self, job: str, entered: dict, who: str) -> Practice:
-        checked = parse_practice(entered, self.store.job(job))
+        checked = parse_practice(entered, self.store.job(job), everything=True)
         self.store.add_practice(job, checked.as_dict(), who)
         return self.practice(job)
 
@@ -421,6 +443,8 @@ class Work:
         if not self.store.practices(job):
             raise ValueError(say("enter the rating and the allowance first. They are part of what "
                                  "you approve"))
+        if not any(r.kind == "normal" for _, r in self.store.repeats(None, job, approved=1)):
+            raise ValueError(say("there is no normal repeat yet, so there is no time to approve"))
         self.store.approve_job(job, who)
 
     def _report(self, job: str):
@@ -435,10 +459,10 @@ class Work:
                                                     model["scores"]["method"]),
                                  code=model["git"]),
             "encoder": self.encoder, "practice": self.practice(job),
-            "errors": self.errors_of(job, [i for i, r, _ in rows if r.kind == "normal"], exam),
+            "errors": self.errors_of(job, exam),
         }, self.store.approved_by(job))
 
-    def errors_of(self, job: str, repeats: list[int], exam: dict | None) -> dict:
+    def errors_of(self, job: str, exam: dict | None) -> dict:
         """What the exam says about the times of these repeats, and why it may say nothing.
 
         offs: found minus true time of each step, for each repeat of the exam.
@@ -447,8 +471,8 @@ class Work:
         """
         runs = {r["id"]: r["scores"] for r in self.store.runs(job)}
         counted, placed, used = Counter[int](), Counter[int](), set()
-        for id_ in repeats:
-            edges = self.store.edges(id_)
+        for edges in (r["edges"] for r in self.store.rows(None, job, approved=1)
+                      if r["kind"] == "normal"):
             for a, b in zip(edges, edges[1:]):
                 by_program = [e for e in (a, b) if e["source"] == "model"]
                 counted[b["step"]] += 1
@@ -478,11 +502,13 @@ class Work:
         sheet, rows, method, who = self._report(job)
         errors, practice = method["errors"], method["practice"]
         normal = [r for _, r, _ in rows if r.kind == "normal"]
+        filmed = [who for _, r, who in rows if r.kind == "normal"]
         return {"approved_by": who, "normal": len(normal), "excluded": len(rows) - len(normal),
                 "error_unknown": errors["why"],
                 "practice": {"who": practice.who, "made": practice.made, "said": practice.said},
-                "total": whole_repeat(sheet, normal, errors, practice),
-                "steps": step_statistics(sheet, normal, errors, practice)}
+                "people": len(set(filmed)),
+                "total": whole_repeat(sheet, normal, errors, practice, filmed),
+                "steps": step_statistics(sheet, normal, errors, practice, filmed)}
 
     def workbook(self, job: str, language="en"):
         from .export import workbook

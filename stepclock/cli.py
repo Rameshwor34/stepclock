@@ -181,8 +181,8 @@ def rate(a):
         with open(a.file, encoding="utf-8") as f:
             work.rate(a.job, yaml.safe_load(f), a.who)
     p = work.practice(a.job)
-    print(f"# {p.said}.\n" + yaml.safe_dump(p.as_dict(), sort_keys=False, allow_unicode=True),
-          end="")
+    print(f"# {p.said}.\n" + yaml.safe_dump(p.to_fill_in(work.store.job(a.job)), sort_keys=False,
+                                            allow_unicode=True), end="")
 
 
 def add(a):

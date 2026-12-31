@@ -237,3 +237,50 @@ def test_the_page_and_the_command_line_can_enter_it(work, tmp_path, capsys):
     f.write_text(text.replace("rating: 1.1", "rating: 1.05"), encoding="utf-8")
     assert cli.main(["rate", "press", str(f), "--who", "SK", *data]) == 0
     assert work.practice("press").steps[1].rating == 1.05
+
+
+def test_silence_is_no_rating(work):
+    """Pressing Save on untouched placeholders used to store 100% and 12% as a judgement."""
+    with pytest.raises(ValueError, match="Still open: "):
+        work.rate(SHEET.job, {}, "RP")
+    some = {str(s.id): {"rating": 1, "allowance": .1} for s in SHEET.steps}
+    first = SHEET.steps[0]
+    with pytest.raises(ValueError, match=f"Still open: {first.name}"):
+        work.rate(SHEET.job, {"steps": some | {str(first.id): {"rating": 1}}}, "RP")
+    machine = some | {str(first.id): {"by": "machine", "allowance": 0}}
+    assert work.rate(SHEET.job, {"steps": machine}, "RP").who == "RP"
+
+
+def test_the_file_to_fill_in_has_empty_places_and_not_placeholders(work, tmp_path, capsys):
+    data = ["--data", str(work.root)]
+    assert cli.main(["rate", "press", *data]) == 0
+    text = capsys.readouterr().out
+    assert text.count("rating: null") == 4 and "0.12" not in text
+    f = tmp_path / "rate.yaml"
+    f.write_text(text, encoding="utf-8")
+    assert cli.main(["rate", "press", str(f), "--who", "RP", *data]) == 2
+    assert "Still open: Load, Press runs" in capsys.readouterr().err
+
+
+def test_a_sheet_without_a_repeat_cannot_be_approved(tmp_path):
+    w = Work(tmp_path / "data", encoder="tiny")
+    w.store.save_job(SHEET)
+    w.rate("press", ENTERED, "RP")
+    with pytest.raises(ValueError, match="no normal repeat"):
+        w.approve("press", "RP")
+    assert w.store.approved_by("press") is None
+
+
+def test_a_person_who_was_not_filmed_gets_a_range_of_their_own(tmp_path):
+    slow = [tuple(t and 1.2 * t for t in one) for one in TIMES]
+    both, filmed = repeats(TIMES + slow), ["w1"] * 5 + ["w2"] * 5
+    assert whole_repeat(SHEET, repeats(), people=["w1"] * 5)["anyone"] is None
+    total = whole_repeat(SHEET, both, people=filmed)
+    assert total["anyone"] > 3 * total["range"]             # two people say little about a third
+    book = workbook(SHEET, [(n, r, w) for n, (r, w) in enumerate(zip(both, filmed), 1)], {}, None)
+    one = book["Standard times"]
+    assert "Only 2 people" in one["A4"].value and one["R7"].value == "Any worker, ± s"
+    assert one["R12"].value.endswith("*J12")                # follows the rating in the blue cells
+    text = "\n".join(p.extract_text() for p in PdfReader(BytesIO(report(
+        SHEET, [(n, r, w) for n, (r, w) in enumerate(zip(both, filmed), 1)], {}, None))).pages)
+    assert f"±{total['anyone']:.2f}" in text and "w2" not in text

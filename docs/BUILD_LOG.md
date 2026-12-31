@@ -613,3 +613,53 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **The missing window.** The installer check also failed, because no window opened. We first blamed the test computer, and that was wrong. The package that draws the window was in the list for developers but not in the list that the installer uses. So everybody who used the installer got the browser. A test now compares the two lists.
 
 **Word to know: deadlock.** Two parts wait for each other, and neither can go on.
+
+## 55. A key for the page
+
+**What.** Each start makes a random key. The address that Stepclock opens carries it, and the server refuses everything without it.
+
+**Why.** The page listens on this computer only, but a computer has more than one program and often more than one account. All of them can reach `127.0.0.1`.
+
+**How it works.** The first visit turns the key into a cookie that no script can read, and the key leaves the address. A second start reads the key from the data folder. Whoever may read that folder can read the study anyway.
+
+**Word to know: loopback.** The address with which a computer talks to itself. It keeps other computers out, not other people at the same one.
+
+## 56. What an upload that broke off left behind
+
+**What.** The phone receiver tells "arriving" and "being blurred" apart. Only the second one is work that keeps it on.
+
+**Why.** The page promises to close the door after 30 minutes. A phone that went out of reach halfway kept it open for days, because its video counted as being blurred.
+
+**Also.** A silent transfer frees its name after a minute. Two videos can arrive at once, and what they announced counts as taken space. Twenty wrong codes close the receiver.
+
+## 57. Who the range speaks for
+
+**What.** With two or more people filmed, the sheet shows a second range, for any worker.
+
+**Why.** Twenty repeats of one person are not twenty pieces of news about everybody. In 1,500 made-up studies with two people who differ by 10%, the old range held the mean of all workers about half of the time. The new one holds it 95 times in 100.
+
+**How it works.** Each person counts once, with Student's t for the number of people. For two people t is 12.7, so the range is very wide. That is no fault of the method. It says that two people are too few.
+
+**Word to know: independent.** One value tells you nothing about the next one. Repeats of the same person are not independent.
+
+## 58. "This is not that job"
+
+**What.** Learning compares each guess with the labelled repeats before it adds it.
+
+**Why.** The step model has to choose a step for every moment. A model that knew one made-up job found 19 repeats in the video of another.
+
+**How it works.** Both stretches are lined up as in matching. The limit lies halfway between a usual pair of repeats and any two moments. If most guesses in a video lie beyond it, nothing is added there, unless a person labelled the job in that video.
+
+**Limits.** Tried on made-up jobs. There it marked none of 420 true repeats, and nearly all false ones unless the noise was very strong. How it does with real video has to be seen.
+
+**Word to know: false positive.** Something found that is not there.
+
+## 59. A real browser in the tests
+
+**What.** The page is tested in Chromium on every push, beside the quick tests in jsdom.
+
+**Why.** jsdom has no focus, no layout and no video. A person without a mouse pressed Enter on "Dismiss guess", and the page accepted the guess instead. No test could see it.
+
+**How it works.** Playwright opens a small made-up study, walks through the page with the Tab key and presses buttons. After a click with the mouse, Space and Enter still belong to the video, as the labels on the buttons say.
+
+**Word to know: focus.** The one place on a page that gets what you type.

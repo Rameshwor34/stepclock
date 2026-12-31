@@ -1,6 +1,8 @@
 """Starting with a double click: the page opens by itself, and a second click does no harm."""
+import os
 import socket
 import threading
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -23,30 +25,57 @@ def test_the_page_opens_once_the_server_answers_and_a_second_start_reuses_it(tmp
     opened, up = [], threading.Event()
 
     def browser(url):
-        with urllib.request.urlopen(url) as r:          # it must answer by now
+        own = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+        with own.open(url) as r:                        # it must answer by now
             opened.append((url, r.status))
         up.set()
 
     server = launch.server(Work(tmp_path, encoder="tiny"), port)
-    t = threading.Thread(target=launch.run, args=(server, port, browser), daemon=True)
+    t = threading.Thread(target=launch.run, args=(server, browser), daemon=True)
     t.start()
     assert up.wait(20)
-    assert opened == [(f"http://127.0.0.1:{port}", 200)]
+    [(url, status)] = opened
+    assert url.startswith(f"http://127.0.0.1:{port}/?key=") and status == 200
+    assert launch.entrance(port, tmp_path) == url
+    with pytest.raises(RuntimeError, match="another study"):
+        launch.entrance(port, tmp_path / "other")
+    with pytest.raises(urllib.error.HTTPError):             # nobody gets in without the key
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/jobs")
     assert launch.running(port) == stepclock.__version__
     server.should_exit = True
     t.join(20)
     assert not t.is_alive() and launch.running(port) is None
+    assert not list(tmp_path.glob("*.key"))
 
 
 def test_a_second_start_only_opens_the_page(tmp_path, port, monkeypatch, capsys):
     from stepclock import cli
     opened = []
-    monkeypatch.setattr(launch, "running", lambda p: "0.2.0")
+    server, up = launch.server(Work(tmp_path, encoder="tiny"), port), threading.Event()
+    t = threading.Thread(target=launch.run, args=(server, lambda url: up.set()), daemon=True)
+    t.start()
+    assert up.wait(20)
     monkeypatch.setattr(launch.webbrowser, "open", opened.append)
     args = ["app", "--data", str(tmp_path), "--encoder", "tiny", "--port", str(port)]
     assert cli.main([*args, "--open"]) == 0
-    assert opened == [f"http://127.0.0.1:{port}"]
+    assert opened == [server.page]
     assert "runs already" in capsys.readouterr().out
+    assert cli.main([*args[:2], str(tmp_path / "other"), *args[3:]]) == 2
+    assert "another study" in capsys.readouterr().err
+    server.should_exit = True
+    t.join(20)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows protects the folder of the person instead")
+def test_only_the_owner_can_read_the_key(tmp_path):
+    from stepclock.app.opening import drop_key, new_key
+    old, key = new_key(tmp_path, 1), new_key(tmp_path, 1)
+    [file] = tmp_path.glob("*.key")
+    assert old != key == file.read_text() and file.stat().st_mode & 0o77 == 0
+    drop_key(tmp_path, 1, old)                  # a newer start has its own
+    assert file.exists()
+    drop_key(tmp_path, 1, key)
+    assert not file.exists()
 
 
 def test_another_program_on_this_port_is_not_mistaken_for_ours(port, capsys, tmp_path):

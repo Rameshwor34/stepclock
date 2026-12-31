@@ -225,3 +225,34 @@ def test_the_second_labelling_of_an_opened_exam_stays_too(store):
         store.db.execute("UPDATE run SET made = '9999'")
     with pytest.raises(ValueError, match="opened exam"):
         store.remove_repeat(second)
+
+
+def test_an_odd_repeat_with_missing_steps_never_becomes_a_normal_one(store):
+    odd = store.add_repeat(store.video_id, "a_job", Repeat(1, {1: 3.5}, "odd"), who="me")
+    with pytest.raises(ValueError, match="every step"):
+        store.review(odd, kind="normal")
+    whole = store.add_repeat(store.video_id, "a_job", Repeat(5, {1: 6, 2: 7}, "odd"), who="me")
+    store.review(whole, kind="normal")
+    assert {r.kind for _, r in store.repeats(None, "a_job")} == {"odd", "normal"}
+
+
+def test_a_shift_of_repeats_is_read_with_few_questions(store):
+    """2,000 repeats took 44 seconds to add up, because each one asked the database again."""
+    long = store.add_video(path="b", sha256="e" * 64, fps=30, seconds=40000, camera="fixed",
+                           factory="f1", worker="w1", consent="C-001")
+    with store.db:
+        for n in range(2000):
+            store.db.execute("INSERT INTO repeat VALUES (?, ?, 'a_job', 1, 'normal', NULL, 'work', "
+                             "1, 'person', 1, '2026')", (n + 1, long))
+            store.db.executemany(
+                "INSERT INTO edge (repeat, step, seconds, source, made) VALUES (?, ?, ?, 'person', "
+                "'2026')", [(n + 1, k, 15. * n + 5 * k) for k in range(3)])
+    asked = []
+    store.db.set_trace_callback(asked.append)
+    found = store.repeats(None, "a_job")
+    assert len(found) == 2000 and found[-1][1].ends == {1: 29990., 2: 29995.}
+    assert len(asked) < 10
+    store.db.set_trace_callback(None)
+    plan = " ".join(r["detail"] for r in store._all(
+        "EXPLAIN QUERY PLAN SELECT * FROM edge WHERE repeat = 5"))
+    assert "edge_of_repeat" in plan

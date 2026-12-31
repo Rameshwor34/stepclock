@@ -19,7 +19,7 @@ export async function start(python = [process.env.PYTHON ?? "python"], ...more) 
   let said = "";
   server.stderr.on("data", (d) => { said += d; });
   const gone = new Promise((done) => { server.on("exit", done); });
-  const base = await new Promise((done, failed) => {
+  const address = await new Promise((done, failed) => {
     server.stdout.on("data", (d) => done(String(d).trim()));
     server.on("error", failed);
     gone.then(() => failed(new Error(`the server stopped: ${said}`)));
@@ -32,5 +32,6 @@ export async function start(python = [process.env.PYTHON ?? "python"], ...more) 
     // Windows lets go of a file a moment after the program that had it open.
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
-  return { base, folder, stop };
+  const { origin: base, searchParams } = new URL(address);
+  return { base, key: searchParams.get("key"), folder, stop };
 }

@@ -32,6 +32,9 @@ OPEN = {"/": "phone.html", "/phone.mjs": "phone.mjs", "/sender.mjs": "sender.mjs
         "/words.mjs": "words.mjs", "/style.css": "style.css"}
 PART = 8 * 1024 * 1024          # the most that one request may carry
 IDLE = 30 * 60                  # seconds without a visit, then it turns itself off
+SILENT = 60                     # seconds without a part, then the name of a video is free again
+AT_ONCE = 2                     # videos that may arrive at the same time
+GUESSES = 20                    # wrong codes, then it turns itself off
 PORT = 8322
 
 
@@ -75,12 +78,12 @@ class Phone:
     def __init__(self, work):
         self.work, self.server, self.thread = work, None, None
         self.host, self.port, self.certificate = "", 0, ""
-        self.lock = threading.RLock()
+        self.lock, self.why = threading.RLock(), ""     # why: it turned itself off
         self.forget()
 
     def forget(self):
         """A new code, and no transfer that was begun with the old one."""
-        self.code = secrets.token_urlsafe(16)
+        self.code, self.wrong = secrets.token_urlsafe(16), 0
         self.transfers: dict[str, dict] = {}
         self.touch()
 
@@ -94,11 +97,38 @@ class Phone:
     # ---- one video ----
     def begin(self, name: str, size: int) -> str:
         with self.lock:
+            self._drop_silent()
+            if sum(not t["whole"] for t in self.transfers.values()) >= AT_ONCE:
+                raise ValueError(say("two videos are arriving already. Wait until one is done"))
             target = self.work.expect(name, True, size)
             id_, copy = uuid4().hex, self.work.new_copy()
             copy.touch()
-            self.transfers[id_] = {"target": target, "copy": copy, "size": size, "whole": False}
+            self.transfers[id_] = {"target": target, "copy": copy, "size": size, "whole": False,
+                                   "last": time.monotonic()}
             return id_
+
+    def _drop(self, id_: str):
+        """Half a video, with faces."""
+        t = self.transfers.pop(id_)
+        t["copy"].unlink(missing_ok=True)
+        self.work.give_up(t["target"])
+
+    def _drop_silent(self):
+        """A phone that left halfway must not keep the name and the place for the next try."""
+        now = time.monotonic()
+        for id_ in [i for i, t in self.transfers.items()
+                    if not t["whole"] and now - t["last"] > SILENT]:
+            self._drop(id_)
+
+    def guessed(self):
+        """Somebody without the code asked for something."""
+        with self.lock:
+            self.wrong += 1
+            if self.wrong == GUESSES and self.server:
+                self.why = say("It turned itself off, because something on this network sent "
+                               "{n} wrong codes", n=GUESSES)
+                # Not from here: this very server has to end first.
+                threading.Thread(target=self.stop, daemon=True).start()
 
     def transfer(self, id_: str) -> dict:
         if id_ not in self.transfers:
@@ -109,6 +139,7 @@ class Phone:
         """(was it the right place, how much is here now). A part counts once, also if resent."""
         with self.lock:
             t = self.transfer(id_)
+            t["last"] = time.monotonic()
             here = t["copy"].stat().st_size if not t["whole"] else t["size"]
             if at != here:
                 return False, here
@@ -124,6 +155,8 @@ class Phone:
             if not t["whole"] and t["copy"].stat().st_size != t["size"]:
                 raise ValueError(say("the video is not complete yet"))
             first, t["whole"] = not t["whole"], True
+            if first:
+                self.work.arriving[t["target"]] = ("blurring", say("copying"))
             return t | {"first": first}
 
     def state(self, id_: str) -> dict:
@@ -135,6 +168,7 @@ class Phone:
         with self.lock:
             if self.server:
                 return
+            self.why = ""
             self.host = own_address()
             cert, key = certificate(self.host)
             self.certificate = cert.decode()
@@ -173,10 +207,8 @@ class Phone:
     def stop(self):
         with self.lock:
             server, thread, self.server, self.thread = self.server, self.thread, None, None
-            for t in self.transfers.values():
-                if not t["whole"]:                  # half a video, with faces
-                    t["copy"].unlink(missing_ok=True)
-                    self.work.arriving.pop(t["target"], None)
+            for id_ in [i for i, t in self.transfers.items() if not t["whole"]]:
+                self._drop(id_)
             self.forget()
         if server and thread:
             server.should_exit = True
@@ -184,9 +216,15 @@ class Phone:
 
     def info(self) -> dict:
         if not self.server:
-            return {"on": False}
+            return {"on": False} | ({"why": self.why} if self.why else {})
         return {"on": True, "address": f"https://{self.host}:{self.port}/#{self.code}",
-                "certificate": self.certificate}
+                "certificate": self.certificate, "fingerprint": fingerprint(self.certificate)}
+
+
+def fingerprint(certificate: str) -> str:
+    """The way phones and browsers write it, so that two people can compare it."""
+    return x509.load_pem_x509_certificate(certificate.encode()).fingerprint(
+        hashes.SHA256()).hex(":").upper()
 
 
 def qr(text: str) -> str:
@@ -213,6 +251,8 @@ def phone_app(phone: Phone) -> FastAPI:
         free = request.url.path in OPEN or request.url.path.startswith("/words")
         if not free and not secrets.compare_digest(
                 given.encode(), phone.code.encode()):
+            if given:                               # a browser asks for its own icon without one
+                phone.guessed()
             r = Response(detail(say("Scan the picture on the laptop again")), 403,
                          media_type="application/json")
         elif request.method not in ("GET", "HEAD") and from_elsewhere(request):
