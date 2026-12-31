@@ -15,7 +15,9 @@ const freePort = () => new Promise((done) => {
 export async function start(python = [process.env.PYTHON ?? "python"], ...more) {
   const folder = mkdtempSync(join(tmpdir(), "stepclock-"));
   const [program, ...first] = python;
-  const server = spawn(program, [...first, "tests/page/serve.py", join(folder, "study"), String(await freePort()), ...more], { cwd: ROOT });
+  const server = spawn(program, [...first, "tests/page/serve.py", join(folder, "study"), String(await freePort()), ...more],
+    // The page shows the account beside the initials. Without this its name would differ on each computer.
+    { cwd: ROOT, env: { ...process.env, LOGNAME: "CC" } });
   let said = "";
   server.stderr.on("data", (d) => { said += d; });
   const gone = new Promise((done) => { server.on("exit", done); });

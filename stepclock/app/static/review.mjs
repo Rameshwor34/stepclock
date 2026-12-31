@@ -169,6 +169,17 @@ export function drawFiles(job) {
   const files = [["sheet.html", t("Sheet for a screen reader")], ["times.csv", t("Times as CSV")], ["times.json", t("Times as JSON")], ["form.xlsx", t("Your own Excel form")]];
   $("other-files").replaceChildren(...files.map(([name, words]) =>
     make("a", words, { className: "button", href: `/jobs/${job}/${name}`, download: "" })));
+  $("other-files").querySelector("[href$='/form.xlsx']").onclick = safely(saveForm);
+}
+/** A link saves nothing and says nothing when the program refuses: no form yet, or a mark in it that nobody knows. */
+async function saveForm(e) {
+  e.preventDefault();
+  const r = await fetch(e.target.href);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? t("Something went wrong (code {status})", { status: r.status }));
+  const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "form.xlsx";
+  const file = URL.createObjectURL(await r.blob());
+  make("a", "", { href: file, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(file), 60_000);
 }
 $("cue-pictures").onchange = safely(async (e) => {
   await ask(`/jobs/${S.job.job}/pictures`, "PUT", { value: e.target.checked, who: who() });

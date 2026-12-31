@@ -5,8 +5,10 @@ Needs `pip install playwright` and `playwright install chromium`. STEPCLOCK_BROW
 browser: `msedge`, or the path of a Chromium. Without any of them these tests are skipped.
 """
 import os
+from io import BytesIO
 from pathlib import Path
 
+import openpyxl
 import pytest
 
 from stepclock.demo import draw
@@ -172,6 +174,27 @@ def test_the_sheet_can_be_looked_at_before_it_is_approved(page):
     assert "/preview.pdf" in page.locator("#preview").get_attribute("src")
     page.click("#preview-close")
     expect(page.locator("#preview-dialog")).to_be_hidden()
+
+
+def test_the_form_of_a_firm_says_why_it_cannot_be_had(page, study):
+    """A link to a file that is refused saves nothing and says nothing."""
+    review(page)
+    page.click("summary:has-text('Other files')")
+    button = page.get_by_role("link", name="Your own Excel form")
+    button.click()
+    expect(page.locator("#message")).to_contain_text("no form of your own yet", timeout=3000)
+    folder, book = study[0].root / "settings", openpyxl.Workbook()
+    folder.mkdir(exist_ok=True)
+    book.active["A1"] = "{nonsense}"
+    book.save(folder / "form.xlsx")
+    button.click()
+    expect(page.locator("#message")).to_contain_text("nonsense", timeout=3000)
+    book.active["A1"] = "{mean_1}"
+    book.save(folder / "form.xlsx")
+    with page.expect_download() as got:
+        button.click()
+    assert got.value.suggested_filename.endswith(".xlsx")
+    assert openpyxl.load_workbook(BytesIO(got.value.path().read_bytes())).active["A1"].value > 0
 
 
 def test_a_line_is_made_changed_saved_and_approved(page, study):

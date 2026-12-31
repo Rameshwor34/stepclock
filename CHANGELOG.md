@@ -77,6 +77,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Nobody can approve a sheet before someone has entered the rating and the allowance.
 
 ### Repaired
+- A video whose name has letters such as বাক্স could not be brought in on Windows.
+- The button for your own Excel form says why it gives no file.
 - The range of a step that is sometimes much slower was too narrow. It also compared the last repeat of one video with the first of the next.
 - Two labellings by hand that differ in one direction now widen the range.
 - Learning could wait for ever on Windows when another program had started Stepclock.

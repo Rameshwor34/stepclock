@@ -741,3 +741,13 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Limits.** Stock between the stations is not in it. With a buffer, a short stop at one station does not reach the next.
 
 **Word to know: takt.** The seconds that may pass between two pieces if the customer is to get enough.
+
+## 67. A video with a name in Bengali
+
+**What.** A video whose name has letters such as বাক্স can be brought in on Windows, and the button for the Excel form of the firm says why it gives no file.
+
+**Why.** Trying the program on a real Windows laptop showed both. `ffprobe` answers in UTF-8. Python on Windows expected the older code of that computer, stopped in the middle of the name, and the video was refused with a strange message. The button was a plain link. When the program refuses a link, the browser saves nothing and says nothing.
+
+**How it works.** The answer of `ffprobe` is read as UTF-8 on every system. The button first asks for the file, and then either saves it or shows the reason. The page tests also knew only the account name and the parts of one computer. Now they pass on any.
+
+**Word to know: encoding.** The table that turns bytes into letters. Two programs that use different tables read different words.
