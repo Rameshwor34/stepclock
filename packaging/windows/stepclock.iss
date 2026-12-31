@@ -8,6 +8,7 @@ AppVersion={#Version}
 AppPublisher=Rameshwor Poudel
 AppPublisherURL=https://rameshwor34.github.io/stepclock/
 AppSupportURL=https://github.com/Rameshwor34/stepclock/issues
+LicenseFile=..\..\LICENSE.md
 ; For this user only, so no administrator is needed.
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\Stepclock

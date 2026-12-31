@@ -2,7 +2,7 @@
 
 Bug reports and questions are welcome: please [open an issue](https://github.com/Rameshwor34/stepclock/issues). Say what you did, what you saw, and what `stepclock doctor` prints. Never attach video of people, labels of a real study, or names.
 
-Code from others is not accepted at the moment. The project has no licence yet, so the rights to such code would be unclear. Please open an issue instead.
+Code from others is not accepted at the moment. The project is under the [PolyForm Noncommercial License](LICENSE.md) and is also meant to be sold, and there is no agreement yet that settles the rights to code from others. Please open an issue instead.
 
 ## How this repository works
 

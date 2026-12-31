@@ -3,6 +3,7 @@
 Texts fall behind without anybody noticing. Each test here takes a claim from a text and asks the
 code. A new number in the code then breaks a test until the text says the same.
 """
+import hashlib
 import re
 from pathlib import Path
 
@@ -73,6 +74,19 @@ def test_the_pilot_needs_as_many_cycles_as_the_texts_say(name):
     said = words(name)
     assert re.search(rf"Film (at least )?{pilot.NEED + 1} repeats", said)
     assert str(pilot.NEED) in said and not re.search(r"\b20 of them in a row", said)
+
+
+def test_the_licence_is_the_exact_text_and_every_page_names_it():
+    """A changed word would make it another licence. The text comes from polyformproject.org."""
+    notice, _, terms = text("LICENSE.md").partition("\n\n")
+    assert notice.startswith("Required Notice: Copyright Rameshwor Poudel")
+    assert hashlib.sha256(terms.encode()).hexdigest() == (
+        "c0ea4a896d2c8c394b29f9427589996db826cd501c512279ff0ed3ef48fabbe5")
+    assert 'license = "PolyForm-Noncommercial-1.0.0"' in text("pyproject.toml")
+    for name in ("README.md", "CONTRIBUTING.md", "docs/index.html", "docs/guide.html"):
+        said = words(name)
+        assert "PolyForm Noncommercial" in said, name
+        assert not re.search("no licence (file )?yet", said), name
 
 
 def test_the_readme_runs_every_test_file():

@@ -169,4 +169,4 @@ Optional browser test on Windows with Edge installed: `pip install playwright`, 
 
 The video model is [V-JEPA 2.1](https://github.com/facebookresearch/vjepa2) by Meta. Its code is MIT. It is downloaded when you need it and is not part of this repository. Which terms cover its weights is not stated there. The older V-JEPA 2, `--encoder vitl2`, comes [from Meta on Hugging Face](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256) under the MIT licence. `stepclock parts` lists every package and model inside with its terms, and what is still open before a sale. The step model follows [MS-TCN](https://arxiv.org/abs/1903.01945).
 
-There is no licence file yet, so all rights stay with the author, Rameshwor Poudel.
+Stepclock belongs to Rameshwor Poudel. It is under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): research, teaching, private use and other noncommercial use are free. A company that wants to use it for its business needs a paid licence. Ask with [an issue](https://github.com/Rameshwor34/stepclock/issues) and leave out anything confidential.

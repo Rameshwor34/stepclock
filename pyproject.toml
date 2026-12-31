@@ -9,6 +9,8 @@ description = "Times each step of a repeated factory job from video, on one lapt
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Rameshwor Poudel" }]
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md"]
 dependencies = [
   "numpy>=2.1",
   "torch>=2.8",
