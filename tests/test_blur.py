@@ -76,7 +76,7 @@ def in_time(work, seconds=40):
 
 def test_reading_can_stop_early_when_another_program_starts_ffmpeg(ffmpeg_video,
                                                                    through_a_starter):
-    long = ffmpeg_video("long.mp4", 20, size="640x360")
+    long = ffmpeg_video("long_large.mp4", 20, size="640x360")
 
     def first():
         with pictures.reading(long) as frames:

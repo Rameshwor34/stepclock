@@ -14,10 +14,11 @@ from stepclock.sheet import load
 @pytest.fixture(scope="session")
 def ffmpeg_video(tmp_path_factory):
     """Makes small test pictures with ffmpeg: video(name, seconds, *extra_args)."""
-    folder = tmp_path_factory.mktemp("video")
+    folder, made = tmp_path_factory.mktemp("video"), {}
 
     def make(name, seconds=4, rate=30, size="320x180", extra=()):
-        out = folder / name
+        out, asked = folder / name, (seconds, rate, size, tuple(extra))
+        assert made.setdefault(name, asked) == asked, f"another test makes {name} differently"
         if not out.exists():
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                             f"testsrc=size={size}:rate={rate}:duration={seconds}", *extra,

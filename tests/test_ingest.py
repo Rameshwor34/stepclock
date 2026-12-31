@@ -28,7 +28,7 @@ def test_probe_says_which_file_is_not_a_video(tmp_path):
 
 def test_a_name_in_any_script_can_be_read(ffmpeg_video, tmp_path):
     """ffprobe answers in UTF-8 on every system. Windows reads another code when nobody says so."""
-    video = shutil.copy(ffmpeg_video("short.mp4", 1), tmp_path / "বাক্স é.mp4")
+    video = shutil.copy(ffmpeg_video("one_second.mp4", 1), tmp_path / "বাক্স é.mp4")
     assert probe(video).seconds == pytest.approx(1, abs=.1)
     bad = tmp_path / "বাক্স.mp4"
     bad.write_bytes(b"no video")
