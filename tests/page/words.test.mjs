@@ -8,9 +8,10 @@ import { start } from "./server.mjs";
 
 const STATIC = new URL("../../stepclock/app/static/", import.meta.url);
 // Names, codes and units. Everything a person typed is in Greek letters, or made up in serve.py.
-const SAME = /raw\/\S+|\b(Stepclock|box|mp4|blurred|made|up|tiny|GB|AA|CC|English|none|w1|http\S*|pack_shirt|fixed|python|torch|gpu|ffmpeg)\b/g;
+const SAME = /raw\/\S+|\b(Stepclock|box|mp4|blurred|made|up|tiny|GB|AA|CC|English|none|w1|http\S*|pack_shirt|fixed|python|torch|gpu|ffmpeg|root|PDF|Excel)\b/g;
 let server, window, clock = 0;
 const questions = [], asked = [];
+let answer = false;                 // what the person says to a question
 const $ = (id) => window.document.getElementById(id);
 
 // Learning is real here, and a small computer takes its time.
@@ -44,7 +45,10 @@ before(async () => {
   Object.assign(window.HTMLMediaElement.prototype, { load() {}, play() {}, pause() {} });
   Object.assign((window.HTMLDialogElement ?? window.HTMLElement).prototype, {
     showModal() { this.setAttribute("open", ""); }, close() { this.removeAttribute("open"); } });
-  window.confirm = (q) => { questions.push(q); return false; };
+  Object.defineProperty(window.document.getElementById("ask-dialog"), "showModal", { value() {
+    questions.push($("ask-text").textContent);
+    $(answer ? "ask-yes" : "ask-no").onclick();
+  } });
   window.document.cookie = "language=xx";
   const real = globalThis.fetch;
   // A browser sends the cookie by itself. Node does not.
@@ -52,7 +56,8 @@ before(async () => {
     asked.push(path);
     return real(server.base + path, { ...options, headers: { ...options?.headers, cookie: window.document.cookie, "x-key": server.key } });
   };
-  const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData,
+  const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData, location: window.location, history: window.history,
+    addEventListener: window.addEventListener.bind(window),
     requestAnimationFrame: (f) => window.requestAnimationFrame(f), fetch };
   for (const [name, value] of Object.entries(own)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   await import(new URL("app.mjs", STATIC));
@@ -72,6 +77,7 @@ test("the page is in the language that was chosen, and says that a machine trans
   // The English version of this one line stands next to it on purpose.
   assert.match($("translated").textContent, /•.*\(Machine translation, not yet checked by a native speaker\)/);
   $("translated").textContent = "";
+  $("version").textContent = window.document.title = "";       // the program and a folder
 });
 
 test("parts inside a sentence keep their place and still work", () => {
@@ -147,7 +153,7 @@ test("no text is left out of the review, the learning and the list of this compu
   assert.deepEqual(english(), []);
   $("learn").onclick();
   await until("the question", () => questions.length === 1);
-  window.confirm = () => true;
+  answer = true;
   $("learn").onclick();
   await until("the answer", () => asked.some((u) => u.endsWith("/learn")) && !$("learn").disabled);
   await until("the message", () => $("message").textContent.includes("•"));

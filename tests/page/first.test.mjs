@@ -28,7 +28,8 @@ before(async () => {
     if (options?.method === "POST") state = { state: "working", done: 1e9, total: 4e9 };
     return new Response(JSON.stringify(state), { headers: { "content-type": "application/json" } });
   };
-  const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData,
+  const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData, location: window.location, history: window.history,
+    addEventListener: window.addEventListener.bind(window),
     requestAnimationFrame: (f) => window.requestAnimationFrame(f), fetch };
   for (const [name, value] of Object.entries(own)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   await import(new URL("app.mjs", STATIC));

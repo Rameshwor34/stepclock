@@ -110,16 +110,17 @@ def test_the_architecture_page_names_every_module_and_every_address():
 
 def test_the_keys_are_the_ones_of_the_page():
     code = text("stepclock/app/static/app.mjs").split("const keys = {")[1].split("};")[0]
-    label, review = (dict(re.findall(r"(\w+): (\w+)", part)) for part in
-                     re.findall(r"\{(.*?)\}", code))
+    label, review = (dict(re.findall(r"(\w+): \w+\.(\w+)", part)) for part in
+                     re.findall(r"\{(.*?)\}", code, re.S))
     said = words("docs/guide.html")
-    for key, does in {"s": "a repeat starts", "o": "odd, ends here", "Backspace": "undo"}.items():
+    for key, does in {"s": "a repeat starts", "o": "odd, ends here", "Backspace": "undo",
+                      "Enter": "the next step ends"}.items():
         assert key in label and f"{key.capitalize()} {does}" in said
     for key, does in {"n": "next edge", "p": "play around it", "e": "the edge is here",
                       "Enter": "repeat is right", "x": "odd repeat", "s": "split in two",
-                      "d": "dismiss a false one"}.items():
+                      "d": "dismiss a false one", "j": "join with the next"}.items():
         assert key in review and f"{key.capitalize()} {does}" in said
-    assert len(label) == 3 and len(review) == 7
+    assert len(label) == 4 and len(review) == 8
 
 
 def test_the_numbers_beside_the_drawn_study_come_from_that_study():

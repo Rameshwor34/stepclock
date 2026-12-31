@@ -41,9 +41,16 @@ before(async () => {
   Object.assign(media, { play() { paused = false; }, pause() { paused = true; }, load() {} });
   Object.assign((window.HTMLDialogElement ?? window.HTMLElement).prototype, {
     showModal() { this.setAttribute("open", ""); }, close() { this.removeAttribute("open"); } });
-  window.confirm = (q) => { questions.push(q); return answer; };
+  // The questions of the page are its own windows. The person here answers at once.
+  Object.defineProperty(window.document.getElementById("ask-dialog"), "showModal", { value() {
+    questions.push($("ask-text").textContent);
+    $("ask-word").value = $("ask-hint").textContent.match(/Type (.+) to go on/)?.[1] ?? "";
+    $("ask-word").oninput();
+    $(answer ? "ask-yes" : "ask-no").onclick();
+  } });
   const real = globalThis.fetch;
-  const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData,
+  const own = { window, document: window.document, localStorage: window.localStorage, FormData: window.FormData, location: window.location, history: window.history,
+    addEventListener: window.addEventListener.bind(window),
     requestAnimationFrame: (f) => window.requestAnimationFrame(f),
     fetch: (path, options) => { seen.push(path); return real(base + path, { ...options, headers: { ...options?.headers, "x-key": secret } }); } };
   for (const [name, value] of Object.entries(own)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -82,7 +89,7 @@ test("a repeat is labelled with the keyboard, and only with initials", async () 
   await key("5");
   await until("the new repeat", () => rows("labels") === 2);
   assert.equal($("message").textContent, "");
-  $("labels").querySelectorAll("tbody tr")[1].querySelector("button").click();
+  [...$("labels").querySelectorAll("tbody tr")[1].querySelectorAll("button")].at(-1).click();
   await until("the repeat to go", () => rows("labels") === 1);
 });
 
@@ -200,6 +207,8 @@ test("nobody can approve before someone has entered the rating and the allowance
   field(1, "by").value = "machine";
   field(1, "by").onchange();
   assert.equal(field(1, "rating").disabled, true);
+  assert.equal(field(1, "allowance").value, "", "a machine has another allowance, or none");
+  field(1, "allowance").value = "0";
   $("rate-form").elements.pieces.value = "2";
   $("rate-form").elements.operation.value = "Paint a block";
   $("rate-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
