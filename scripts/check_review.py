@@ -40,7 +40,14 @@ def check(work, screenshot=None):
                 page.fill("#who", "QA")
                 page.click("#mode-review")
                 expect(page.locator("#totals")).to_contain_text("4 normal")
-                expect(page.locator("#stats tbody tr")).to_have_count(5)
+                expect(page.locator("#stats tbody tr")).to_have_count(6)     # and the whole
+                # The standard time must show without scrolling the table sideways.
+                assert page.evaluate("(() => { const seen = document.querySelector('#stats')"
+                                     ".parentElement.getBoundingClientRect().right; "
+                                     "return [...document.querySelectorAll('#stats th')].filter("
+                                     "(h) => /Standard|Within/.test(h.textContent) && "
+                                     "h.getBoundingClientRect().right <= seen + 1).length; })()"
+                                     ) == 2
                 page.click("#next")
                 expect(page.locator("#question")).to_contain_text("Lift")
                 page.wait_for_function("document.querySelector('video').currentTime > 40 && "

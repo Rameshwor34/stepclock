@@ -43,6 +43,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Faces of more than about 700 pixels, as in a close 4K video, could stay unblurred. **Blur such videos again and check them.**
 - An optional step was added to the standard time as if it happened in every repeat. It now counts for its share.
 - Blurring uses the separate ffmpeg program only. The package `av`, which brought a video encoder under the GPL along, is gone.
+- The review table shows the standard time and its range first. On a small laptop they were outside the picture.
 - **Repeats needed** was too low when only a few repeats were timed. With 3 repeats it was too low 63 times in 100, and is now 19 times.
 - The 95% range over factories held the truth only about 83 times in 100 with 5 factories. It now does so about 95 times.
 - Another web page in the same browser could have opened the one-time exam. Such requests are refused.

@@ -172,20 +172,19 @@ function drawSummary({ approved_by, normal, excluded, steps, total, error_unknow
   const rows = steps.map((s) => {
     const tr = make("tr");
     tr.classList.toggle("short", s.needed === null || s.n < s.needed);
-    const values = [s.name, s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
+    const values = [s.name, seconds(s.standard), within(s), s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
       s.spread_pct == null ? "–" : s.spread_pct.toFixed(1), s.n && s.per < 1 ? s.per.toFixed(2) : "1",
-      s.by === "machine" ? "machine" : s.rating.toFixed(2), `${+(100 * s.allowance).toFixed(1)}%`,
-      seconds(s.standard), within(s)];
+      s.by === "machine" ? "machine" : s.rating.toFixed(2), `${+(100 * s.allowance).toFixed(1)}%`];
     tr.append(...values.map((v) => make("td", v)));
     return tr;
   });
   const sum = make("tr");
-  sum.append(...["Whole repeat", "", "", "", "", "", "", "", "", seconds(total.standard), within(total)].map((v) => make("td", v)));
+  sum.append(...["Whole repeat", seconds(total.standard), within(total), "", "", "", "", "", "", "", ""].map((v) => make("td", v)));
   rows.push(sum);
   $("untested").hidden = !error_unknown;
   $("untested").textContent = `How sure these times are is unknown: ${error_unknown}.`;
-  table($("stats"), ["Step", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Per repeat", "Rating", "Allowance",
-    "Standard, s", "Within, ± s"], rows);
+  table($("stats"), ["Step", "Standard, s", "Within, ± s", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Per repeat",
+    "Rating", "Allowance"], rows);
   $("rated").textContent = `Rating and allowance: ${practice.said}.`;
   $("rated").classList.toggle("question", !practice.who);
   const split = VALUES.map(([key, name]) => [name, total.value[key || "not said"]]).filter(([, share]) => share);

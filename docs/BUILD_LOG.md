@@ -575,3 +575,11 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **A test that failed 2 times in 120.** The page shows the table first and the progress line after it. The test read the line too early. The page itself checks that an answer still belongs to the newest question.
 
 **Word to know: container.** The file around the pictures. It says when each one is shown.
+
+## 52. The number that matters was outside the picture
+
+**What.** The review table starts with the standard time and its range.
+
+**Why.** On a screen of 1366 pixels, a common laptop, the table ended before these two columns. The row for the whole repeat looked empty. No test saw it, because jsdom knows no layout. The check in Edge now asks whether both columns can be seen.
+
+**Word to know: viewport.** The part of a page that the screen shows.
