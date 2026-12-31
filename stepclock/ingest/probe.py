@@ -36,10 +36,15 @@ def fingerprint(path) -> str:
 
 
 def frame_times(path) -> list[float]:
-    """The time stamp of every picture, in seconds and in order."""
-    out = _ffprobe(path, "-select_streams", "v:0", "-show_entries", "packet=pts_time",
+    """The time stamp of every picture, in seconds and in order.
+
+    An .avi says only when a picture is decoded. In order, that is the same clock.
+    """
+    out = _ffprobe(path, "-select_streams", "v:0", "-show_entries", "packet=pts_time,dts_time",
                    "-of", "csv=p=0")
-    return sorted(float(x.strip(",")) for x in out.split() if x.strip(",") != "N/A")
+    rows = [line.split(",")[:2] for line in out.split()]
+    shown = [r[0] for r in rows if r[0] not in ("N/A", "")]
+    return sorted(map(float, shown or [r[1] for r in rows if len(r) > 1 and r[1] != "N/A"]))
 
 
 def begins(path) -> float:

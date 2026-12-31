@@ -186,3 +186,15 @@ def test_a_face_that_fills_a_large_picture_is_found_too(tmp_path, monkeypatch):
     small = np.zeros((360, 640, 3), np.uint8)
     small[100:200, 100:180] = 255
     assert np.allclose(find(small), [[100, 100, 80, 100]])      # one look is enough here
+
+
+@pytest.mark.parametrize("start, size", [(4000, 300), (8000, 2000)])
+def test_no_version_of_ffmpeg_hides_missing_pictures(changing_rate, tmp_path, start, size):
+    """ffmpeg 6.1 gives 3 of 80 pictures here and ends as if all were well."""
+    data = bytearray(changing_rate.read_bytes())
+    start += data.index(b"mdat")
+    data[start:start + size] = bytes(size)
+    broken = tmp_path / "broken.mp4"
+    broken.write_bytes(data)
+    with pytest.raises(ValueError, match="to its end"), pictures.reading(broken) as frames:
+        list(frames)

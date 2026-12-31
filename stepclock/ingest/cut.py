@@ -30,6 +30,15 @@ def make_proxy(src, dst, height=360):
             "-g", "30", "-pix_fmt", "yuv420p", "-movflags", "+faststart", dst)
 
 
+def only_pictures(src, dst, kind: str):
+    """The same pictures with their times, and nothing else: no sound, subtitles, place, title or
+    name of the phone. kind: the ending of a name, which says what kind of file it will be."""
+    muxer = {".mp4": "mp4", ".m4v": "mp4", ".mov": "mov", ".mkv": "matroska", ".avi": "avi"}
+    _ffmpeg("-i", src, "-map", "0:v:0", "-map_metadata", "-1", "-map_metadata:s:v", "-1",
+            "-map_chapters", "-1", "-an", "-sn", "-dn", "-c", "copy", "-fflags", "+bitexact",
+            "-f", muxer[kind], dst)
+
+
 def contact_sheet(src, dst, every=2.0, columns=10, width=192):
     """One picture with a small frame every few seconds, to judge a job in a minute."""
     rows = max(1, -int(-probe(src).seconds // (every * columns)))

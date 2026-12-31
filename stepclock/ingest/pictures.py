@@ -24,6 +24,11 @@ CLOCK = 90000           # steps in a second, as in phone videos
 SHOWN = re.compile(r"Parsed_showinfo.*\bpts: *(\S+) .*\bduration: *(\d+) .*\bs:(\d+)x(\d+)")
 
 
+# ffmpeg 6 ends without an error code after these, although pictures are missing.
+DAMAGE = re.compile(r"Error (submitting|processing) packet|Decoder thread returned error"
+                    r"|error while decoding", re.I)
+
+
 def comment(path) -> str:
     """The note that a video carries."""
     return subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment",
@@ -32,13 +37,15 @@ def comment(path) -> str:
                           errors="replace").stdout.strip()
 
 
-def _listen(stream, rows: Queue, said: list[str]):
+def _listen(stream, rows: Queue, said: list[str], damage: list[str]):
     """One line for each picture. ffmpeg writes it before the picture itself."""
     for raw in stream:
         line = raw.decode("utf-8", "replace").strip()
         if found := SHOWN.search(line):
             rows.put(found.groups())
         elif "showinfo" not in line and line:
+            if DAMAGE.search(line):
+                damage.append(line)
             said[:] = [*said[-4:], line]
     rows.put(None)
 
@@ -49,6 +56,7 @@ def reading(path):
     first."""
     rows: Queue = Queue()
     said: list[str] = []
+    damage: list[str] = []
     # -xerror: stop at damage. Going on would leave pictures out without a word.
     program = subprocess.Popen(
         ["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-xerror", "-err_detect", "explode",
@@ -57,7 +65,7 @@ def reading(path):
          "-fps_mode", "passthrough", "-noautoscale", "-pix_fmt", "bgr24", "-f", "rawvideo",
          "pipe:1"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     pipe, tells = cast(IO[bytes], program.stdout), cast(IO[bytes], program.stderr)
-    listener = threading.Thread(target=_listen, args=(tells, rows, said), daemon=True)
+    listener = threading.Thread(target=_listen, args=(tells, rows, said, damage), daemon=True)
     listener.start()
 
     def frames():
@@ -72,9 +80,10 @@ def reading(path):
             yield (Fraction(int(stamp), CLOCK),
                    np.frombuffer(bytearray(data), np.uint8).reshape(int(height), int(width), 3),
                    Fraction(int(lasts), CLOCK))
-        if program.wait():
+        if program.wait() or damage:        # all lines are here: rows ends after the last one
+            why = damage or said or [say("no reason given")]
             raise ValueError(say("ffmpeg could not read this video to its end: {why}",
-                                 why=said[-1] if said else say("no reason given")))
+                                 why=why[-1]))
     try:
         yield frames()
     finally:
