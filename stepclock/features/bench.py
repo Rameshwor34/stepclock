@@ -6,8 +6,8 @@ from pathlib import Path
 
 import torch
 
-from .extract import CLIP, FPS, HOP, MODELS, SIZE, URL, precision
-from .weights import trusted
+from .extract import CLIP, FPS, HOP, SIZE, precision
+from .weights import FROM, KNOWN, address, trusted
 
 
 def minutes_per_hour(seconds_per_clip: float) -> float:
@@ -45,6 +45,7 @@ def doctor(weights, folder=".") -> list[tuple[str, bool, str]]:
     gpu = torch.cuda.is_available()
     free = shutil.disk_usage(folder).free / 1e9
     weights = Path(weights)
+    name = weights.name.split(".")[0]
     rows = [("python", (int(v[0]), int(v[1])) >= (3, 12), platform.python_version()),
             ("torch", True, torch.__version__)]
     if gpu:
@@ -58,8 +59,9 @@ def doctor(weights, folder=".") -> list[tuple[str, bool, str]]:
                  "not found: winget install ffmpeg, then open a new window"))
     rows.append(("disk", free > 100, f"{free:.0f} GB free, 100 GB is the comfortable limit"))
     if not weights.exists():
-        rows.append(("weights", False, f"not there yet, download {URL}{MODELS['vitl'][1]}"))
-    elif weights.name in ("vitl.pt", "vitl.small.pt") and not trusted(weights, "vitl"):
+        rows.append(("weights", False, "not there yet"
+                     + (f", {FROM[name]}: {address(name)}" if name in FROM else "")))
+    elif name in KNOWN and not trusted(weights, name):
         rows.append(("weights", False, "the checksum differs from the known one: download again"))
     else:
         rows.append(("weights", True, str(weights)))

@@ -17,5 +17,5 @@ def test_bench_measures_a_real_run():
 def test_doctor_lists_each_need_with_a_clear_answer(tmp_path):
     rows = {name: (ok, text) for name, ok, text in doctor(tmp_path / "vitl.pt", tmp_path)}
     assert rows["ffmpeg"][0] is True
-    assert rows["weights"][0] is False and "download" in rows["weights"][1]
+    assert rows["weights"][0] is False and "from Meta: https" in rows["weights"][1]
     assert set(rows) == {"python", "torch", "gpu", "ffmpeg", "disk", "weights"}

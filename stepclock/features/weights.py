@@ -13,22 +13,38 @@ from ..ingest import download
 from ..ingest.probe import fingerprint
 
 FOLDER = "weights"
-# The checksum that another open project lists for the ViT-L file. Meta publishes none.
-KNOWN = {"vitl": "7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6"}
+# vitl: the checksum that another open project lists, because Meta publishes none.
+# vitl2: the one that Hugging Face shows for the file.
+KNOWN = {"vitl": "7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6",
+         "vitl2": "25466aef85727d16546c6cf8c99f12fcfad9cbca8225d45f23685e2e025b786b"}
+FROM = {"vitl": "5.2 GB from Meta", "vitl2": "1.3 GB from Meta on Hugging Face"}
+
+
+def address(name: str) -> str:
+    from .extract import MODELS, URL
+    file = MODELS[name][1]
+    return file if file.startswith("https://") else URL + file
+
+
+def full_name(name: str) -> Path:
+    """The file as it is downloaded. The small one is made from it."""
+    return Path(FOLDER) / (name + (Path(address(name)).suffix if name in FROM else ".pt"))
 
 
 def small_name(path) -> Path:
-    return Path(path).with_name(Path(path).name.replace(".pt", ".small.pt"))
+    return Path(path).with_name(Path(path).stem + ".small.pt")
 
 
 def find(name: str) -> Path:
     """The small file if it is there, otherwise the place of the full one."""
-    full = Path(FOLDER) / f"{name}.pt"
+    full = full_name(name)
     return small_name(full) if small_name(full).exists() else full
 
 
 def read(path, name: str) -> dict:
-    """The encoder in either file. weights_only: a file with a program inside is refused."""
+    """The encoder in any of the files. weights_only: a file with a program inside is refused."""
+    if Path(path).suffix == ".safetensors":
+        return _from_hugging_face(path)
     saved = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
     if "stepclock" not in saved:
         return {k.replace("module.", "").replace("backbone.", ""): v
@@ -36,6 +52,25 @@ def read(path, name: str) -> dict:
     if saved["stepclock"] != name:
         raise ValueError(f"{path} holds the weights of {saved['stepclock']} and not of {name}")
     return saved["encoder"]
+
+
+def _from_hugging_face(path) -> dict:
+    """The same encoder under the names of Meta's code, which keeps query, key and value in one."""
+    from safetensors.torch import load_file
+    theirs = {k.removeprefix("encoder."): v for k, v in load_file(path).items()
+              if k.startswith("encoder.")}
+    ours = {}
+    for k, v in theirs.items():
+        if ".attention.query." in k:
+            v = torch.cat([theirs[k.replace("query", part)] for part in ("query", "key", "value")])
+        elif ".attention.key." in k or ".attention.value." in k:
+            continue
+        for a, b in (("embeddings.patch_embeddings", "patch_embed"), ("layernorm", "norm"),
+                     ("layer.", "blocks."), ("attention.query", "attn.qkv"),
+                     ("attention.", "attn.")):
+            k = k.replace(a, b)
+        ours[k] = v
+    return ours
 
 
 def slim(path, name: str) -> Path:
@@ -57,13 +92,14 @@ def get(name: str, tell=lambda done, total: None) -> Path:
 
     A stopped download goes on at the next call. The big file is removed if this call brought it.
     """
-    from .extract import MODELS, URL, network
-    small, full = small_name(Path(FOLDER) / f"{name}.pt"), Path(FOLDER) / f"{name}.pt"
+    from .extract import network
+    full = full_name(name)
+    small = small_name(full)
     if not small.exists():
         brought = not full.exists()
         if brought:
             with download.client() as web:
-                download.to_file(web, URL + MODELS[name][1], full, KNOWN.get(name), tell)
+                download.to_file(web, address(name), full, KNOWN.get(name), tell)
         slim(full, name)
         if brought:
             full.unlink()

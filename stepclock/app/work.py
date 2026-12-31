@@ -120,7 +120,8 @@ class Work:
 
     def computer(self) -> list[tuple[str, bool, str]]:
         from ..features.bench import doctor
-        rows = [r for r in doctor(self.weights or f"weights/{self.encoder}.pt", self.root)
+        rows = [r for r in doctor(self.weights or model_files.find(self.encoder)
+                                 if self.encoder != "tiny" else "", self.root)
                 if r[0] != "weights" or self.encoder != "tiny"]     # tiny has nothing to load
         try:
             blur.detector(DETECTOR)

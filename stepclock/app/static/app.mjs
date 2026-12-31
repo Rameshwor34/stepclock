@@ -634,7 +634,7 @@ $("phone").ontoggle = safely(async () => {
 });
 
 // What the program can download by itself, with one click of the person at the page.
-const GET = { weights: ["weights", "Get the video model (5.2 GB, from Meta)"],
+const GET = { weights: ["weights", "Get the video model"],
   "face detector": ["detector", "Get the face detector (0.2 MB)"],
   "blurred copies": ["copies", "Blur them again (all labels stay)"] };
 

@@ -32,7 +32,7 @@ def doctor(a):
 
 
 def get_weights(a):
-    from .features.weights import get
+    from .features.weights import FROM, get
     last = [-1]
 
     def tell(done, total):
@@ -40,13 +40,13 @@ def get_weights(a):
         if now != last[0]:
             last[0] = now
             print(f"\r{done / 1e9:.2f} of {(total or 0) / 1e9:.2f} GB", end="", flush=True)
-    print("This file comes from Meta. If the line drops, it goes on where it stopped.")
+    print(f"{FROM.get(a.encoder, 'From Meta')}. If the line drops, it goes on where it stopped.")
     print(f"\n{get(a.encoder, tell)} is ready")
 
 
 def slim(a):
-    from .features.weights import FOLDER, slim
-    full = Path(a.weights or Path(FOLDER) / f"{a.encoder}.pt")
+    from .features.weights import full_name, slim
+    full = Path(a.weights or full_name(a.encoder))
     out = slim(full, a.encoder)
     print(f"{out}: {out.stat().st_size / 1e9:.2f} GB. The program uses this one from now on.")
     print(f"{full} is not needed any more. You may delete it.")
@@ -263,6 +263,22 @@ def app(a):
     start(_work(a), a.port, a.open)
 
 
+def list_parts(a):
+    from . import parts
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "stepclock.cdx.json").write_text(json.dumps(parts.cyclonedx(), indent=1),
+                                            encoding="utf-8")
+    (out / "THIRD_PARTY.txt").write_text(parts.notices(), encoding="utf-8")
+    print(f"{out / 'stepclock.cdx.json'} and {out / 'THIRD_PARTY.txt'}")
+    found = parts.to_settle(a.encoder)
+    print(f"{len(found)} things to settle before you sell:" if found else
+          "Nothing here is known to stop a sale. A lawyer still has to look.")
+    for text in found:
+        print("-", text)
+    return 1 if found and a.sale else 0
+
+
 def demo(a):
     from .demo import demo
     demo(a.data, Path(__file__).parent / "made_up_box.yaml")
@@ -417,9 +433,10 @@ def parser():
         c = sub.add_parser(name, help=text, description=text)
         c.set_defaults(run=f)
         c.add_argument("--data", default=data, help="the data folder")
-        c.add_argument("--encoder", default="vitl", choices=["vitl", "vitb", "tiny"],
-                       help="tiny is a stand-in that needs no weights")
-        c.add_argument("--weights", help="the weight file, weights/<encoder>.pt if left out")
+        c.add_argument("--encoder", default="vitl", choices=["vitl", "vitl2", "vitb", "tiny"],
+                       help="vitl2 is the older model, which Meta offers under the MIT licence. "
+                            "tiny is a stand-in that needs no weights")
+        c.add_argument("--weights", help="the weight file, if it lies outside the folder weights")
         c.add_argument("--dev", help="cuda or cpu, chosen for you if left out")
         c.add_argument("--rounds", type=int, default=300, help="training rounds")
         if name != "bench":
@@ -449,6 +466,9 @@ def parser():
     c.add_argument("--models", nargs="+", default=["vitb", "vitl"],
                    choices=["vitb", "vitl", "tiny"])
     c.add_argument("--batch", dest="batch_sizes", type=int, nargs="+", default=[1, 8])
+    c = command(list_parts, "parts", "List every package and model inside, with its terms")
+    c.add_argument("--out", default="data/runs", help="folder for the two files")
+    c.add_argument("--sale", action="store_true", help="fail while something is open")
     command(demo, "demo", "Run everything on a made-up video, without a GPU", data="data-demo")
     c = sub.add_parser("blur", help="Blur faces before import and strip sound and metadata")
     c.set_defaults(run=blur)

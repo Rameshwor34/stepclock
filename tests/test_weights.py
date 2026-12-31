@@ -123,3 +123,42 @@ def test_the_page_gets_the_model_and_shows_how_far_it_is(tmp_path, monkeypatch):
     assert web.get("/computer/weights").json()["state"] == "failed"
     assert "8 tries" in web.get("/computer/weights").json()["tell"]
     assert web.post("/computer/anything").status_code == 422
+
+
+def test_the_model_with_clear_terms_is_read_from_the_file_of_hugging_face(tmp_path, monkeypatch):
+    """There, the names differ, and one matrix for query, key and value is three."""
+    from safetensors.torch import save_file
+    torch.manual_seed(0)
+    ours, theirs = {}, {}
+    names = {"patch_embed": "embeddings.patch_embeddings", "norm": "layernorm"}
+    for a, b in names.items():
+        ours[f"{a}.weight"] = theirs[f"encoder.{b}.weight"] = torch.randn(3, 2)
+    for i in range(2):
+        for end in ("weight", "bias"):
+            parts = [torch.randn(4, 4) if end == "weight" else torch.randn(4) for _ in range(3)]
+            ours[f"blocks.{i}.attn.qkv.{end}"] = torch.cat(parts)
+            for part, name in zip(parts, ("query", "key", "value")):
+                theirs[f"encoder.layer.{i}.attention.{name}.{end}"] = part
+            for a, b in {"attn.proj": "attention.proj", "norm1": "norm1", "mlp.fc1": "mlp.fc1"
+                         }.items():
+                t = torch.randn(2, 2)
+                ours[f"blocks.{i}.{a}.{end}"] = theirs[f"encoder.layer.{i}.{b}.{end}"] = t
+    f = tmp_path / "vitl2.safetensors"
+    save_file(theirs | {"predictor.layer.0.norm1.weight": torch.zeros(5)}, f)
+    got = weights.read(f, "vitl2")
+    assert got.keys() == ours.keys()
+    assert all(torch.equal(got[k], ours[k]) for k in ours)
+
+    monkeypatch.setitem(weights.KNOWN, "vitl2", fingerprint(f))
+    small = weights.slim(f, "vitl2")
+    assert small.name == "vitl2.small.pt"
+    assert torch.equal(weights.read(small, "vitl2")["norm.weight"], ours["norm.weight"].half())
+
+
+def test_each_model_has_its_own_address_and_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert weights.address("vitl").startswith("https://dl.fbaipublicfiles.com/vjepa2/vjepa2_1_vitl")
+    assert "huggingface.co/facebook/vjepa2-vitl-fpc64-256/resolve/" in weights.address("vitl2")
+    assert weights.find("vitl").as_posix() == "weights/vitl.pt"
+    assert weights.find("vitl2").as_posix() == "weights/vitl2.safetensors"
+    assert len(weights.KNOWN["vitl2"]) == 64

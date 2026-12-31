@@ -16,14 +16,19 @@ import torch
 from .. import FPS, HZ
 from ..ingest import cut
 from ..ingest.probe import begins, probe
-from .weights import read
+from .weights import address, read
 
 # The official code, at one fixed commit, so an update there cannot change your numbers.
 HUB = "facebookresearch/vjepa2:204698b45b3712590f06245fbfba32d3be539812"
 URL = "https://dl.fbaipublicfiles.com/vjepa2/"
-MODELS = {      # short name: (hub name, weight file, width of a row)
+HUGGING = ("https://huggingface.co/facebook/vjepa2-vitl-fpc64-256/resolve/"
+           "b3c1679b7c34d3255ef3547f27c7b226aefab26f/")
+# Short name: (hub name, weight file, width of a row). vitl2 is the older V-JEPA 2. Meta offers its
+# file under the MIT licence, and says nothing about the terms of the 2.1 files.
+MODELS = {
     "vitb": ("vjepa2_1_vit_base_384", "vjepa2_1_vitb_dist_vitG_384.pt", 768),
     "vitl": ("vjepa2_1_vit_large_384", "vjepa2_1_vitl_dist_vitG_384.pt", 1024),
+    "vitl2": ("vjepa2_vit_large", HUGGING + "model.safetensors", 1024),
 }
 SIZE, CLIP, HOP, LEAD = 256, 16, 8, 4
 MEAN, STD = (.485, .456, .406), (.229, .224, .225)
@@ -67,7 +72,7 @@ def encoder(name: str, weights=None, dev="cuda"):
     if name == "tiny":
         return Tiny().eval().to(dev)
     if weights is None or not Path(weights).exists():
-        raise FileNotFoundError(f"no weights at {weights}. Get them from {URL}{MODELS[name][1]}")
+        raise FileNotFoundError(f"no weights at {weights}. Get them from {address(name)}")
     net = network(name)
     net.load_state_dict(read(weights, name))
     net = net.eval().to(dev)
