@@ -102,14 +102,14 @@ When a newer version of Stepclock finds more faces, `stepclock blur-again` lists
 
 ## Use it on a job
 
-Start `stepclock app` and open [Stepclock](http://127.0.0.1:8321). Choose **New job**, give each step a visible end cue and save. Use **Add a video** below the player to copy a video in, watch the blurred copy and register it. Open **This computer** there to see what is still missing. The command-line workflow below also accepts YAML step sheets.
+Start `stepclock app --open`. It opens the page with a key that belongs to this start, so other programs and accounts on the computer cannot open your study. Choose **New job**, give each step a visible end cue and save. Use **Add a video** below the player to copy a video in, watch the blurred copy and register it. Open **This computer** there to see what is still missing. The command-line workflow below also accepts YAML step sheets.
 
 ```
 stepclock scout data/raw/*.mp4                 # contact sheets, to look for a job that repeats
 stepclock job configs/jobs/your_job.yaml       # what the steps are and where each one ends
 stepclock add raw/video.blurred.mp4 --consent C-001 --camera fixed --factory f1 --worker w1
 stepclock features                             # slow, once for each video
-stepclock app                                  # label repeats at http://127.0.0.1:8321
+stepclock app                                  # prints the address of the page, to label
 stepclock ready your_job                       # what is missing before the exam
 stepclock exam your_job                        # opens once
 stepclock learn your_job                       # times the rest of the video
@@ -166,7 +166,7 @@ npm ci --prefix tests/page
 node --test tests/test_labels.mjs tests/test_sender.mjs tests/page/*.test.mjs
 ```
 
-Optional browser test on Windows with Edge installed: `pip install playwright`, then `python scripts/check_review.py`. It creates and removes a disposable study.
+The page is also tested in a real browser: `pip install playwright`, `playwright install chromium`, then `pytest tests/test_browser.py`. With `STEPCLOCK_BROWSER=msedge` it uses the Edge of Windows. Without a browser these tests are skipped.
 
 ## Credit and rights
 

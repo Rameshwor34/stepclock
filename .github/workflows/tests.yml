@@ -32,6 +32,8 @@ jobs:
         run: ruff check .
       - name: Types
         run: mypy
+      - name: A real browser for the tests of the page
+        run: pip install playwright==1.66.1 && playwright install --with-deps chromium
       - name: Tests, with the share of the code that they run
         run: pytest -q --cov --cov-report=term --cov-fail-under=85
       - name: Logic of the page
