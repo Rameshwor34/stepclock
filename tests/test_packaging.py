@@ -1,6 +1,7 @@
 """What can be checked about the installer without Windows. GitHub installs it for real."""
 import ast
 import re
+import tomllib
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -36,6 +37,19 @@ def test_the_container_gets_every_file_of_the_program():
              if f.is_file() and f.suffix != ".pyc" and "egg-info" not in str(f)]
     assert len(files) > 60
     assert not [f for f in files if not any(fnmatch(f, r.replace("**/", "*")) for r in let_in)]
+
+
+def test_the_installed_program_gets_every_package_that_the_tests_ran_with():
+    """The installer takes the list in pyproject.toml. The window was missing there."""
+    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+
+    def names(lines):
+        return {re.match(r"[\w-]+", x)[0].lower().replace("_", "-") for x in lines
+                if x[:1].isalpha()}
+    tested = names(Path("requirements.txt").read_text(encoding="utf-8").splitlines())
+    more = project["optional-dependencies"]
+    extra = names(more["dev"] + more["data"])
+    assert tested - extra == names(project["dependencies"])
 
 
 def test_no_started_program_shares_the_input_of_stepclock():

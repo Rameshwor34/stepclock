@@ -610,6 +610,6 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 
 **A second one, also found by GitHub.** Chocolatey installs a small program that starts the real ffmpeg. When Stepclock stopped early, it stopped only the small one and then waited for the other for ever. Now it closes the pipe between them, and that ends both. A test puts a program in between.
 
-**The window on GitHub.** The installer check asked for a window on a computer without WebView2. The program opened the browser there, as it should. The check now installs WebView2 first and says so if it is missing.
+**The missing window.** The installer check also failed, because no window opened. We first blamed the test computer, and that was wrong. The package that draws the window was in the list for developers but not in the list that the installer uses. So everybody who used the installer got the browser. A test now compares the two lists.
 
 **Word to know: deadlock.** Two parts wait for each other, and neither can go on.
