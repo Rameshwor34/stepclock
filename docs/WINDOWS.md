@@ -72,7 +72,7 @@ The full data set, Egocentric-10K, asks you to log in and accept its conditions.
 
 ## In a firm
 
-**What the installer does.** It needs no administrator. The program goes to `%LOCALAPPDATA%\Programs\Stepclock`, and the private Python, the packages and the studies into a folder that you choose. The first start gets about 3 GB with a graphics card and about 1 GB without. No PowerShell runs, only `start.cmd`, `uv.exe` and Python.
+**What the installer does.** It needs no administrator. The program goes to `%LOCALAPPDATA%\Programs\Stepclock`, and the private Python, the packages and the studies into a folder that you choose. That folder has to be new or empty, because Stepclock deletes its own packages in it later. The first start gets about 3 GB with a graphics card and about 1 GB without. No PowerShell runs, only `start.cmd`, `uv.exe` and Python.
 
 **Check the file first.** Each release comes with `SHA256SUMS.txt`. `Get-FileHash Stepclock-0.2.0-setup.exe` has to print the same number. `THIRD_PARTY.txt` and `stepclock.cdx.json` list what is inside.
 

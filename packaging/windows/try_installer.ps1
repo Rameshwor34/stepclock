@@ -14,6 +14,14 @@ $home_ = Join-Path $env:RUNNER_TEMP "Zeitstudien $([char]0x9B8)$([char]0x9AE)$([
 $program = "$home_\env\Scripts\stepclock.exe"
 function Must($ok, $what) { if (-not $ok) { throw "NOT TRUE: $what" }; Write-Host "ok  $what" }
 
+# Removing the program deletes folders such as env, so it must not take a folder of somebody else.
+$other = Join-Path $env:RUNNER_TEMP "somebody else"
+New-Item -ItemType Directory "$other\env" | Out-Null
+Set-Content "$other\env\mine.txt" "mine"
+$p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HOME=`"$other`"" -Wait -PassThru
+Must ($p.ExitCode -ne 0 -and -not (Test-Path "$app\start.cmd")) "a folder with other files is refused"
+Must ((Get-ChildItem $other -Recurse -File).Count -eq 1 -and (Get-Content "$other\env\mine.txt") -eq "mine") "nothing in it was touched"
+
 $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktop /HOME=`"$home_`" /LOG=install.log" -Wait -PassThru
 Must ($p.ExitCode -eq 0) "the installer finishes without an administrator"
 Must (Test-Path "$app\start.cmd") "the program is in the folder of this user"

@@ -117,6 +117,45 @@ begin
   Page.Values[0] := ExpandConstant('{param:HOME|}');
 end;
 
+// The first start and the uninstaller delete the folders env, python, cache and ffmpeg in there. So
+// it has to be a folder that is new or empty, or one that Stepclock had before.
+const
+  Mark = '\stepclock-folder.txt';
+
+function Ours(Folder: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := (CompareText(Folder, Written) = 0) or FileExists(Folder + Mark);
+  if Result or not DirExists(Folder) then begin
+    Result := True;
+    Exit;
+  end;
+  Result := True;
+  if FindFirst(Folder + '\*', Found) then
+    try
+      repeat
+        if (Found.Name <> '.') and (Found.Name <> '..') then Result := False;
+      until not Result or not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+end;
+
+// A silent installation asks this too, and stops when the answer is no.
+function NextButtonClick(Id: Integer): Boolean;
+begin
+  Result := True;
+  if Id <> Page.ID then Exit;
+  Page.Values[0] := RemoveBackslashUnlessRoot(Trim(Page.Values[0]));
+  if Page.Values[0] = '' then Page.Values[0] := Written;
+  if Ours(Page.Values[0]) then Exit;
+  Result := False;
+  SuppressibleMsgBox('There are other files in this folder:' + #13#10#13#10 + Page.Values[0] + #13#10#13#10 +
+    'Choose an empty folder, or write a new name behind it, such as ' + AddBackslash(Page.Values[0]) + 'Stepclock',
+    mbError, MB_OK, IDOK);
+end;
+
 procedure CurPageChanged(Id: Integer);
 begin
   if (Id = Page.ID) and (Page.Values[0] = '') then Page.Values[0] := Written;
@@ -128,6 +167,9 @@ var
 begin
   if Step <> ssInstall then Exit;
   ForceDirectories(ExpandConstant('{app}'));
+  ForceDirectories(Home(''));
+  if not SaveStringToFile(Home('') + Mark, 'Stepclock keeps its packages and studies in this folder.' + #13#10, False) then
+    RaiseException('Nothing can be written into the chosen folder');
   RegWriteStringValue(HKCU, 'Software\Stepclock', 'Home', Home(''));
   if CompareText(Home(''), Usual) = 0 then
     DeleteFile(ExpandConstant('{app}\home.txt'))
@@ -174,6 +216,7 @@ begin
   DeleteFile(Usual + '\last.txt');
   DeleteFile(Usual + '\study.txt');
   DeleteFile(Home('') + '\stepclock.log');
+  DeleteFile(Home('') + Mark);
   RemoveDir(Home(''));
   RemoveDir(Usual);
 end;

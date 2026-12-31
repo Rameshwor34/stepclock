@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -17,6 +18,13 @@ def settings_of_this_run(tmp_path_factory):
     """The tests never read or change what Stepclock remembers for the person at this computer."""
     os.environ["STEPCLOCK_SETTINGS"] = str(tmp_path_factory.mktemp("settings"))
     os.environ["STEPCLOCK_LANGUAGE"] = "en"
+
+
+@pytest.fixture(autouse=True)
+def nothing_chosen_by_another_test():
+    """A test that picks a folder for the study must not send the next one there."""
+    for name in ("study.txt", "last.txt"):
+        (Path(os.environ["STEPCLOCK_SETTINGS"]) / name).unlink(missing_ok=True)
 
 
 @pytest.fixture(scope="session")

@@ -950,7 +950,7 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 
 **Why.** Stepclock is made in Nepal. The people who are filmed there, and their supervisors, should be able to read what it says about their work.
 
-**How it works.** Two more files in `stepclock/languages`. The tests compare each gap in each of the 1,334 texts with the English one, so no number can get lost. The fonts for the PDF were there already.
+**How it works.** Two more files in `stepclock/languages`. The tests compare each gap in each of the 1,335 texts with the English one, so no number can get lost. The fonts for the PDF were there already.
 
 **Limits.** A machine wrote both, and the program says so on each page and sheet. Whoever reads them every day will find words that nobody uses in a workshop.
 
@@ -963,3 +963,21 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** The browser is photographed ten times a second, and ffmpeg joins the pictures. For the matching, eight small random recordings go through both versions, and the answers have to be the same. An example with one step taken out is checked row by row.
 
 **Limits.** The film is not on the website. Its words wait for the person who made the program.
+
+## 90. A folder that belongs to somebody else
+
+**What.** The installer takes a folder for the studies only if it is new, empty, or was a folder of Stepclock before.
+
+**Why.** The first start empties the folder `env` in there, and removing the program deletes `env`, `python`, `cache` and `ffmpeg`. A person who chose a folder with their own work could have lost some of it.
+
+**How it works.** The installer looks into the folder before it goes on, also in a silent installation, which then stops. It leaves a small file, `stepclock-folder.txt`, so that a later installation knows the folder again. The automatic test offers it a folder with a strange `env` and checks that nothing changed.
+
+## 91. One word, two meanings
+
+**What.** The key Shift and the shift at work are two texts now.
+
+**Why.** The Nepali page was opened on a real computer, and its keyboard hint named the shift at work. The German sheets had the opposite mistake: they printed the name of the key where the shift belongs.
+
+**How it works.** Every English text is translated once, so two meanings need two texts. The one for the sheet is called "Work shift". A test compares both in each language.
+
+**Limits.** Other short words may hide the same mistake. Only a native speaker who uses the page will find them.

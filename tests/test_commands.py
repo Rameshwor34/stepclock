@@ -107,9 +107,9 @@ def test_known_exam_repeats_can_be_given_back(data, capsys):
 
 def test_the_list_of_parts_is_written(tmp_path, capsys):
     run("parts", "--out", tmp_path)
-    assert json.loads((tmp_path / "stepclock.cdx.json").read_text())["components"]
-    assert "PyTorch" in (tmp_path / "THIRD_PARTY.txt").read_text() or (
-        "torch" in (tmp_path / "THIRD_PARTY.txt").read_text())
+    assert json.loads((tmp_path / "stepclock.cdx.json").read_text(encoding="utf-8"))["components"]
+    assert "PyTorch" in (tmp_path / "THIRD_PARTY.txt").read_text(encoding="utf-8") or (
+        "torch" in (tmp_path / "THIRD_PARTY.txt").read_text(encoding="utf-8"))
 
 
 # ---- the window, with stand-ins for Windows ----

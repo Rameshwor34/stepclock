@@ -155,6 +155,17 @@ def test_every_package_has_a_checksum_and_the_version_that_was_tested():
     assert all(all_[k] == installed[k] for k in installed)
 
 
+def test_the_installer_takes_no_folder_that_holds_the_files_of_somebody():
+    """The first start empties env in this folder, and removing the program deletes env, python and
+    cache. try_installer.ps1 tries it with the real installer."""
+    code = text("stepclock.iss").split("[Code]")[1]
+    ask = code.split("function NextButtonClick")[1].split("\nend;")[0]
+    assert "Ours(" in ask and "Result := False" in ask
+    assert "SaveStringToFile(Home('') + Mark" in code.split("procedure CurStepChanged")[1]
+    tried = text("try_installer.ps1")
+    assert "a folder with other files is refused" in tried and "nothing in it was touched" in tried
+
+
 def test_no_package_is_missing_in_the_list_of_the_installer():
     """pip and uv get --no-deps there, so nothing else would notice."""
     from importlib.metadata import requires

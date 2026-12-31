@@ -26,6 +26,7 @@ from stepclock.app.work import Work
 from stepclock.exam import report as exam_report
 from stepclock.line import balance, book
 from stepclock.practice import parse as practice
+from stepclock.recordings import CONDITIONS
 from stepclock.repeats import Repeat
 from stepclock.sheet import parse
 from stepclock.words import Listed, Said, say, tell
@@ -484,3 +485,13 @@ def test_a_native_speaker_gets_a_sheet_and_brings_it_back(tmp_path, monkeypatch,
 def test_notes_belong_to_texts_that_exist():
     keys, _ = tool.everything()
     assert not set(tool.NOTES) - set(keys)
+
+
+def test_the_shift_key_and_the_shift_at_work_are_two_texts():
+    """German wrote the name of the key on the sheet, and Nepali the shift at work on the key."""
+    assert str(CONDITIONS["shift"]) == "Work shift"
+    for language in set(words.languages()) - {"en"}:
+        given = words.texts(language)
+        assert given["Shift"] != given["Work shift"], language
+    page = Path("stepclock/app/static/index.html").read_text(encoding="utf-8")
+    assert '<label>Work shift <input name="shift"' in page

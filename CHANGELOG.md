@@ -122,6 +122,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Nobody can approve a sheet before someone has entered the rating and the allowance.
 
 ### Repaired
+- The sheets in German, Spanish and Turkish name the shift at work, and no longer the key on the keyboard. The Nepali page had it the other way round.
+- The installer refuses a folder that holds other files, because it deletes its own packages in that folder later.
 - The report of the exam pushed the page to the side. It scrolls in its own box now.
 - Initials such as `=1+1` could become a formula in the Excel file of a line. All typed text is now kept as text, also when it begins with `+`, `-` or `@`.
 - ffmpeg could wait for ever on a damaged file, and an error did not say which file or why.

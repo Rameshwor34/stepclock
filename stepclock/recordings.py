@@ -10,7 +10,7 @@ from .words import Listed, Said, say
 ENOUGH = 5          # people, before the times say something about workers who were not filmed
 EXPERIENCE = {"month": say("less than a month"), "year": say("up to a year"),
               "more": say("longer than a year")}
-CONDITIONS = {"day": say("Filmed on"), "shift": say("Shift"), "tool": say("Tool"),
+CONDITIONS = {"day": say("Filmed on"), "shift": say("Work shift"), "tool": say("Tool"),
               "light": say("Light"), "batch": say("Batch or material"),
               "experience": say("How long the person has done this job"),
               "ground": say("Why filming was allowed"),

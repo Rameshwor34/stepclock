@@ -171,7 +171,7 @@ def test_the_same_job_under_two_conditions_can_be_compared(work, web):
     r = web.get("/compare", params={"before": "cut#mood=bad", "after": "cut"})
     assert r.status_code == 400 and "mood" in r.json()["detail"]
     facts = {r[0].value: r[1].value for r in work.workbook("cut")["Method"].iter_rows()}
-    assert facts["Shift"] == "early, night"
+    assert facts["Work shift"] == "early, night"
 
 
 def test_times_from_a_stopwatch_come_in_and_never_mix_with_the_video(work, web, tmp_path, capsys):
@@ -348,6 +348,7 @@ def test_pictures_of_the_cues_come_from_blurred_copies_only(tmp_path):
 def test_a_font_of_this_computer_helps_with_letters_that_ours_cannot_draw(monkeypatch, tmp_path):
     monkeypatch.setattr(pdf, "FACES", ["Vera", "Bengali", "Devanagari"])
     monkeypatch.setattr(pdf, "ELSEWHERE", [tmp_path])
+    monkeypatch.setattr(pdf, "OTHERS", ("only-in-this-test.ttf",))      # no real one has this name
     pdf.find_fonts("步")
     assert pdf.FACES == ["Vera", "Bengali", "Devanagari"]
     from pathlib import Path
