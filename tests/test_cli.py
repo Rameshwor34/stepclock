@@ -35,17 +35,37 @@ def test_from_a_video_to_its_removal(ffmpeg_video, tmp_path, capsys, monkeypatch
     (tmp_path / "raw").mkdir()
     (tmp_path / "raw" / "a.mp4").write_bytes(ffmpeg_video("a.mp4").read_bytes())
     cli.main(["job", "configs/jobs/pack_shirt.yaml", *d])
-    cli.main(["add", "raw/a.mp4", "--consent", "C-7", "--camera", "fixed", "--factory", "f",
-              "--worker", "w1", *d])
+    add = ["add", "raw/a.mp4", "--consent", "C-7", "--camera", "fixed", "--factory", "f",
+           "--worker", "w1", *d]
+    assert cli.main(add) == 1 and "faces may show" in capsys.readouterr().out
+    assert cli.main([*add, "--sure", "--who", "QA"]) == 0
     cli.main(["features", *d])
     assert (tmp_path / "feat" / "v0001.tiny.npy").exists()
     monkeypatch.setattr("builtins.input", lambda _: "no")
     assert cli.main(["forget", "C-7", *d]) == 1
     assert (tmp_path / "raw" / "a.mp4").exists()
+    assert cli.main(["about", "C-7", "--out", str(tmp_path / "about.txt"), *d]) == 0
+    assert "raw/a.mp4" in (tmp_path / "about.txt").read_text(encoding="utf-8")
+    assert cli.main(["forget", "C-7", "--video", "9", *d]) == 1
     monkeypatch.setattr("builtins.input", lambda _: "C-7")
     assert cli.main(["forget", "C-7", *d]) == 0
     assert not list(tmp_path.rglob("*.mp4")) and not list(tmp_path.rglob("*.npy"))
     assert Store(tmp_path / "labels" / "stepclock.sqlite").videos() == []
+    capsys.readouterr()
+    assert cli.main(["retention", "--days", "14", "--who", "QA", *d]) == 0
+    said = capsys.readouterr().out
+    assert "after 14 days" in said and "C-7, 1 videos" in said
+
+
+def test_a_sheet_never_replaces_a_file_without_a_word(tmp_path, capsys):
+    d = ["--data", str(tmp_path / "data"), "--encoder", "tiny"]
+    out = tmp_path / "mine.pdf"
+    out.write_text("approved by hand")
+    cli.main(["job", "configs/jobs/pack_shirt.yaml", *d])
+    assert cli.main(["sheet", "pack_shirt", "--out", str(out), *d]) == 2
+    assert "--force" in capsys.readouterr().err and out.read_text() == "approved by hand"
+    assert cli.main(["sheet", "pack_shirt", "--out", str(out), "--force", *d]) == 0
+    assert out.read_bytes()[:4] == b"%PDF"
 
 
 def test_the_video_model_is_never_replaced_by_the_stand_in_silently(ffmpeg_video, tmp_path, capsys):
@@ -53,7 +73,7 @@ def test_the_video_model_is_never_replaced_by_the_stand_in_silently(ffmpeg_video
     (tmp_path / "raw" / "a.mp4").write_bytes(ffmpeg_video("a.mp4").read_bytes())
     d = ["--data", str(tmp_path), "--weights", str(tmp_path / "none.pt")]
     cli.main(["add", "raw/a.mp4", "--consent", "x", "--camera", "fixed", "--factory", "f",
-              "--worker", "w1", *d])
+              "--worker", "w1", "--sure", "--who", "QA", *d])
     assert cli.main(["features", *d]) == 2
     assert "no weights" in capsys.readouterr().err
 

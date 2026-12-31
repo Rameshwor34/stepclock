@@ -1,4 +1,5 @@
 """Make a silent, face-blurred copy before adding any footage to the study."""
+from fractions import Fraction
 from itertools import chain
 from pathlib import Path
 
@@ -70,7 +71,8 @@ def obscure(image, boxes, margin=.35):
 def made_by(path) -> int:
     """Which version blurred this copy. 0: before the copies carried a number."""
     said = pictures.comment(path)
-    return int(said.removeprefix(MARK)) if said.startswith(MARK) else 0
+    number = said.removeprefix(MARK) if said.startswith(MARK) else ""
+    return int(number) if number.isdecimal() else 0     # another program may have changed the note
 
 
 def check_areas(areas, seconds: float):
@@ -85,7 +87,7 @@ def check_areas(areas, seconds: float):
                              "size")
 
 
-def blur_video(src, dst, model, areas=()):
+def blur_video(src, dst, model, areas=(), tell=lambda pictures: None):
     """Decode one frame at a time. Only redacted frames reach the new file.
 
     areas: what a person covers, [(start, end, (left, top, width, height))]. Seconds count from the
@@ -97,27 +99,28 @@ def blur_video(src, dst, model, areas=()):
     dst.open("xb").close()              # never over a file that is there
     try:
         with pictures.reading(src) as frames:
-            return _copy(frames, dst, detect, areas)
+            return _copy(frames, dst, detect, areas, tell)
     except BaseException:
         dst.unlink(missing_ok=True)
         raise
 
 
-def _copy(frames, dst, detect, areas):
+def _copy(frames, dst, detect, areas, tell):
     start = next(frames, None)
     if start is None:
         raise ValueError("no frames decoded")
     begin, (height, width) = start[0], start[1].shape[:2]
     if width % 2 or height % 2:
         raise ValueError("expected fixed, even frame dimensions")
-    count, hits, previous = 0, 0, -1
+    count, hits, again, previous = 0, 0, 0, Fraction(-1)
     with pictures.writing(dst, width, height, f"{MARK}{VERSION}") as write:
         for stamp, image, lasts in chain([start], frames):
             now = stamp - begin
             if image.shape[:2] != (height, width):
                 raise ValueError("expected fixed, even frame dimensions")
-            if now <= previous:
-                raise ValueError("frame timestamps must increase")
+            if now <= previous:         # cheap cameras write the same time twice now and then
+                again += 1
+                continue
             boxes = detect(image)
             hits += int(len(boxes) > 0)
             obscure(image, boxes)
@@ -125,4 +128,8 @@ def _copy(frames, dst, detect, areas):
                             for since, end, (x, y, w, h) in areas if since <= now <= end], margin=0)
             write(now, image, lasts)
             count, previous = count + 1, now
+            tell(count)
+        if again > max(1, .01 * count):
+            raise ValueError("too many pictures of this video carry the time of the one before, "
+                             "so no step in it can be timed")
     return count, hits

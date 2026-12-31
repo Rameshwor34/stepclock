@@ -154,8 +154,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
     # ---- sheet 2: every repeat, the normal ones on top so that the formulas can point at them ----
     steps = [f"{s.id}. {s.name}, s" for s in sheet.steps]
     _head(two, 1, w([say("Repeat"), say("Kind"), say("Starts at, s"), *steps,
-                     say("Standard time, s")]),
-          [9, 12, 12] + [16] * (len(steps) + 1))
+                     say("Standard time, s"), say("Remark")]),
+          [9, 12, 12] + [16] * (len(steps) + 1) + [40])
     # Leave row 2 empty when there are only excluded repeats.
     for n, (i, r) in enumerate(normal + left_out, 2 if normal else 3):
         times = r.step_times()
@@ -163,6 +163,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
                                    *[round(times[s.id], 2) if s.id in times else None
                                      for s in sheet.steps]], 1):
             two.cell(n, c, value)
+        if remark := method.get("remarks", {}).get(i):
+            two.cell(n, 5 + len(steps), _safe(remark)).alignment = Alignment(wrap_text=True)
         if r.kind == "normal":
             two.cell(n, 4 + len(steps), _weighed(sheet, n, 3)).number_format = "0.00"
     two.freeze_panes = "D2"
@@ -422,5 +424,14 @@ def method_facts(sheet, method, approved_by):
     facts += [(say("What the range covers"), RANGE)]
     if why:
         facts.append((say("Why the range is missing"), why))
+    for s in method.get("samples", ()):
+        facts.append((say("Accepted after a sample"),
+                      say("{n} repeats of video {video} that nobody looked at. {checked} others "
+                          "were checked before, and {wrong} of those needed a correction",
+                          n=s["accepted"], video=s["video"], checked=s["checked"],
+                          wrong=s["wrong"])))
+    if method.get("waiting"):
+        facts.append((say("Found by the program and not checked"),
+                      say("{n} repeats. They are not in the times", n=method["waiting"])))
     facts.append((say("Approved by"), approved_by if approved_by else say("nobody yet")))
     return facts

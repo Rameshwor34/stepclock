@@ -45,21 +45,19 @@ def _check(rows, name, ok, tell):
 
 def ready(work, job: str) -> dict:
     """Everything the first test needs, in the order to do it, and what comes next."""
+    from .app.db import as_repeat
     from .exam import minutes
     store, sheet = work.store, work.store.job(job)
-    part: dict[str, dict] = {s: {} for s in ("learn", "tune", "exam")}
-    second = {}
-    for v in (v["id"] for v in store.videos()):
-        for s, videos in part.items():
-            found = [r for _, r in store.repeats(v, job, split=s, source="person")]
-            if found:
-                videos[v] = found
-        if v in part["exam"]:
-            second[v] = [r for _, r in store.repeats(v, job, split="exam", round=2,
-                                                     source="person")]
+    part: dict[str, dict[int, list]] = {s: {} for s in ("learn", "tune", "exam")}
+    second: dict[int, list] = {}
+    for row in store.rows(None, job, round=None, source="person"):      # one question for all
+        if row["round"] == 1 and row["split"] in part:
+            part[row["split"]].setdefault(row["video"], []).append(as_repeat(row))
+        elif row["round"] == 2 and row["split"] == "exam":
+            second.setdefault(row["video"], []).append(as_repeat(row))
     normal = {s: sum(r.kind == "normal" for rs in videos.values() for r in rs)
               for s, videos in part.items()}
-    twice = sum(len(match(second[v], rs)) for v, rs in part["exam"].items())
+    twice = sum(len(match(second.get(v, []), rs)) for v, rs in part["exam"].items())
 
     rows: list[dict] = []
     _count(rows, say("Learning"), normal["learn"], NEED["learn"],

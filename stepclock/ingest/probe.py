@@ -47,6 +47,19 @@ def frame_times(path) -> list[float]:
     return sorted(map(float, shown or [r[1] for r in rows if len(r) > 1 and r[1] != "N/A"]))
 
 
+def holes(times: list[float]) -> list[tuple[float, float]]:
+    """Where the recording stops for a while, in seconds from the first picture.
+
+    Phones take fewer pictures in bad light, so a few missing ones are no hole.
+    """
+    steps = [b - a for a, b in zip(times, times[1:])]
+    if not steps:
+        return []
+    limit = max(.25, 4 * sorted(steps)[len(steps) // 2])
+    return [(round(a - times[0], 3), round(b - times[0], 3))
+            for a, b in zip(times, times[1:]) if b - a > limit]
+
+
 def begins(path) -> float:
     """Seconds until the first picture. A phone may start the sound before it.
 

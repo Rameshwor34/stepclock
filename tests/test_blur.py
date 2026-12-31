@@ -1,6 +1,7 @@
 import subprocess
 import sys
 import threading
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -198,3 +199,32 @@ def test_no_version_of_ffmpeg_hides_missing_pictures(changing_rate, tmp_path, st
     broken.write_bytes(data)
     with pytest.raises(ValueError, match="to its end"), pictures.reading(broken) as frames:
         list(frames)
+
+
+def times_through(stamps, tmp_path):
+    image = np.full((180, 320, 3), 90, np.uint8)
+    seen = []
+    out = blur._copy(iter([(Fraction(t).limit_denominator(1000), image.copy(), Fraction(1, 30))
+                           for t in stamps]), tmp_path / "out.mp4", lambda _: [], (), seen.append)
+    assert seen == list(range(1, out[0] + 1)), "the page shows how far it is"
+    return out[0], frame_times(tmp_path / "out.mp4")
+
+
+def test_a_time_that_was_written_twice_costs_one_picture_and_not_the_video(tmp_path):
+    stamps = [n / 30 for n in range(40)]
+    count, times = times_through([*stamps[:9], stamps[8], *stamps[9:]], tmp_path)
+    assert count == 40 and times == pytest.approx(stamps, abs=.002)
+
+
+def test_a_video_full_of_repeated_times_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="too many pictures"):
+        times_through([n // 2 / 30 for n in range(40)], tmp_path)
+
+
+@pytest.mark.parametrize("note", ["Stepclock blur ", "Stepclock blur two", "Stepclock blur -1",
+                                  "somebody else"])
+def test_a_changed_mark_counts_as_an_old_copy(tmp_path, note):
+    file = tmp_path / "a.mp4"
+    with pictures.writing(file, 320, 180, note) as write:
+        write(Fraction(0), np.zeros((180, 320, 3), np.uint8), Fraction(1, 30))
+    assert blur.made_by(file) == 0

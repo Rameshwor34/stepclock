@@ -3,10 +3,12 @@
 Three rules are built in. Times are seconds, not frame numbers. A correction is a new row, so the
 old value stays. An exam label that was made after a model ran is marked, and an exam opens once.
 """
+import getpass
 import json
 import os
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -15,56 +17,41 @@ import numpy as np
 from ..repeats import Repeat
 from ..sheet import JobSheet, parse
 from ..words import say
-
-TABLES = """
-CREATE TABLE IF NOT EXISTS video (
-  id INTEGER PRIMARY KEY, path TEXT NOT NULL, sha256 TEXT NOT NULL UNIQUE, fps REAL, seconds REAL,
-  camera TEXT CHECK (camera IN ('head', 'fixed')), factory TEXT NOT NULL, worker TEXT NOT NULL,
-  consent TEXT NOT NULL, delete_after TEXT, added TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS job (
-  id TEXT NOT NULL, version INTEGER NOT NULL, sheet TEXT NOT NULL, made TEXT NOT NULL,
-  approved_by TEXT, PRIMARY KEY (id, version));
-CREATE TABLE IF NOT EXISTS repeat (
-  id INTEGER PRIMARY KEY, video INTEGER NOT NULL REFERENCES video ON DELETE CASCADE,
-  job TEXT NOT NULL, version INTEGER NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('normal', 'odd', 'unfinished')), reason TEXT,
-  split TEXT NOT NULL CHECK (split IN ('learn', 'tune', 'exam', 'work')),
-  round INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL CHECK (source IN ('person', 'model')),
-  approved INTEGER NOT NULL, made TEXT NOT NULL,
-  FOREIGN KEY (job, version) REFERENCES job);
-CREATE TABLE IF NOT EXISTS edge (          -- step 0 is the start of the repeat
-  id INTEGER PRIMARY KEY, repeat INTEGER NOT NULL REFERENCES repeat ON DELETE CASCADE,
-  step INTEGER NOT NULL, seconds REAL NOT NULL, doubt REAL,
-  source TEXT NOT NULL CHECK (source IN ('person', 'model')), who TEXT, run INTEGER,
-  made TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS factory_exam (
-  factory TEXT PRIMARY KEY, git TEXT NOT NULL, made TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS dismissed (
-  original INTEGER PRIMARY KEY REFERENCES repeat(id) ON DELETE CASCADE,
-  who TEXT NOT NULL, at_seconds REAL, made TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS run (
-  id INTEGER PRIMARY KEY, job TEXT NOT NULL, version INTEGER NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('model', 'exam')), labels TEXT NOT NULL,
-  scores TEXT NOT NULL, git TEXT, file TEXT, made TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS practice (      -- rating and allowance, as a person entered them
-  id INTEGER PRIMARY KEY, job TEXT NOT NULL, version INTEGER NOT NULL, entered TEXT NOT NULL,
-  who TEXT NOT NULL, made TEXT NOT NULL, FOREIGN KEY (job, version) REFERENCES job);
-CREATE TRIGGER IF NOT EXISTS practice_is_never_overwritten BEFORE UPDATE ON practice
-  BEGIN SELECT RAISE(ABORT, 'add a change as a new row'); END;
-CREATE TRIGGER IF NOT EXISTS edge_is_never_overwritten BEFORE UPDATE ON edge
-  BEGIN SELECT RAISE(ABORT, 'add a correction as a new row'); END;
-CREATE INDEX IF NOT EXISTS repeat_of_job ON repeat (job, version, video);
-CREATE INDEX IF NOT EXISTS edge_of_repeat ON edge (repeat, step, id);
-CREATE VIEW IF NOT EXISTS edge_now AS      -- the newest value of each edge
-  SELECT * FROM edge WHERE id IN (SELECT max(id) FROM edge GROUP BY repeat, step);
-"""
-
+from . import schema
 
 MEET = .2           # seconds that two repeats may share, because nobody marks an edge exactly
 
 
+
+# What ends an approval. The study keeps the English words, and the page translates them.
+ENDED = {str(t): t for t in (
+    say("a repeat was added"), say("an edge was corrected"), say("an edge was added"),
+    say("a repeat was reviewed"), say("a repeat was removed"), say("a removed repeat came back"),
+    say("a video was deleted"), say("the rating or the allowance changed"),
+    say("the words of the step sheet changed"))}
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
+
+
+def account() -> str:
+    """Who is signed in to this computer. Initials are typed, and anybody can type them."""
+    try:
+        return getpass.getuser()
+    except (OSError, KeyError, ImportError):    # a container without names
+        return ""
+
+
+def _named(who) -> str:
+    if not str(who or "").strip():
+        raise ValueError(say("type your initials first, so later you know who decided"))
+    return str(who).strip()
+
+
+def crossing(gaps, start: float, end: float) -> bool:
+    """Does this stretch run over a hole in the recording?"""
+    return any(a < end and b > start for a, b in gaps)
 
 
 def as_repeat(row: dict) -> Repeat:
@@ -91,13 +78,72 @@ def _saved(file) -> list[str] | None:
 class Store:
     def __init__(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        # A second Stepclock on the same study waits for its turn. Each write takes milliseconds.
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=30)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(TABLES)
-        self.db.execute("PRAGMA foreign_keys = ON")
-        self.db.execute("PRAGMA secure_delete = ON")    # what is deleted leaves no trace behind
         self.lock = threading.RLock()
         self.name, self.backups = Path(path).stem, Path(path).parent / "backup"
+        try:
+            self._open()
+        except BaseException:
+            self.db.close()             # Windows would keep the file locked
+            raise
+
+    def _open(self):
+        here = schema.layout(self.db)
+        if here > schema.NEWEST:
+            raise ValueError(say("a newer Stepclock made this study (layout {there}, this one "
+                                 "knows {here}). Install the newest version to open it",
+                                 there=here, here=schema.NEWEST))
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.execute("PRAGMA secure_delete = ON")    # what is deleted leaves no trace behind
+        if here == schema.NEWEST:
+            return
+        copy = None if schema.is_empty(self.db) else self.backup()
+        try:
+            schema.upgrade(self.db)
+        except sqlite3.Error as e:
+            raise ValueError(say("this older study could not be brought to the new layout, and "
+                                 "nothing in it was changed: {e}. A copy is here: {copy}",
+                                 e=str(e), copy=str(copy))) from e
+
+    def close(self):
+        with self.lock:
+            self.db.close()
+
+    @contextmanager
+    def _write(self):
+        """Everything inside is written together or not at all, also against a second Stepclock."""
+        with self.lock:
+            if self.db.in_transaction:          # part of a larger decision
+                yield
+                return
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                yield
+
+    # ---- the record of decisions ----
+    def note(self, what: str, item, who: str | None, old=None, new=None):
+        """One more line. None is ever changed. Only deleting a video takes its lines along."""
+        def text(v):
+            return None if v is None else json.dumps(v, ensure_ascii=False)
+        self._add("log", what=what, item=str(item), old=text(old), new=text(new), who=who,
+                  account=account(), made=_now())
+
+    def notes(self, what: str, item=None) -> list[dict]:
+        rows = self._all("SELECT * FROM log WHERE what = ? AND (? IS NULL OR item = ?) ORDER BY id",
+                         what, item, None if item is None else str(item))
+        return [r | {k: r[k] and json.loads(r[k]) for k in ("old", "new")} for r in rows]
+
+    def setting(self, name: str, default=None):
+        found = self._all("SELECT value FROM setting WHERE name = ?", name)
+        return json.loads(found[0]["value"]) if found else default
+
+    def change_setting(self, name: str, value, who: str):
+        with self._write():
+            self.note("setting", name, _named(who), self.setting(name), value)
+            self.db.execute("INSERT OR REPLACE INTO setting VALUES (?, ?)",
+                            (name, json.dumps(value, ensure_ascii=False)))
 
     # ---- copies, because nobody can label the same repeat blind a second time ----
     def copies(self) -> list[Path]:
@@ -141,27 +187,67 @@ class Store:
 
     def _add(self, table, **row) -> int:
         names = ", ".join(row)
-        with self.lock, self.db:
+        with self._write():
             return self.db.execute(     # the names come from this file, never from outside
                 f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(row))})",  # noqa: S608
                 tuple(row.values())).lastrowid or 0
 
     # ---- videos ----
     def add_video(self, *, path, sha256, fps, seconds, camera, factory, worker, consent,
-                  delete_after=None) -> int:
-        if not str(consent).strip():
-            raise ValueError(say("a video needs a consent number, or the name of its public data "
-                                 "set"))
-        if delete_after:
-            try:
-                delete_after = date.fromisoformat(delete_after).isoformat()
-            except ValueError as exc:
-                raise ValueError(say("delete-after needs a date like 2027-06-30")) from exc
+                  delete_after=None, facts=None) -> int:
+        said = self._said({"consent": consent, "factory": factory, "worker": worker,
+                           "delete_after": delete_after})
         self.new_to_study(sha256)
-        return self._add("video", id=self._new_number("video"), path=str(path),
-                         sha256=sha256, fps=fps, seconds=seconds,
-                         camera=camera, factory=factory, worker=worker, consent=consent.strip(),
-                         delete_after=delete_after, added=_now())
+        with self._write():
+            return self._add("video", id=self._new_number("video"), path=str(path),
+                             sha256=sha256, fps=fps, seconds=seconds, camera=camera, **said,
+                             facts=json.dumps(facts or {}, ensure_ascii=False), added=_now())
+
+    def _said(self, given: dict) -> dict:
+        """What a person typed about a video, checked and written like the codes that are here."""
+        out = {}
+        for name, value in given.items():
+            text = str(value or "").strip()
+            if name == "delete_after":
+                out[name] = _deletion(text)
+                continue
+            if not text:
+                raise ValueError({
+                    "consent": say("a video needs a consent number, or the name of its public data "
+                                   "set"),
+                    "factory": say("a video needs a code for the factory"),
+                    "worker": say("a video needs a code for the worker, such as W07")}[name])
+            # "w1" and "W1" are one worker. Otherwise two people seem to be filmed.
+            out[name] = next((v[name] for v in self.videos()
+                              if v[name].strip().casefold() == text.casefold()), text)
+        return out
+
+    def change_video(self, id_: int, who: str, **new) -> dict:
+        """Correct what was typed. The old value stays in the record."""
+        old = self.video(id_)
+        plain = {k: v for k, v in new.items() if k in ("consent", "factory", "worker",
+                                                       "delete_after")}
+        fixed = self._said(plain)
+        if "camera" in new:
+            if new["camera"] not in ("head", "fixed"):
+                raise ValueError(say("the camera is fixed, or on the head"))
+            fixed["camera"] = new["camera"]
+        if "facts" in new:
+            fixed["facts"] = {k: v for k, v in {**old["facts"], **new["facts"]}.items()
+                              if v not in ("", None)}
+        changed = {k: v for k, v in fixed.items() if v != old[k]}
+        with self._write():
+            for k, v in changed.items():
+                self.note("video", id_, _named(who), {k: old[k]}, {k: v})
+                self.db.execute(f"UPDATE video SET {k} = ? WHERE id = ?",  # noqa: S608
+                                (json.dumps(v, ensure_ascii=False) if k == "facts" else v, id_))
+        return self.video(id_)
+
+    def found(self, id_: int, **facts):
+        """What the program saw in the file itself. Nobody decided it, so it is no change."""
+        with self._write():
+            self.db.execute("UPDATE video SET facts = ? WHERE id = ?", (json.dumps(
+                {**self.video(id_)["facts"], **facts}, ensure_ascii=False), id_))
 
     def new_to_study(self, sha256):
         old = self._all("SELECT id FROM video WHERE sha256 = ?", sha256)
@@ -170,33 +256,35 @@ class Store:
 
     def _new_number(self, table: str) -> int:
         """One that no exam or model run remembers, also if its video or repeat is deleted."""
-        used = [r["n"] or 0 for r in self._all(f"SELECT max(id) AS n FROM {table}")]  # noqa: S608
-        for run in self._all("SELECT labels, scores FROM run"):
-            used += (json.loads(run["labels"]) if table == "repeat"
-                     else json.loads(run["scores"]).get("videos", []))
-        return max(used) + 1
+        with self._write():
+            return self.db.execute(
+                "UPDATE number SET last = 1 + max(last, "  # noqa: S608
+                f"(SELECT coalesce(max(id), 0) FROM {table})) WHERE name = ? RETURNING last",
+                (table,)).fetchone()[0]
 
     def new_file(self, video: int, sha256: str):
         """The same footage in another file, for example with more faces blurred."""
-        with self.lock, self.db:
+        with self._write():
             self.db.execute("UPDATE video SET sha256 = ? WHERE id = ?", (sha256, video))
 
     def videos(self) -> list[dict]:
-        return self._all("SELECT * FROM video ORDER BY id")
+        return [v | {"facts": json.loads(v["facts"])}
+                for v in self._all("SELECT * FROM video ORDER BY id")]
 
     def video(self, id_) -> dict:
         found = self._all("SELECT * FROM video WHERE id = ?", id_)
         if not found:
             raise KeyError(say("no video {id}", id=id_))
-        return found[0]
+        return found[0] | {"facts": json.loads(found[0]["facts"])}
 
     def retention(self, today=None):
         """Report deadlines without deleting files. Older installations may have free text."""
         today = today or date.today()
+        keep = self.setting("keep_days", 30)
         rows = []
         for v in self.videos():
             added = datetime.fromisoformat(v["added"]).astimezone().date()
-            deadline = added + timedelta(days=30)
+            deadline = added + timedelta(days=keep)
             try:
                 if v["delete_after"]:
                     deadline = min(deadline, date.fromisoformat(v["delete_after"]))
@@ -204,12 +292,16 @@ class Store:
             except ValueError:
                 status = "check date"
             rows.append({"video": v["id"], "consent": v["consent"],
-                         "deadline": deadline.isoformat(), "status": status})
+                         "deadline": deadline.isoformat(), "status": status,
+                         "days": (deadline - today).days})
         return sorted(rows, key=lambda item: item["deadline"])
 
-    def forget(self, consent: str, files=lambda video: ()) -> dict:
-        """Delete every row and every file that belongs to one consent number, in the copies too."""
-        videos = self._all("SELECT * FROM video WHERE consent = ?", consent)
+    def forget(self, consent: str, files=lambda video: (), who=None, video=None) -> dict:
+        """Delete every row and every file that belongs to one consent number, in the copies too.
+
+        video: only this one. What stays is one line that says when it was done, and by whom.
+        """
+        videos = [v for v in self.videos() if v["consent"] == consent and video in (None, v["id"])]
         n = 0
         for v in videos:
             for f in map(Path, files(v)):
@@ -219,30 +311,79 @@ class Store:
         old = self.copies() if videos else []
         for f in old:
             f.unlink()
-        with self.lock, self.db:
-            self.db.execute(
-                "UPDATE job SET approved_by = NULL WHERE id IN "
-                "(SELECT r.job FROM repeat r JOIN video v ON r.video=v.id WHERE v.consent=?)",
-                (consent,))
-            self.db.execute("DELETE FROM video WHERE consent = ?", (consent,))
+        with self._write():
+            for v in videos:
+                repeats = self._all("SELECT id, job FROM repeat WHERE video = ?", v["id"])
+                for job in {r["job"] for r in repeats}:
+                    self._changed(job, "a video was deleted")
+                for what, item in [("video", v["id"]), *(("repeat", r["id"]) for r in repeats)]:
+                    self.db.execute("DELETE FROM log WHERE what = ? AND item = ?",
+                                    (what, str(item)))
+                self.db.execute("DELETE FROM video WHERE id = ?", (v["id"],))
+            if videos:
+                self.note("deleted", consent, who, new={"videos": len(videos), "files": n})
         if old:
             self.backup()
         return {"videos": len(videos), "files": n}
 
+    # ---- which videos show a job ----
+    def shows(self, job: str) -> dict[int, bool]:
+        """What a person said. A video that nobody was asked about is not in it."""
+        return {r["video"]: bool(r["yes"])
+                for r in self._all("SELECT video, yes FROM shows WHERE job = ?", job)}
+
+    def set_shows(self, job: str, videos):
+        with self._write():
+            self.db.executemany("INSERT OR REPLACE INTO shows VALUES (?, ?, ?)",
+                                [(v["id"], job, int(v["id"] in videos)) for v in self.videos()])
+
+    def labelled(self, job: str) -> set[int]:
+        """Videos in which a person found this job, in any version of its steps."""
+        return {r["video"] for r in self._all(
+            "SELECT DISTINCT video FROM repeat WHERE job = ? AND removed IS NULL AND approved = 1",
+            job)}
+
     # ---- jobs ----
     def save_job(self, sheet: JobSheet):
         text = json.dumps(sheet.as_dict(), ensure_ascii=False)
-        old = self._all("SELECT sheet FROM job WHERE id = ? AND version = ?", sheet.job,
-                        sheet.version)
-        if old and old[0]["sheet"] != text:
+        old = self._all("SELECT version, sheet FROM job WHERE id = ? ORDER BY version DESC LIMIT 1",
+                        sheet.job)
+        newest = old[0]["version"] if old else None
+        if newest == sheet.version and old[0]["sheet"] != text:
             raise ValueError(say("{job} version {version} exists with other words. Raise the "
                                  "version number, so old and new labels do not mix",
                                  job=sheet.job, version=sheet.version))
-        if not old:
+        if newest is None or newest + 1 == sheet.version:
             self._add("job", id=sheet.job, version=sheet.version, sheet=text, made=_now())
+        elif newest != sheet.version:
+            raise ValueError(say("the newest version of {job} is {newest}, so the next one is "
+                                 "{next}", job=sheet.job, newest=newest, next=newest + 1))
 
-    def jobs(self) -> list[str]:
-        return [r["id"] for r in self._all("SELECT DISTINCT id FROM job ORDER BY id")]
+    def reword(self, sheet: JobSheet, who: str):
+        """Better words for the same steps. The labels stay, and so does the version."""
+        old = self.job(sheet.job)
+        if (sheet.version != old.version
+                or [(s.id, s.may_skip) for s in sheet.steps]
+                != [(s.id, s.may_skip) for s in old.steps]):
+            raise ValueError(say("only the words can change here. Other steps need a new version"))
+        with self._write():
+            self.note("words", sheet.job, _named(who), old.as_dict(), sheet.as_dict())
+            self.db.execute("UPDATE job SET sheet = ? WHERE id = ? AND version = ?",
+                            (json.dumps(sheet.as_dict(), ensure_ascii=False), sheet.job,
+                             sheet.version))
+            self._changed(sheet.job, "the words of the step sheet changed")
+
+    def hide_job(self, job: str, who: str, hidden=True):
+        """Out of the list. Its labels stay, and it can come back."""
+        with self._write():
+            self.note("hidden", self.job(job).job, _named(who), new=hidden)
+            self.db.execute("UPDATE job SET hidden = ? WHERE id = ?", (int(hidden), job))
+
+    def jobs(self, hidden=False) -> list[str]:
+        """hidden: also the ones that somebody took off the list."""
+        return [r["id"] for r in self._all(
+            "SELECT id, max(hidden) AS gone FROM job GROUP BY id ORDER BY id")
+            if hidden or not r["gone"]]
 
     def job(self, job: str) -> JobSheet:
         r = self._all("SELECT sheet FROM job WHERE id = ? ORDER BY version DESC LIMIT 1", job)
@@ -250,29 +391,45 @@ class Store:
             raise KeyError(say("no job {job}", job=job))
         return parse(json.loads(r[0]["sheet"]))
 
-    def approve_job(self, job: str, who: str):
-        with self.lock, self.db:
-            self.db.execute("UPDATE job SET approved_by = ? WHERE id = ? AND version = ?",
-                            (who.strip() or None, job, self.job(job).version))
+    # ---- approvals ----
+    def approve_job(self, job: str, who: str, numbers=None) -> dict:
+        """numbers: what was approved. It stays readable after the labels have changed."""
+        id_ = self._add("approval", job=job, version=self.job(job).version, who=_named(who),
+                        account=account(), made=_now(),
+                        numbers=None if numbers is None else json.dumps(numbers))
+        return self._all("SELECT * FROM approval WHERE id = ?", id_)[0]
 
-    def _changed(self, job: str):
+    def _changed(self, job: str, why: str):
         """Whoever approved the times has not seen this change, so the sheet is a draft again."""
-        with self.lock, self.db:
-            self.db.execute("UPDATE job SET approved_by = NULL WHERE id = ?", (job,))
+        for version in [r["version"] for r in self._all(
+                "SELECT version, who FROM approval WHERE id IN "
+                "(SELECT max(id) FROM approval WHERE job = ? GROUP BY version)", job) if r["who"]]:
+            self._add("approval", job=job, version=version, why=why, made=_now())
+
+    def approvals(self, job: str) -> list[dict]:
+        """Every approval and what ended it, oldest first. Also of older versions of the steps."""
+        rows = self._all("SELECT * FROM approval WHERE job = ? ORDER BY id", job)
+        return [r | {"numbers": r["numbers"] and json.loads(r["numbers"])} for r in rows]
+
+    def approval(self, job: str) -> dict | None:
+        """The one that holds now."""
+        version = self.job(job).version
+        last = next((a for a in reversed(self.approvals(job)) if a["version"] == version), None)
+        return last if last and last["who"] else None
 
     def approved_by(self, job: str) -> str | None:
-        return self._all("SELECT approved_by FROM job WHERE id = ? AND version = ?", job,
-                         self.job(job).version)[0]["approved_by"]
+        now = self.approval(job)
+        return now["who"] if now else None
 
     def add_practice(self, job: str, entered: dict, who: str) -> int:
         """Rating, allowance and the rest. Older entries stay, so everyone can see what changed."""
         if not who.strip():
             raise ValueError(say("type your initials, so that the sheet says who rated"))
-        id_ = self._add("practice", job=job, version=self.job(job).version,
-                        entered=json.dumps(entered, ensure_ascii=False), who=who.strip(),
-                        made=_now())
-        self._changed(job)
-        return id_
+        with self._write():
+            self._changed(job, "the rating or the allowance changed")
+            return self._add("practice", job=job, version=self.job(job).version,
+                             entered=json.dumps(entered, ensure_ascii=False), who=who.strip(),
+                             account=account(), made=_now())
 
     def practices(self, job: str) -> list[dict]:
         """For the newest version of the steps. Other steps need other ratings."""
@@ -282,7 +439,7 @@ class Store:
 
     # ---- repeats and edges ----
     def add_repeat(self, video: int, job: str, r: Repeat, *, split="work", who=None, round=1,
-                   source="person", reason=None, run=None) -> int:
+                   source="person", reason=None, run=None, asks=None) -> int:
         sheet = self.job(job)
         times = [r.start, *(r.ends[k] for k in sorted(r.ends))]
         if not r.ends or not set(r.ends) <= set(sheet.names):
@@ -296,27 +453,33 @@ class Store:
             raise ValueError(say("each step must end after it starts"))
         if r.kind == "normal" and not sheet.required <= set(r.ends):
             raise ValueError(say("a normal repeat has every step. Mark this one odd or unfinished"))
-        with self.lock, self.db:
+        gaps = self.video(video)["facts"].get("gaps", ())
+        if r.kind == "normal" and crossing(gaps, times[0], times[-1]):
+            if source == "person":
+                raise ValueError(say("the recording has a hole in this repeat, so its time is not "
+                                     "known. Mark it odd"))
+            r = Repeat(r.start, r.ends, "unfinished", r.doubt)
+        by = account() if source == "person" else None
+        with self._write():
             if source == "person":
                 self._free(video, job, round, r)
+                self._changed(job, "a repeat was added")
             id_ = self.db.execute(
                 "INSERT INTO repeat (id, video, job, version, kind, reason, split, round, source, "
-                "approved, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "approved, asks, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (self._new_number("repeat"), video, job, sheet.version, r.kind, reason, split,
-                 round, source, int(source == "person"), _now())).lastrowid or 0
+                 round, source, int(source == "person"), asks, _now())).lastrowid or 0
             self.db.executemany(
-                "INSERT INTO edge (repeat, step, seconds, doubt, source, who, run, made) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [(id_, k, float(t), r.doubt.get(k), source, who, run, _now())
+                "INSERT INTO edge (repeat, step, seconds, doubt, source, who, run, made, account) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(id_, k, float(t), r.doubt.get(k), source, who, run, _now(), by)
                  for k, t in [(0, r.start), *sorted(r.ends.items())]])
-        if source == "person":
-            self._changed(job)
         return id_
 
     def _which(self, video, job, split=None, round=1, source=None, approved=None):
         sql, args = "SELECT * FROM repeat WHERE job = ? AND version = ?", [job,
                                                                            self.job(job).version]
-        sql += " AND id NOT IN (SELECT original FROM dismissed)"
+        sql += " AND removed IS NULL AND id NOT IN (SELECT original FROM dismissed)"
         for name, value in (("video", video), ("split", split), ("round", round),
                             ("source", source), ("approved", approved)):
             if value is not None:
@@ -334,6 +497,12 @@ class Store:
                 "AND id = (SELECT max(id) FROM edge WHERE repeat = e.repeat AND step = e.step) "
                 "ORDER BY step", *args):
             rows[e["repeat"]]["edges"].append(e)
+        gaps = {v["id"]: v["facts"]["gaps"] for v in self.videos() if v["facts"].get("gaps")}
+        for r in rows.values():         # labelled before the program looked for holes
+            if r["kind"] == "normal" and crossing(gaps.get(r["video"], ()),
+                                                  r["edges"][0]["seconds"],
+                                                  r["edges"][-1]["seconds"]):
+                r["kind"] = "unfinished"
         return sorted(rows.values(), key=lambda r: r["edges"][0]["seconds"])
 
     def repeats(self, video: int | None, job: str, split=None, round=1, source=None,
@@ -360,6 +529,11 @@ class Store:
         return self._all("SELECT * FROM edge WHERE id IN (SELECT max(id) FROM edge "
                          "WHERE repeat = ? GROUP BY step) ORDER BY step", repeat)
 
+    def numbers_of(self, video: int) -> list[dict]:
+        """Every repeat of a video, also removed ones and those of older steps."""
+        return self._all("SELECT id, job, version, kind, source, approved, removed FROM repeat "
+                         "WHERE video = ? ORDER BY id", video)
+
     def edge(self, id_: int) -> dict:
         found = self._all("SELECT * FROM edge WHERE id = ?", id_)
         if not found:
@@ -380,16 +554,59 @@ class Store:
             raise ValueError(say("this edge must stay between {before:.2f} and {after:.2f} seconds",
                                  before=before, after=after))
         row = self.repeat_row(old["repeat"])
-        if row["approved"]:
-            now[old["step"]] = seconds
-            self._free(row["video"], row["job"], row["round"],
-                       Repeat(now.pop(0), now), but=row["id"])
-        self._changed(row["job"])
-        return self._add("edge", repeat=old["repeat"], step=old["step"], seconds=float(seconds),
-                         doubt=None, source="person", who=who, run=None, made=_now())
+        self._still_open(row)
+        with self._write():
+            if row["approved"]:
+                now[old["step"]] = seconds
+                self._free(row["video"], row["job"], row["round"],
+                           Repeat(now.pop(0), now), but=row["id"])
+            self._changed(row["job"], "an edge was corrected")
+            return self._add("edge", repeat=old["repeat"], step=old["step"],
+                             seconds=float(seconds), doubt=None, source="person", who=who,
+                             run=None, account=account(), made=_now())
 
-    def review(self, repeat: int, *, approved=None, kind=None, reason=None):
+    def add_edge(self, repeat: int, step: int, seconds: float, who: str) -> int:
+        """The end of a step that everybody missed, so that the repeat need not be done again."""
+        row, now = self.repeat_row(repeat), {e["step"]: e["seconds"] for e in self.edges(repeat)}
+        if step in now or step not in self.job(row["job"]).names:
+            raise ValueError(say("this repeat does not lack step {step}", step=step))
+        before = max(t for k, t in now.items() if k < step)
+        after = min((t for k, t in now.items() if k > step),
+                    default=(self.video(row["video"])["seconds"] or 0) + 1)
+        if not before < seconds < after:
+            raise ValueError(say("this edge must stay between {before:.2f} and {after:.2f} seconds",
+                                 before=before, after=after))
+        self._still_open(row)
+        with self._write():
+            if row["approved"]:
+                now[step] = seconds
+                self._free(row["video"], row["job"], row["round"], Repeat(now.pop(0), now),
+                           but=repeat)
+            self._changed(row["job"], "an edge was added")
+            return self._add("edge", repeat=repeat, step=step, seconds=float(seconds), doubt=None,
+                             source="person", who=_named(who), run=None, account=account(),
+                             made=_now())
+
+    def _still_open(self, row: dict):
+        """The result of an opened exam belongs to the labels as they were."""
+        if self._in_opened_exam(row):
+            raise ValueError(say("this label belongs to an opened exam, so it stays as it was. "
+                                 "`stepclock retire-exam` moves it to learning, and then it can "
+                                 "change"))
+
+    def _in_opened_exam(self, row: dict) -> bool:
+        if row["split"] != "exam":
+            return False
+        return any(row["id"] in run["labels"] or (row["round"] == 2 and row["made"] < run["made"])
+                   for run in self.runs(row["job"])
+                   if run["kind"] == "exam")
+
+    def review(self, repeat: int, *, approved=None, kind=None, reason=None, note=None, who=None):
         row = self.repeat_row(repeat)
+        new = {k: v for k, v in (("approved", approved), ("kind", kind), ("reason", reason),
+                                 ("note", note)) if v is not None and v != row[k]}
+        if new.keys() & {"approved", "kind"}:
+            self._still_open(row)
         if approved and not row["approved"]:
             times = {e["step"]: e["seconds"] for e in self.edges(repeat)}
             self._free(row["video"], row["job"], row["round"], Repeat(times.pop(0), times),
@@ -398,30 +615,43 @@ class Store:
         if normal and (kind or approved) and not self.job(row["job"]).required <= {
                 e["step"] for e in self.edges(repeat)}:
             raise ValueError(say("a normal repeat has every step. Mark this one odd or unfinished"))
-        self._changed(row["job"])
-        for name, value in (("approved", approved), ("kind", kind), ("reason", reason)):
-            if value is not None:
-                with self.lock, self.db:
-                    self.db.execute(f"UPDATE repeat SET {name} = ? WHERE id = ?",  # noqa: S608
-                                    (value, repeat))
+        with self._write():
+            if new.keys() - {"note"}:
+                self._changed(row["job"], "a repeat was reviewed")
+            for name, value in new.items():
+                self.db.execute(f"UPDATE repeat SET {name} = ? WHERE id = ?",  # noqa: S608
+                                (value, repeat))
+            if new:
+                self.note("repeat", repeat, who, {k: row[k] for k in new}, new)
 
-    def remove_repeat(self, repeat: int):
+    def remove_repeat(self, repeat: int, who=None):
+        """Out of every count and list. The labels stay in the file, and restore() finds them."""
         row = self.repeat_row(repeat)
-        for run in self.runs(row["job"]):
-            second = row["round"] == 2 and row["split"] == "exam" and row["made"] < run["made"]
-            if run["kind"] == "exam" and (repeat in run["labels"] or second):
-                raise ValueError(say("this label belongs to an opened exam, so it stays. If the "
-                                     "repeat was unusual, mark it odd"))
-        self._changed(row["job"])
-        with self.lock, self.db:
-            self.db.execute("DELETE FROM repeat WHERE id = ?", (repeat,))
+        if self._in_opened_exam(row):
+            raise ValueError(say("this label belongs to an opened exam, so it stays. If the "
+                                 "repeat was unusual, mark it odd"))
+        with self._write():
+            self._changed(row["job"], "a repeat was removed")
+            self.db.execute("UPDATE repeat SET removed = ? WHERE id = ?", (_now(), repeat))
+            self.note("repeat", repeat, who, {"removed": False}, {"removed": True})
+
+    def restore(self, repeat: int, who=None):
+        row = self.repeat_row(repeat)
+        if not row["removed"]:
+            return
+        times = {e["step"]: e["seconds"] for e in self.edges(repeat)}
+        with self._write():
+            if row["approved"]:
+                self._free(row["video"], row["job"], row["round"], Repeat(times.pop(0), times))
+            self._changed(row["job"], "a removed repeat came back")
+            self.db.execute("UPDATE repeat SET removed = NULL WHERE id = ?", (repeat,))
+            self.note("repeat", repeat, who, {"removed": True}, {"removed": False})
 
     def revise_guess(self, repeat, who, at=None):
         """Dismiss an unapproved prediction or split it into two proposals for review."""
         if not who.strip():
             raise ValueError(say("initials required"))
-        with self.lock, self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+        with self._write():
             old = self.repeat_row(repeat)
             if (old["source"] != "model" or old["approved"] or old["split"] != "work"
                     or old["version"] != self.job(old["job"]).version
@@ -437,11 +667,13 @@ class Store:
                 return []
             children = []
             for a, b in ((start, at), (at, end)):
-                child = self.db.execute(
-                    "INSERT INTO repeat (video, job, version, kind, reason, split, round, source, "
-                    "approved, made) VALUES (?, ?, ?, ?, ?, 'work', 1, 'model', 0, ?)",
-                    (old["video"], old["job"], old["version"], old["kind"],
-                     f"Split from repeat {repeat}. Check all edges.", _now())).lastrowid
+                child = self._new_number("repeat")
+                self.db.execute(
+                    "INSERT INTO repeat (id, video, job, version, kind, reason, split, round, "
+                    "source, approved, made) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 'work', 1, 'model', 0, ?)",
+                    (child, old["video"], old["job"], old["version"], old["kind"],
+                     f"Split from repeat {repeat}. Check all edges.", _now()))
                 for edge in edges:
                     # Only the new dividing edge is a human mark. The rest are provisional.
                     position = a + (edge["seconds"] - start) / (end - start) * (b - a)
@@ -456,9 +688,47 @@ class Store:
                 children.append(child)
             return children
 
+    def join(self, repeat: int, who: str) -> list[int]:
+        """Make one guess of two that belong together. Both old ones stay in the file."""
+        old = self.repeat_row(repeat)
+        rows = [r for r in self.rows(old["video"], old["job"], source="model", approved=0)
+                if r["split"] == "work"]
+        i = next((i for i, r in enumerate(rows) if r["id"] == repeat), None)
+        if i is None or i + 1 >= len(rows):
+            raise ValueError(say("there is no pending guess after this one to join it with"))
+        one, two = as_repeat(rows[i]), as_repeat(rows[i + 1])
+        ends = dict(one.ends)
+        last = max(two.ends)
+        if last <= max(ends):           # the first one seemed whole, so its last edge was too early
+            ends = {k: t for k, t in ends.items() if k < last}
+        ends |= {k: t for k, t in two.ends.items() if k not in ends}
+        times = [one.start, *(ends[k] for k in sorted(ends))]
+        if any(b <= a for a, b in zip(times, times[1:])):
+            raise ValueError(say("the edges of these two do not follow each other. Dismiss both "
+                                 "and label the repeat by hand"))
+        whole = self.job(old["job"]).required <= set(ends)
+        with self._write():
+            for r in rows[i:i + 2]:
+                self.db.execute("INSERT INTO dismissed VALUES (?,?,?,?)",
+                                (r["id"], _named(who), None, _now()))
+            return [self.add_repeat(old["video"], old["job"], Repeat(
+                one.start, ends, "normal" if whole else "unfinished"), source="model",
+                run=rows[i]["edges"][0]["run"], reason="Joined from two guesses. Check all edges.")]
+
+    def accept_unseen(self, ids, who: str, checked: int, wrong: int) -> int:
+        """Accept guesses that nobody looked at, after a sample was checked. The record says so."""
+        with self._write():
+            for i in ids:
+                self.review(i, approved=1, who=_named(who))
+            row = self.repeat_row(ids[0])
+            self.note("sample", row["job"], who, new={
+                "video": row["video"], "version": row["version"], "accepted": len(ids),
+                "checked": checked, "wrong": wrong, "repeats": list(ids)})
+        return len(ids)
+
     def clear_guesses(self, video: int, job: str):
         """Drop the guesses that no person touched, before a new model adds its own."""
-        with self.lock, self.db:
+        with self._write():
             self.db.execute("DELETE FROM repeat WHERE video = ? AND job = ? AND approved = 0 AND "
                             "id NOT IN (SELECT original FROM dismissed) AND "
                             "id NOT IN (SELECT repeat FROM edge WHERE source = 'person')",
@@ -470,6 +740,10 @@ class Store:
         return self._add("run", job=job, version=self.job(job).version, kind=kind,
                          labels=json.dumps(sorted(labels)), scores=json.dumps(scores), git=git,
                          file=file, made=_now())
+
+    def name_file(self, run: int, name: str):
+        with self._write():
+            self.db.execute("UPDATE run SET file = ? WHERE id = ?", (name, run))
 
     def runs(self, job: str) -> list[dict]:
         rows = self._all("SELECT * FROM run WHERE job = ? ORDER BY id", job)
@@ -486,7 +760,7 @@ class Store:
         rows = self._all(
             "SELECT r.id, r.video, max(e.made) AS made FROM repeat r "
             "JOIN edge e ON e.repeat = r.id WHERE r.job = ? AND r.version = ? "
-            "AND r.split = 'exam' AND r.round = 1 "
+            "AND r.split = 'exam' AND r.round = 1 AND r.removed IS NULL "
             "GROUP BY r.id ORDER BY r.id", job, self.job(job).version)
         return [e["id"] for e in rows if any(
             r["made"] < e["made"] and e["video"] in r["scores"].get("videos", [e["video"]])
@@ -505,8 +779,7 @@ class Store:
 
         labels: the numbers of the repeats that the exam has read. If left out, all there are.
         """
-        with self.lock, self.db:
-            self.db.execute("BEGIN IMMEDIATE")      # also against a second Stepclock
+        with self._write():             # also against a second Stepclock
             ids = set(labels or [i for i, _ in self.repeats(None, job, split="exam")])
             exams = [r for r in self.runs(job) if r["kind"] == "exam"]
             known = {i for r in exams if not self.unfinished(r) for i in r["labels"]}
@@ -532,8 +805,7 @@ class Store:
         for _, job, _, _, _, truth in cases:
             selected.setdefault(job, set()).update(i for i, _ in truth)
         ids = {}
-        with self.lock, self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+        with self._write():
             for factory in factories:
                 if self._all("SELECT 1 FROM factory_exam WHERE factory = ?", factory):
                     raise ValueError(say("factory {factory} was opened before", factory=factory))
@@ -551,13 +823,13 @@ class Store:
         return ids
 
     def finish_exam(self, run: int, scores: dict):
-        with self.lock, self.db:
+        with self._write():
             self.db.execute("UPDATE run SET scores = ? WHERE id = ?", (json.dumps(scores), run))
 
     def retire_exam(self, job: str) -> int:
         """Known exam repeats are no exam any more. They may teach the next model."""
         known = {i for r in self.runs(job) if r["kind"] == "exam" for i in r["labels"]}
-        with self.lock, self.db:
+        with self._write():
             return self.db.executemany(
                 "UPDATE repeat SET split = 'learn' WHERE id = ? AND split = 'exam'",
                 [(i,) for i in known]).rowcount
@@ -565,7 +837,7 @@ class Store:
     def labelled_twice_before(self, job: str) -> bool:
         """Did two people label an earlier version of this step sheet already?"""
         return bool(self._all("SELECT 1 FROM repeat WHERE job = ? AND version < ? AND round = 2 "
-                              "AND split = 'exam'", job, self.job(job).version))
+                              "AND split = 'exam' AND removed IS NULL", job, self.job(job).version))
 
     def noise_floor(self, job: str, videos=None) -> float | None:
         """Median difference in seconds between your first and your second labelling.
@@ -588,3 +860,16 @@ class Store:
     def _at_first(self, id_: int, r: Repeat) -> Repeat:
         times = {e["step"]: self.history(id_, e["step"])[0]["seconds"] for e in self.edges(id_)}
         return Repeat(times.pop(0), times, r.kind)
+
+
+def _deletion(text: str) -> str | None:
+    if not text:
+        return None
+    try:
+        day = date.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(say("delete-after needs a date like 2027-06-30")) from exc
+    if day < date.today():
+        raise ValueError(say("the deletion date {day} has passed already. Check the year",
+                             day=day.isoformat()))
+    return day.isoformat()

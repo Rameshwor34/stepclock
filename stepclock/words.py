@@ -12,6 +12,7 @@ import functools
 import json
 import locale
 from contextvars import ContextVar
+from datetime import datetime
 from pathlib import Path
 from string import Formatter
 from typing import Any
@@ -121,6 +122,15 @@ def of_computer() -> str:
         return known(locale.getlocale()[0])
     except ValueError:                  # some settings that Python cannot read
         return "en"
+
+
+def day(made: str | None, minutes=False) -> str:
+    """The day of a stored time by the clock of this computer. Stored times are world time, and
+    in Nepal the first hours of a day would otherwise carry the day before."""
+    if not made:
+        return ""
+    here = datetime.fromisoformat(made).astimezone()
+    return f"{here:%Y-%m-%d %H:%M}" if minutes else f"{here:%Y-%m-%d}"
 
 
 def tell(thing, language: str):

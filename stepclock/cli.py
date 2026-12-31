@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .words import day
+
 
 def _work(a):
     from .app.work import Work
@@ -186,8 +188,17 @@ def rate(a):
 
 
 def add(a):
-    id_ = _work(a).add(a.path, consent=a.consent, camera=a.camera, factory=a.factory,
-                       worker=a.worker, delete_after=a.delete_after)
+    work = _work(a)
+    given = {"consent": a.consent, "camera": a.camera, "factory": a.factory, "worker": a.worker,
+             "delete_after": a.delete_after}
+    asked = work.doubts(a.path, **given)
+    if asked and not (a.sure and a.who):
+        for _, text in asked:
+            print(text)
+        print("Nothing was added. If yes, run it again with --sure --who and your initials.")
+        return 1
+    facts = {"agreed": ", ".join(n for n, _ in asked), "agreed_by": a.who} if asked else {}
+    id_ = work.add(a.path, **given, facts=facts)
     print(f"added as video {id_}")
 
 
@@ -223,11 +234,12 @@ def retire_exam(a):
 
 
 def sheet(a):
-    out = Path(a.out or f"{a.job}.xlsx")
+    out, work = _new_file(a.out or f"{a.job}.xlsx", a.force), _work(a)
     if out.suffix.lower() == ".pdf":
-        out.write_bytes(_work(a).pdf(a.job, a.language))
+        out.write_bytes(work.pdf(a.job, a.language))
     else:
-        _work(a).workbook(a.job, a.language).save(out)
+        work.workbook(a.job, a.language).save(out)
+    work.store.note("export", a.job, None, new={"file": str(out.resolve())})
     print(out)
 
 
@@ -260,24 +272,60 @@ def pilot(a):
 
 def retention(a):
     print("Video | Consent | Review by | Status")
-    for item in _work(a).store.retention():
+    store = _work(a).store
+    if a.days:
+        store.change_setting("keep_days", a.days, a.who)
+    for item in store.retention():
         print("{video} | {consent} | {deadline} | {status}".format(**item))
+    print(f"A video is due after {store.setting('keep_days', 30)} days, or on the agreed date if "
+          "that comes first.")
+    for gone in store.notes("deleted"):
+        print(f"Deleted on {day(gone['made'])}: {gone['item']}, {gone['new']['videos']} videos, "
+              f"{gone['new']['files']} files" + (f", by {gone['who']}" if gone["who"] else ""))
     print("No files changed. Check original footage and exported copies separately.")
 
 
 def forget(a):
     work = _work(a)
-    n = sum(v["consent"] == a.consent for v in work.store.videos())
-    if not n:
-        print(f"no video has the consent number {a.consent}")
+    videos = [v for v in work.store.videos()
+              if v["consent"] == a.consent and a.video in (None, v["id"])]
+    if not videos:
+        print(f"no video has the consent number {a.consent}"
+              + (f" and the number {a.video}" if a.video else ""))
         return 1
-    print(f"This deletes {n} videos with all their files, labels and times. It cannot be undone.")
+    print(f"This deletes {len(videos)} videos with all their files, labels and times. It cannot "
+          "be undone.")
+    for v in videos:
+        print(f"  video {v['id']}: {v['path']}, {(v['seconds'] or 0) / 60:.0f} minutes, "
+              f"{len(work.store.numbers_of(v['id']))} repeats")
+    if exports := work.store.notes("export"):
+        print("These sheets were saved or downloaded. Stepclock cannot reach them:")
+        for e in exports:
+            print(f"  {day(e['made'])}  {e['new']['file']}")
     if input("Type the consent number to go on: ").strip() != a.consent:
         print("nothing was deleted")
         return 1
-    gone = work.store.forget(a.consent, work.files_of)
+    gone = work.store.forget(a.consent, work.files_of, a.who, a.video)
     print(f"deleted {gone['videos']} videos and {gone['files']} files")
+    print("The study keeps one line about it: `stepclock retention` shows it.")
     return 0
+
+
+def held(a):
+    """For a worker who asks what is stored."""
+    work = _work(a)
+    text = work.held(a.consent)
+    print(text)
+    if a.out:
+        _new_file(a.out, a.force).write_text(text + "\n", encoding="utf-8")
+
+
+def _new_file(path, force) -> Path:
+    """A sheet that somebody approved or changed by hand must not go without a word."""
+    path = Path(path)
+    if path.exists() and not force:
+        raise ValueError(f"{path} is there already. Name another file, or add --force")
+    return path
 
 
 def app(a):
@@ -536,6 +584,8 @@ def parser():
     c.add_argument("--factory", required=True, help="a code")
     c.add_argument("--worker", required=True, help="a code, never a name")
     c.add_argument("--delete-after", help="the agreed date, such as 2027-06-30")
+    c.add_argument("--sure", action="store_true", help="yes to every question about this video")
+    c.add_argument("--who", default="", help="your initials, with --sure")
     c = command(features, "features", "Turn videos into features. Safe to stop and start again")
     c.add_argument("videos", nargs="*", type=int)
     c = command(app, "app", "Open the page for labelling and review")
@@ -563,8 +613,16 @@ def parser():
     c = command(sheet, "sheet", "Write the Excel sheet or use --out study.pdf for PDF")
     c.add_argument("job")
     c.add_argument("--out")
+    c.add_argument("--force", action="store_true", help="replace a file of this name")
     in_language(c)
-    command(retention, "retention", "List agreed deletion dates and 30-day review deadlines")
+    c = command(retention, "retention", "List deletion dates, and what was deleted before")
+    c.add_argument("--days", type=int, choices=range(1, 3651), metavar="1 to 3650",
+                   help="keep videos this long, in place of 30 days")
+    c.add_argument("--who", default="", help="your initials, with --days")
+    c = command(held, "about", "Everything the study holds under one consent number")
+    c.add_argument("consent")
+    c.add_argument("--out", help="also write it to this file, to hand it over")
+    c.add_argument("--force", action="store_true", help="replace a file of this name")
     c = command(pilot, "pilot", "Compare a reviewed video to independent stopwatch readings")
     c.add_argument("job")
     c.add_argument("video", type=int)
@@ -573,8 +631,10 @@ def parser():
     c.add_argument("job")
     c.add_argument("head", type=int)
     c.add_argument("fixed", type=int)
-    command(forget, "forget", "Remove videos and labels for one consent number").add_argument(
-        "consent")
+    c = command(forget, "forget", "Remove videos and labels for one consent number")
+    c.add_argument("consent")
+    c.add_argument("--video", type=int, help="only this one")
+    c.add_argument("--who", help="your initials, for the record of the deletion")
     c = command(labels, "labels", "Prepare a local public-dataset annotation package")
     c.add_argument("job")
     c.add_argument("--dataset", required=True)

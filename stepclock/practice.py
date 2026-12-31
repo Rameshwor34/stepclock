@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .sheet import JobSheet
-from .words import say
+from .words import day, say
 
 NOBODY = say("Nobody has entered a rating or an allowance yet. {rating:.2f} and 12% are "
              "placeholders", rating=1.)
@@ -62,7 +62,7 @@ class Practice:
 
     @property
     def said(self) -> str:
-        return say("{who} on {day}", who=self.who, day=(self.made or "")[:10]
+        return say("{who} on {day}", who=self.who, day=day(self.made)
                    ) if self.who else NOBODY
 
 

@@ -146,12 +146,14 @@ def test_label_package_leaves_out_private_files_and_signatures(store):
 
 
 def test_retention_uses_earlier_deadline_and_forgetting_reopens_sheet(store):
-    from datetime import date
+    from datetime import date, timedelta
     store.add_repeat(store.video_id, "a_job", Repeat(0, {1: 2, 2: 4}))
     store.approve_job("a_job", "QA")
     store.add_video(path="x", sha256="other", fps=30, seconds=1, camera="fixed",
-                    factory="f", worker="w", consent="C-002", delete_after="2020-02-02")
-    assert store.retention(today=date(2020, 2, 2))[0]["status"] == "due"
+                    factory="f", worker="w", consent="C-002",
+                    delete_after=(date.today() + timedelta(days=2)).isoformat())
+    assert store.retention()[0]["status"] == "scheduled"
+    assert store.retention(today=date.today() + timedelta(days=2))[0]["status"] == "due"
     store.forget("C-001")
     assert store.approved_by("a_job") is None
     with pytest.raises(ValueError, match="date"):
@@ -242,7 +244,8 @@ def test_a_shift_of_repeats_is_read_with_few_questions(store):
                            factory="f1", worker="w1", consent="C-001")
     with store.db:
         for n in range(2000):
-            store.db.execute("INSERT INTO repeat VALUES (?, ?, 'a_job', 1, 'normal', NULL, 'work', "
+            store.db.execute("INSERT INTO repeat (id, video, job, version, kind, split, round, "
+                             "source, approved, made) VALUES (?, ?, 'a_job', 1, 'normal', 'work', "
                              "1, 'person', 1, '2026')", (n + 1, long))
             store.db.executemany(
                 "INSERT INTO edge (repeat, step, seconds, source, made) VALUES (?, ?, ?, 'person', "

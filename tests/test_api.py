@@ -27,7 +27,8 @@ def made(tmp_path_factory):
     web = TestClient(make_app(work), base_url="http://127.0.0.1")
     assert web.put("/jobs/made_up_box", json=SHEET.as_dict()).status_code == 200
     r = web.post("/videos", json={"path": "raw/box.mp4", "consent": "made up", "camera": "fixed",
-                                  "factory": "none", "worker": "w1"})
+                                  "factory": "none", "worker": "w1",
+                                  "sure": ["faces", "rate", "small"], "who": "me"})
     assert r.status_code == 200, r.text
     v = r.json()["id"]
     for _ in range(300):
@@ -128,7 +129,11 @@ def test_the_sheet_is_a_draft_until_a_person_approves_it(made, tmp_path):
     assert "do not use as a target" in status()
     web.put("/jobs/made_up_box/practice", json={"who": "A. Engineer", "entered": {
         "steps": {str(k): {"rating": 1, "allowance": .12} for k in range(1, 6)}}})
-    web.post("/jobs/made_up_box/approve", json={"who": "A. Engineer"})
+    # The guesses that wait would stay out of the times, so the page asks first.
+    asked = web.post("/jobs/made_up_box/approve", json={"who": "A. Engineer"})
+    assert asked.status_code == 409 and asked.json()["ask"][0]["id"] == "waiting"
+    assert "DRAFT" in pdf()
+    web.post("/jobs/made_up_box/approve", json={"who": "A. Engineer", "sure": ["waiting"]})
     assert "APPROVED" in pdf() and "A. Engineer" in pdf()
     assert "DRAFT" not in status() and "A. Engineer" in status()
 
