@@ -197,6 +197,7 @@ stepclock sheet your_job --out data/runs/study.pdf</code></pre></div>
       <h2>Delete videos</h2>
       <div class="code"><pre tabindex="0"><code>stepclock retention        # which videos are due for deletion
 stepclock forget C-001     # deletes the videos of this consent number and their study data</code></pre></div>
+      <p>Without a command: open <strong>This computer</strong> to copy the whole study to another folder or disk. The old folder stays until you delete it.</p>
       <p><code>retention</code> only shows a list. It uses the date you agreed on, or 30 days after you added the video, whichever comes first.</p>
       <p><code>forget</code> deletes the labels, the features, the contact sheets and every model that learned from these videos too. It cannot reach original recordings, copies you never added, other folders or sheets you exported. Keep track of those yourself.</p>
     </section>
@@ -208,6 +209,8 @@ stepclock forget C-001     # deletes the videos of this consent number and their
         <li><strong>MISS gpu:</strong> the CPU version of PyTorch is installed, or the NVIDIA driver is old. Update the driver and run the setup again.</li>
         <li><strong>MISS weights:</strong> normal until you have downloaded the trained model. The page shows the same under <strong>This computer</strong>.</li>
         <li><strong>Weights refuse to load:</strong> delete <code>weights\vitl.small.pt</code> and <code>weights\vitl.pt</code>, then get the model again.</li>
+        <li><strong>A video cannot be read:</strong> open <strong>This computer</strong> and see whether ffmpeg is there. A button gets it.</li>
+        <li><strong>A question needs details:</strong> <strong>This computer</strong> has a button <strong>Save a report file</strong>. It holds versions, settings and errors, and no names. Read it before you send it.</li>
         <li><strong>Blurring does not work:</strong> run <code>stepclock detector</code> to get the face detector.</li>
         <li><strong>Does not fit into the memory of the GPU:</strong> use a smaller <code>--batch</code>. The program starts with 8.</li>
         <li><strong>It stopped at night:</strong> run <code>stepclock features</code> again. Finished parts are kept.</li>

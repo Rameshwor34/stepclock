@@ -799,3 +799,29 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Why.** A tool can be right for the whole repeat and wrong for each step. And forty cycles in a row are not forty separate proofs when slow ones come together.
 
 **How it works.** The range grows by the same rule as in the standard times when one error resembles the one before. If the limit was changed after an earlier result, the output says so.
+
+## 73. When something goes wrong at a customer
+
+**What.** The program keeps a diary, explains the ten most common errors, and writes a report that a person can send with a question. ffmpeg is stopped when it hangs.
+
+**Why.** The last line of a technical error helps the person who wrote the program. Somebody who wants to time a job needs the cause and the next step.
+
+**How it works.** Our own sentences are kept apart from the names inside them, for the translations. The diary uses that: it writes the sentence with its empty places, so a path or a worker's code cannot get in by accident. A test puts names into a study, breaks things on purpose and looks for the names in the report.
+
+**Word to know: watchdog.** A small part that does nothing but look at the clock. It counts only the time that ffmpeg is waited for, because the video model may think as long as it likes.
+
+## 74. Which study is this?
+
+**What.** A command finds the last study from any folder. The study can lie on another disk, and it can ask for a PIN before two decisions.
+
+**Why.** `stepclock` in the wrong folder made a new empty study without a word. It looked as if all labels were lost.
+
+**How it works.** One small file for each person remembers two addresses. A move copies every file, compares the sizes and only then changes the address. The old folder stays. The PIN is stored as a hash that is slow to compute, so trying all numbers takes long, but it does not lock the files.
+
+## 75. Strict where something begins, patient with what exists
+
+**What.** New step sheets are checked for unknown words, equal names, lengths, names that Windows keeps for itself, and a last step without a sure end.
+
+**Why.** `may_skp` was ignored silently, and an optional step became a required one. The standard time was then wrong without a sign.
+
+**How it works.** The rules sit in `new()`, which the page and the YAML file both use. A sheet that is already in a study is read by the older `parse()`, because a new rule must never lock somebody out of last year's work.

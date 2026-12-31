@@ -5,16 +5,16 @@ Four parts that only talk through files and one small database. Each can be test
 ```
 stepclock/              the repository
   stepclock/            the Python package
-    ingest/   cut.py  probe.py  blur.py  pictures.py  download.py
+    ingest/   cut.py  probe.py  program.py  blur.py  pictures.py  download.py
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
     steps/    model.py  decode.py  dtw.py  familiar.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
-    app/      api.py  work.py  sheets.py  again.py  db.py  schema.py  export.py  results.py  pdf.py
-              readable.py  guard.py  phone.py
+    app/      api.py  routes.py  bodies.py  work.py  sheets.py  again.py  db.py  schema.py  export.py  results.py  pdf.py
+              readable.py  guard.py  phone.py  house.py  pin.py  diary.py  trouble.py  commit.py
               opening.py  launch.py  window.py  desktop.py  static/
     a study   sheet.py  practice.py  times.py  recordings.py  line.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
     factories factories.py  two_people.py  selection.py  paper.py  paper_figures.py
-    the rest  cli.py  ask.py  demo.py  synthetic.py  licences.py  parts.py  words.py  languages/  fonts/
+    the rest  cli.py  place.py  ask.py  demo.py  synthetic.py  licences.py  parts.py  words.py  languages/  fonts/
   packaging/windows/    the installer
   configs/jobs/         the step sheets
   splits/               who is in the exam, from phase 4 on
@@ -82,6 +82,14 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **Some orders ask back.** When only a person can know, the server answers with a question (code 409) and a name for it. The page shows it with Yes and No, and sends the order again with that name. See `ask.py`.
 
+**The address of a study is remembered.** `place.py` keeps one small file for each person with the last study and the folder that the window opens. A command that is started somewhere else uses the last study and says so, and none begins an empty study without being asked.
+
+**A diary without names.** `diary.py` writes what the program did, with versions and errors. An error is kept as its kind, its place in the code and our own sentence before the names were put into it, so no path, code or name of a person gets in. The report for a question is made of the same lines, and a person sends it, not the program.
+
+**A PIN for two decisions.** A study can ask for a PIN before a time is approved and before the exam opens. It separates the person who labels from the one who approves. It is not a protection against somebody who can open the files.
+
+**No program may wait for ever.** `program.py` gives every ffmpeg call a limit that grows with the file. Where pictures stream, only the waiting for the next picture counts.
+
 ## The tables
 
 The file carries the number of its layout. `schema.py` holds the steps from each layout to the next. An older study is copied into `labels/backup` first, and then all steps happen or none. A study of a newer program is refused. `tests/studies` holds one study of each older layout.
@@ -104,14 +112,18 @@ An edge with step 0 is the start of a repeat. Any other step number means that t
 
 ## The API
 
-It binds to 127.0.0.1, refuses requests under any other name, and refuses changes that another web page sends. All but `GET /about` need the key of this start, which `launch.py` makes and the page keeps in a cookie that scripts cannot read.
+It binds to 127.0.0.1, refuses requests under any other name, and refuses changes that another web page sends. All but `GET /about` need the key of this start, which `launch.py` makes and the page keeps in a cookie that scripts cannot read. `api.py` holds these guards, `routes.py` the calls, and `bodies.py` what each call accepts. If the study has a PIN, approving and the exam answer with code 403 until the header `x-pin` carries it.
 
 | Call | Does |
 |---|---|
 | `GET /about` | Name and version, so that a second start finds the first |
 | `GET /computer` | What this computer has and what is missing |
-| `POST /computer/{what}` | Gets the weights or the face detector, or blurs old copies again |
+| `POST /computer/{what}` | Gets the weights, the face detector or ffmpeg, blurs old copies again, or copies the study to another folder |
 | `GET /computer/{what}` | How far that is |
+| `PUT /folder` | Copies the study to another folder and opens it there from the next start on |
+| `POST /newer` | Asks GitHub for the newest version. Only when somebody presses the button |
+| `GET /report.txt` | Versions, settings and errors for a question, without names |
+| `PUT /pin` | Sets, changes or removes the PIN |
 | `GET /words` | The languages, and whether a native speaker has checked them |
 | `GET /words/{language}` | All texts of one language |
 | `GET /files` | Videos that are here and not in the study yet |
