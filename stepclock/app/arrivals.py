@@ -276,7 +276,7 @@ class Arrivals:
 
     def clear_incoming(self):
         """A crash can leave a copy that still shows faces. It must not stay."""
-        for f in self.incoming.glob("*.part"):
+        for f in [*self.incoming.glob("*.part"), *self.incoming.glob("*.zip")]:
             with suppress(PermissionError):     # Windows: another Stepclock is writing it now
                 f.unlink(missing_ok=True)
         for target, o in self.origins().items():

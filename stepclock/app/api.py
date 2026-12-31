@@ -115,7 +115,8 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
         return Response(detail(e), 404, media_type="application/json")
 
     routes.house(app, work, phone)
-    for topic in (routes.videos, routes.jobs, routes.lines, routes.repeats, routes.sheets):
+    for topic in (routes.sharing, routes.videos, routes.jobs, routes.lines, routes.repeats,
+                  routes.sheets):
         topic(app, work)
 
     @app.get("/")

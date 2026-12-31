@@ -1,5 +1,5 @@
 // What a study is good for: comparing two, work at the same time, a whole line, and the settings.
-import { $, S, agree, ask, button, make, on, options, row, safely, say, secret, table, who } from "./core.mjs";
+import { $, S, agree, ask, button, make, on, options, row, safely, say, secret, table, video, who } from "./core.mjs";
 import { lanesChart, lineChart } from "./charts.mjs";
 import { num, t } from "./words.mjs";
 
@@ -30,7 +30,7 @@ $("compare-form").onsubmit = safely(async (e) => {
   const c = await ask(`/compare?${new URLSearchParams({ before, after })}`);
   const sign = (v) => v == null ? "–" : (v > 0 ? "+" : "") + num(v, 2);
   const line = (r, name) => row([name, seconds(r.before), seconds(r.after), sign(r.difference), r.range == null ? "–" : `±${num(r.range, 2)}`]);
-  table($("compared"), [t("Step"), t("Before, s"), t("After, s"), t("Change, s"), t("Within, ± s")],
+  table($("compared"), [t("Step"), t("Before, s"), t("After, s"), t("Change, s"), t("Known within, ± s")],
     [...c.steps.map((r) => line(r, r.name)), line(c.whole, t("Whole repeat"))]);
   $("compare-said").textContent = c.whole.range == null ? t("One side has too few repeats to say how sure this is.")
     : c.certain ? t("The change of the whole repeat is larger than its uncertainty.")
@@ -174,6 +174,48 @@ $("approve-line").onclick = safely(async () => {
   await loadLines(name);
 });
 
+// ---- take along and work with others ----
+function drawShare() {
+  const job = S.job?.job, there = job && video();
+  $("task").toggleAttribute("href", false);
+  if (there) $("task").href = `/jobs/${job}/task.zip?video=${video()}`;
+  if (job) $("answers").href = `/jobs/${job}/answers.json`;
+}
+$("pack").onclick = safely(async () => {
+  const line = $("pack-far");
+  $("pack").disabled = true;
+  try {
+    await ask(`/study/pack?videos=${$("pack-videos").checked}`, "POST");
+    for (;;) {
+      const d = await ask("/computer/pack");
+      if (d.state === "failed") throw new Error(d.tell);
+      if (d.state === "ready") break;
+      line.replaceChildren(make("progress", "", { max: d.total || 1, value: d.done }));
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    line.replaceChildren(make("a", t("Save the file"), { href: "/study.zip", download: "", className: "button" }), " ",
+      t("It is offered once, because it is a second copy of everything."));
+  } catch (e) { line.replaceChildren(); throw e; } finally { $("pack").disabled = false; }
+});
+$("take-answers").onchange = safely(async (e) => {
+  const [file] = e.target.files;
+  if (!file) return;
+  let given;
+  try { given = JSON.parse(await file.text()); } catch { throw new Error(t("this is no file with the answers of a second person")); }
+  e.target.value = "";
+  const r = await ask("/answers", "POST", given);
+  await on.refresh();
+  say(t("Video {video}: {new} new repeats, {moved} moved edges.", r));
+});
+$("unpack-form").onsubmit = safely(async (e) => {
+  e.preventDefault();
+  const form = e.target.elements;
+  say(t("Copying and checking. Keep this page open."));
+  const r = await fetch(`/study/unpack?${new URLSearchParams({ folder: form.folder.value.trim() })}`, { method: "POST", body: form.file.files[0] });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? t("Something went wrong (code {status})", { status: r.status }));
+  say(t("Everything arrived whole. Close Stepclock and open it again, and it opens this folder. Your study of now stays where it is."));
+});
+
 // ---- settings ----
 async function loadSettings() {
   const s = await ask("/settings"), form = $("settings-form").elements;
@@ -213,10 +255,13 @@ for (const what of ["logo", "form"]) {
   });
 }
 
-const parts = { compare: loadCompare, lanes: drawLanes, line: async () => { if (!stationRows().length) { fill((await loadLines())?.content); } }, settings: loadSettings };
+const parts = { compare: loadCompare, lanes: drawLanes, line: async () => { if (!stationRows().length) { fill((await loadLines())?.content); } }, settings: loadSettings, share: async () => drawShare() };
 for (const [id, load] of Object.entries(parts)) $(id).ontoggle = safely(async () => { if ($(id).open) await load(); }, true);
 /** Only what is open is loaded, because most people come for one of these. */
 export async function showResults() {
+  const s = await ask(`/jobs/${S.job.job}/spent`);
+  $("spent").textContent = s.minutes ? t("You worked {minutes} minutes on this job here. Its {repeats} counted repeats last {watched} minutes, so a stopwatch takes that long or longer.",
+    { minutes: num(s.minutes, 0), repeats: s.repeats, watched: num(s.watched, 0) }) : "";
   for (const [id, load] of Object.entries(parts)) if ($(id).open) await load();
 }
 on.results = showResults;

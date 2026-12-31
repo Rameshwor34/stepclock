@@ -37,7 +37,7 @@ stepclock demo
 stepclock app --data data-demo --encoder tiny
 ```
 
-`demo` draws a video of a block that is moved, lifted and painted 40 times, where the true times are known. It then runs everything: features, labels, exam and Excel sheet. That takes one to two minutes.
+`demo` draws a video of a block that is moved, lifted and painted 40 times, where the true times are known. It then runs everything: features, labels, exam and Excel sheet. That takes a few minutes.
 
 **On a Windows laptop with an NVIDIA card:** see [docs/WINDOWS.md](docs/WINDOWS.md). One script sets everything up and measures your GPU. After that, double-click `Stepclock.cmd`.
 
@@ -127,6 +127,8 @@ In Review, **Rating and allowance** asks for what only an engineer can judge: th
 
 **Results** also puts two studies side by side, such as before and after a change, two shifts, or video and stopwatch. It says whether the change is larger than its uncertainty. A machine, the other hand or a second person can be a lane beside a job, and the chart shows who waits for whom.
 
+**With others.** `stepclock pack study.zip` puts the whole study into one checked file, and `stepclock unpack study.zip D:\study` opens it on another computer. For the second labelling, `stepclock task your_job 1 --out task.zip` gives another person the video and the steps without your labels, and `stepclock take-answers` brings theirs back. `stepclock tables` writes every entry as CSV, so your data never depends on this program. **Results** has the same as buttons.
+
 `stepclock sheet your_job --out times.csv` writes the times for planning and ERP programs, also as `.json`, and as `.html` for people who use a screen reader. Your own Excel form can be filled in too. [docs/FILES.md](docs/FILES.md) lists every name.
 
 Use **N** to select a pending edge. If a prediction spans two repeats, pause at their boundary and press **S**. Check every edge of both new proposals before accepting. The split places provisional edges in proportion to the original guess. Press **D** to dismiss a false detection. The original prediction remains in the database. Use **X** for a genuine odd repeat so it stays visible in the exclusions.
@@ -143,6 +145,7 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 ## Field study and data handling
 
 - Read [Before you film people at work](docs/WORKERS.md): what the program is for, what it keeps, a notice for workers and what to settle first.
+- [What still has to be proven](docs/EVIDENCE.md) says how each open question will be tested, before anybody knows the result.
 - Follow the [one-page pilot checklist](docs/PILOT.md). Use `stepclock pilot your_job 1 data/watch.csv` for a paired stopwatch comparison.
 - `stepclock retention` lists the earlier of the agreed deletion date and 30 days from registration. `--days 14 --who RP` sets another limit. Without it the command makes no changes. Check originals and exports separately. Deleting a registered video makes affected sheets drafts again.
 - `stepclock labels your_job --dataset Voxel51/Egocentric_10K_subset` prepares a local JSON file under the study's runs folder. It includes the current step sheet, public clip names, split, label source, seconds, reasons and both rounds where available. Use the exact dataset identifier as the consent field when registering public clips. Check free text, data terms and permissions before sharing. This command never publishes a file.

@@ -885,3 +885,61 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Why.** Adding a long video froze the page for minutes, and a wrong one could only be stopped by closing the program.
 
 **How it works.** One thread works through a queue. Each long loop asks between two pictures or two rounds whether somebody pressed Stop. Finished parts of the features stay, and a stopped learning leaves nothing behind.
+
+## 82. A study that can travel
+
+**What.** One command packs a study, another opens it elsewhere. A second person gets a task and sends back answers. Everything can leave as CSV.
+
+**Why.** Two people should label the exam apart, and that meant sharing one laptop. A firm also asks what happens to its data when it stops using a program.
+
+**How it works.** `share.py` writes a zip file with a list of SHA-256 sums. Opening it checks each name and each sum, and refuses a folder that is not empty. Answers carry the fingerprint of the video and the steps, so labels never land on another film.
+
+**Limits.** There is no server for a team. Two people who work at the same time send files to each other.
+
+## 83. A first look without the large model
+
+**What.** Somebody can try every button within minutes. The model of 5 GB can follow later.
+
+**Why.** Nobody waits for a large download to find out whether a program suits them.
+
+**How it works.** `tiny` stands in, and the page says so until the real model is chosen. Its features carry its name, so they are made again afterwards. The exam is shut meanwhile, because it counts once.
+
+**Limits.** With the small model the guesses are worse. It shows the way of working and nothing about accuracy.
+
+## 84. Counting my own minutes
+
+**What.** The page counts how long a person works on a job.
+
+**Why.** "It saves time" is a claim. Now each study brings its own number.
+
+**How it works.** Every 15 seconds the page asks itself whether somebody pressed a key or moved the mouse in the last minute. The minutes stand beside the length of the counted repeats, because nobody with a stopwatch is faster than the work itself.
+
+**Limits.** Thinking without a key for more than a minute is counted as a break.
+
+## 85. Pages that say no
+
+**What.** The website has a page with known limits and with cases in which a stopwatch is better, and one that looks at other tools.
+
+**Why.** Somebody who buys the wrong tool is lost for good. Somebody who reads an honest page comes back when the job fits.
+
+**How it works.** Other tools are described with what their makers write themselves, with the day and a link. A list says what they can do and Stepclock cannot.
+
+**Limits.** Nobody has used the tools side by side. Pages of others change, so the list has to be read again.
+
+## 86. Pictures that make themselves
+
+**What.** One command takes all pictures of the program, prints the guide as a PDF and writes the example files.
+
+**Why.** Pictures in manuals grow old the day after they were taken. Nobody notices until a reader looks for a button that has moved.
+
+**How it works.** `scripts/site_pictures.py` opens a copy of the made-up study in a real browser and presses the same buttons each time. Tests check that every picture is used, that its size is right, and that the PDF has each part of the guide.
+
+**What it found.** The first picture showed a fault: the report of the exam pushed the page to the side. It scrolls in its own box now.
+
+## 87. Writing down a test before its result
+
+**What.** A page lists twelve things that nobody has shown yet, how each will be tested, and when it counts as passed.
+
+**Why.** Whoever sees the result first finds a reason why it is good enough.
+
+**How it works.** The limits stand there with empty results. Two scripts prepare what a computer can do: a long night with hours of video, and public clips that must give the same numbers on another computer.

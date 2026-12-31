@@ -263,13 +263,19 @@ def report(sheet, rows, method, approved_by, language="en") -> bytes:
     if not normal:
         story.append(line(w(say("No approved normal repeats yet.")), 10, True))
     unit = practice.time_unit
-    head = w([say("Step"), say("Have"), say("Mean"), say("Spread"), say("Need"), say("Rating"),
-              say("Allow."), say("Standard"), say("Within")]) + ([unit] if unit != "s" else [])
-    data = [[line(h, 8, True, WHITE, right=bool(k)) for k, h in enumerate(head)]]
+    head = w([say("Step"), say("Repeats"), say("Mean, s"), say("Spread, %"),
+              say("Repeats needed"), say("Rating"),
+              say("Allowance"), say("Standard time"), say("Known within")]
+             ) + ([unit] if unit != "s" else [])
     # A word that does not fit would be broken anywhere, so a column is as wide as its longest.
-    widths = [max(least, 13 + max(pdfmetrics.stringWidth(x, _face(h) + "Bold", 8)
-                                  for x in h.split())) for h, least in
-              zip(head[1:], [34, 44, 48, 38, 44, 44, 50, 52, 44])]
+    # Where the words of a language are long, the heading gets smaller and not the steps.
+    for size in (8, 7.5, 7, 6.5, 6):
+        widths = [max(least, 13 + max(pdfmetrics.stringWidth(x, _face(h) + "Bold", size)
+                                      for x in h.split())) for h, least in
+                  zip(head[1:], [34, 44, 44, 38, 40, 40, 46, 48, 44])]
+        if wide - sum(widths) >= wide / 5:
+            break
+    data = [[line(h, size, True, WHITE, right=bool(k)) for k, h in enumerate(head)]]
 
     def within(stats, bold=False):
         if stats["range"] is not None:
@@ -347,12 +353,13 @@ def report(sheet, rows, method, approved_by, language="en") -> bytes:
                   line(w(say("Standard time = mean x how often in one repeat x rating x "
                              "(1 + allowance). A rating of {normal:.2f} is the normal pace.",
                              normal=1.))),
-                  line(w(say("Need: how many repeats it takes for a mean within {within:.3g}% at "
-                             "{sure:.0f}% confidence. Amber means that there are fewer. A dash "
-                             "means unavailable.", within=100 * practice.within, sure=sure))),
-                  line(" ".join(w([say("Within: the true standard time of the people filmed lies "
-                                       "in this range with {sure:.0f}% confidence, if the rating "
-                                       "is right.", sure=sure),
+                  line(w(say("Repeats needed: how many repeats it takes for a mean within "
+                             "{within:.3g}% at {sure:.0f}% confidence. Amber means that there "
+                             "are fewer. A dash means unavailable.",
+                             within=100 * practice.within, sure=sure))),
+                  line(" ".join(w([say("Known within: the true standard time of the people "
+                                       "filmed lies in this range with {sure:.0f}% confidence, "
+                                       "if the rating is right.", sure=sure),
                                    *([say("Not tested: {why}.", why=errors["why"])]
                                      if errors["why"] else [])])))])
     if without_shape(typed):
@@ -467,7 +474,7 @@ def line_report(b: dict, language="en", paper="a4", company=None) -> bytes:
     story.append(Table([[Drawing(8, 8, Rect(0, 0, 8, 8, fillColor=HexColor("#" + COLORS[k]),
                                             strokeColor=None)), line(w(v), 8)]
                         for k, v in WORTH.items()], colWidths=[14, wide - 14]))
-    head = w([say("Station"), say("People"), say("Seconds per piece"), say("Within, ± s"),
+    head = w([say("Station"), say("People"), say("Seconds per piece"), say("Known within, ± s"),
               say("Seconds between pieces"), say("Load, %"), say("Fits the takt")])
     rows = [[line(name), n(s["people"], "g"), n(s["seconds"], ".2f"),
              "-" if s["range"] is None else n(s["range"], ".2f"), n(s["pace"], ".2f"),

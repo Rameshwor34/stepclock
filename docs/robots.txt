@@ -1,0 +1,5 @@
+# Read by search engines only when this folder is the root of a domain. Until then the first page
+# leads to every other one.
+User-agent: *
+Allow: /
+Sitemap: https://rameshwor34.github.io/stepclock/sitemap.xml

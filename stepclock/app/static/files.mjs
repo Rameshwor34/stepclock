@@ -34,7 +34,9 @@ async function firstStart() {
   const missing = (await ask("/computer")).filter((r) => !r.ok && (GET[r.id] || r.id === "ffmpeg"));
   if (missing.length) {
     $("computer").open = true;
-    return say(t("Welcome. First get what is missing. It is listed under This computer."));
+    return say(missing.every((r) => r.id === "weights")
+      ? t("Welcome. Try it with a made-up video right now, or first get the video model. It is listed under This computer.")
+      : t("Welcome. First get what is missing. It is listed under This computer."));
   }
   say(t("No video yet. Choose one below the player."));
   $("add").open = true;
@@ -97,6 +99,7 @@ $("delete-video").onclick = safely(async () => {
 export async function drawStudy() {
   const s = await ask("/study");
   document.title = `${s.name} · Stepclock`;
+  $("looking").hidden = !s.looking;
   $("version").textContent = [`Stepclock ${s.version}`, s.encoder, s.folder].join(" · ");
   const late = s.delete.filter((r) => r.days <= 0), soon = s.delete.filter((r) => r.days > 0);
   const name = (r) => t("video {id}", { id: r.video });
@@ -111,6 +114,13 @@ export async function drawStudy() {
     $("about").scrollIntoView?.();
   }));
 }
+
+$("looking-end").onclick = safely(async () => {
+  await ask("/look-first?on=false", "POST");
+  await drawStudy();
+  await loadVideos();
+  await on.video();
+});
 
 // ---- a phone on the same Wi-Fi ----
 function drawPhone(info) {
@@ -163,6 +173,7 @@ const drawComputer = safely(async () => {
   const rows = await ask("/computer");
   $("computer-rows").replaceChildren(...rows.map((r) => {
     const li = make("li", `${r.name}: ${r.tell}`, { className: r.ok ? "ok" : "" });
+    if (r.terms) li.append(make("br"), make("small", r.terms, { className: "hint" }));
     if (r.ok || !GET[r.id]) return li;
     const [what, words] = GET[r.id];
     const go = make("button", words, { type: "button" }), line = make("small", "");

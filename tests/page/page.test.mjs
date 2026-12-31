@@ -179,7 +179,7 @@ test("review shows how sure each standard time is, or that nobody tested it", as
   $("mode-review").onclick();
   await until("the totals", () => rows("stats") > 0);
   const heads = [...$("stats").querySelectorAll("th")].map((h) => h.textContent);
-  assert.deepEqual(heads.slice(0, 3), ["Step", "Standard, s", "Within, ± s"], "on a small screen the rest needs scrolling");
+  assert.deepEqual(heads.slice(0, 3), ["Step", "Standard, s", "Known within, ± s"], "on a small screen the rest needs scrolling");
   assert.match($("stats").querySelector("tbody tr:last-child").textContent, /^Whole repeat/);
   assert.equal($("untested").hidden, true);         // all of these were labelled by hand
   $("mode-label").onclick();

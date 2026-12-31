@@ -94,6 +94,10 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **A PIN for two decisions.** A study can ask for a PIN before a time is approved and before the exam opens. It separates the person who labels from the one who approves. It is not a protection against somebody who can open the files.
 
+**A study travels as one file.** `share.py` packs the database, the copies and the results with a checksum for each file, and opens such a file only in an empty folder. Features are left out, because every computer can make them again. A task for a second person holds one video and the steps, and no label of the first. Tables as CSV belong to everybody who wants to leave.
+
+**The first look needs no download.** Until the video model is there, `look_first` uses `tiny`. The page says so all the time, and the exam stays shut, because it opens only once.
+
 **No program may wait for ever.** `program.py` gives every ffmpeg call a limit that grows with the file. Where pictures stream, only the waiting for the next picture counts.
 
 ## The tables
@@ -142,6 +146,11 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /study` | Version, folder, and which videos have to be deleted soon |
 | `PUT /study/keep_days` | How many days a video may stay |
 | `POST /tour` | Draws a short made-up video with its job, to try everything |
+| `POST /look-first` | Tries everything with the small built-in model, or goes back to the real one |
+| `POST /study/pack` | Packs the whole study into one file with checksums |
+| `GET /study.zip` | Fetches that file once |
+| `POST /study/unpack` | Opens a packed study or a task in an empty folder |
+| `GET /tables.zip` | Every entry of the study as CSV, with a description |
 | `GET /settings` | Name of the firm, paper, and whether a logo and a form are there |
 | `PUT /settings` | Changes name and paper |
 | `PUT /settings/{what}` | Keeps the logo or the Excel form of the firm. An empty file removes it |
@@ -151,6 +160,8 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `PATCH /videos/{id}` | Corrects the consent number, the codes, the camera or the deletion date |
 | `PUT /videos/{id}/beside` | Names a second camera of the same workplace, and how much later it began |
 | `POST /videos/{id}/work/{what}` | Stops the long work on a video, takes it before the others, or begins again |
+| `POST /videos/{id}/spent` | Counts the time in which a person works on a job |
+| `GET /videos/{id}/score` | How well somebody labelled the made-up video |
 | `DELETE /videos/{id}` | Deletes one video with everything that came from it |
 | `GET /videos/{id}/likely` | Where the next repeat may start. Refused for a video with exam labels |
 | `POST /videos/{id}/accept-rest` | Accepts guesses unseen, after a sample was checked |
@@ -175,6 +186,10 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /jobs/{id}/learn` | How far the learning is |
 | `DELETE /jobs/{id}/learn` | Stops it. Nothing is changed then |
 | `POST /jobs/{id}/learn` | Trains on the approved repeats and times the rest, with the method that the exam tested |
+| `GET /jobs/{id}/spent` | Minutes of a person on this job, beside the length of its repeats |
+| `GET /jobs/{id}/task.zip` | One video and the steps for a second person, without any label |
+| `GET /jobs/{id}/answers.json` | The labels of the second person, to send back |
+| `POST /answers` | Takes them in, when the video and the steps are the same |
 | `GET /jobs/{id}/ready` | What is missing before the exam |
 | `GET /jobs/{id}/exam` | The report of the last exam |
 | `POST /jobs/{id}/exam` | Opens the exam. Once, and only when nothing is missing |

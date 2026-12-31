@@ -11,6 +11,7 @@ const { drawAbout, drawStudy, loadVideos } = await import("./files.mjs");
 const { drawBeside } = await import("./beside.mjs");
 const { showResults } = await import("./results.mjs");
 const { drawTour } = await import("./start.mjs");
+await import("./spent.mjs");
 const { player } = watch;
 
 // ---- loading ----
@@ -181,6 +182,7 @@ async function goTo(where) {
 on.start = async (id) => {                  // after the made-up video was drawn
   await loadJobs();
   await loadVideos();
+  await drawStudy();
   await goTo(new URLSearchParams({ video: id, job: "made_up_box", view: "label" }));
 };
 addEventListener("hashchange", safely(async () => goTo(place())));

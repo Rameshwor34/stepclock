@@ -69,6 +69,7 @@ class Work(Arrivals, Sheets):
         self.approved = self.root / "approved"
         for d in (self.proxy, self.feat, self.runs, self.raw, self.incoming):
             d.mkdir(parents=True, exist_ok=True)
+        self.real: str | None = None        # the model that waits while somebody only looks around
         self.store = Store(self.root / "labels" / "stepclock.sqlite")
         self.encoder, self.weights, self.dev, self.batch = encoder, weights, dev, batch
         self.net, self.busy = None, threading.Lock()
@@ -77,7 +78,7 @@ class Work(Arrivals, Sheets):
         self.pace: dict[int, float] = {}                    # video: minutes that are left
         self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
                         for what in ("weights", "detector", "copies",
-                                     "ffmpeg", "folder")}
+                                     "ffmpeg", "folder", "pack")}
         self.line = threading.Condition()                   # guards the two below
         self.queue: list[int] = []                          # videos that wait for their features
         self.now: int | None = None                         # the video whose features are made
@@ -205,9 +206,10 @@ class Work(Arrivals, Sheets):
 
     def computer(self) -> list[tuple[str, bool, str]]:
         from ..features.bench import doctor
-        rows = [r for r in doctor(self.weights or model_files.find(self.encoder)
-                                 if self.encoder != "tiny" else "", self.root)
-                if r[0] != "weights" or self.encoder != "tiny"]     # tiny has nothing to load
+        name = self.real or self.encoder            # also while somebody looks around with tiny
+        rows = [r for r in doctor(self.weights or model_files.find(name)
+                                 if name != "tiny" else "", self.root)
+                if r[0] != "weights" or name != "tiny"]     # tiny has nothing to load
         try:
             blur.detector(DETECTOR)
             rows.append((say("face detector"), True, say("ready")))
@@ -224,6 +226,10 @@ class Work(Arrivals, Sheets):
                         say("{n} came from an older version, which missed more faces. Do not "
                             "share them", n=old) if old else say("made by this version"))]
 
+    def packed(self) -> Path:
+        """The zip file that the page fetches once."""
+        return self.incoming / "study.zip"
+
     def order(self, what: str):
         """Mark a download as begun. Two at the same time would write into one file."""
         if self.getting[what]["state"] == "working":
@@ -235,7 +241,8 @@ class Work(Arrivals, Sheets):
         try:
             if what == "weights":
                 self.weights = model_files.get(
-                    self.encoder, lambda done, total: row.update(done=done, total=total or 0))
+                    self.real or self.encoder,
+                    lambda done, total: row.update(done=done, total=total or 0))
             elif what == "copies":
                 from .again import all_again
                 all_again(self, lambda done, total: row.update(done=done, total=total))
@@ -247,6 +254,11 @@ class Work(Arrivals, Sheets):
             elif what == "folder":
                 from .house import move_to
                 move_to(self, more[0], lambda done, total: row.update(done=done, total=total))
+            elif what == "pack":
+                from ..share import pack
+                self.packed().unlink(missing_ok=True)
+                pack(self, self.packed(), more[0],
+                     lambda done, total: row.update(done=done, total=total))
             else:
                 blur.fetch_detector(DETECTOR)
             row["state"] = "ready"
@@ -387,15 +399,61 @@ class Work(Arrivals, Sheets):
         """A short made-up video and its job, to try everything without filming anybody."""
         from ..demo import draw
         from ..sheet import load
+        if self.encoder != "tiny" and not Path(self.weights or "").is_file() and not (
+                model_files.find(self.encoder).exists()):
+            self.look_first()
         old = next((v["id"] for v in self.store.videos() if v["consent"] == "made up"), None)
         if old:
             return old
         sheet = load(Path(__file__).parent.parent / "made_up_box.yaml")
         if sheet.job not in self.store.jobs(hidden=True):
             self.store.save_job(sheet)
-        draw(self.raw / "made_up.mp4", repeats=9)
+        truth = draw(self.raw / "made_up.mp4", repeats=9)
         return self.add("raw/made_up.mp4", consent="made up", camera="fixed", factory="none",
-                        worker="w1")
+                        worker="w1", facts={"truth": [
+                            [round(t, 3) for t in (r.start, *r.ends.values())] for r in truth]})
+
+    def look_first(self, on=True):
+        """Work with the small model that is built in, before the real one is here. It shows how the
+        program is used and not how good it is. The study keeps apart what each model made."""
+        if on == bool(self.real) or on and self.encoder == "tiny":
+            return
+        if self.long.locked() or self.now is not None:
+            raise ValueError(say("something is still running. Wait until it is done"))
+        with self.busy:
+            self.encoder, self.real = ("tiny", self.encoder) if on else (self.real or "tiny", None)
+            self.net = None
+            self.errors.clear()
+
+    def spent(self, job: str) -> dict:
+        """How long people worked on this job, and how long its counted repeats last. Nobody with
+        a stopwatch is faster than the repeats themselves."""
+        seconds = {int(k.rsplit("/", 1)[1]): s for k, s in self.store.setting("spent", {}).items()
+                   if k.rsplit("/", 1)[0] == job}
+        there = {v["id"] for v in self.store.videos()}
+        rows = [r for r in self.store.rows(None, job) if r["kind"] == "normal" and r["round"] == 1]
+        watched = sum(r["edges"][-1]["seconds"] - r["edges"][0]["seconds"] for r in rows)
+        return {"minutes": round(sum(s for v, s in seconds.items() if v in there) / 60, 1),
+                "repeats": len(rows), "watched": round(watched / 60, 1)}
+
+    def score(self, video: int, job: str) -> dict:
+        """How well somebody labelled the made-up video, whose true times are known."""
+        truth = self.store.video(video)["facts"].get("truth")
+        if not truth:
+            raise ValueError(say("only the made-up video knows its true times"))
+        names = list(self.store.job(job).names)
+        real = [Repeat(t[0], dict(zip(names, t[1:]))) for t in truth]
+        mine = [r for _, r in self.store.repeats(video, job, source="person")]
+        if not mine:
+            raise ValueError(say("label one repeat or more first"))
+        pairs = match(mine, real)
+        offs = [{"step": k, "at": round(a, 2), "off": round(a - b, 3)} for i, j in pairs
+                for k, a, b in [(0, mine[i].start, real[j].start),
+                                *((k, t, real[j].ends[k]) for k, t in mine[i].ends.items()
+                                  if k in real[j].ends)]]
+        return {"found": len(pairs), "of": len(real), "wrong": len(mine) - len(pairs),
+                "off": float(np.mean([abs(o["off"]) for o in offs])) if offs else None,
+                "worst": sorted(offs, key=lambda o: -abs(o["off"]))[:3]}
 
     @_alone
     def learn(self, job: str, method=None, rounds=300, videos=None) -> dict:
@@ -521,6 +579,9 @@ class Work(Arrivals, Sheets):
         """The one-time exam. anyway: open it although something of the plan is missing.
 
         The file that stays is always in English, so that anybody can read the record."""
+        if self.real:
+            raise ValueError(say("the exam opens only once, and the small model for a first look "
+                                 "would waste it. Get the video model first"))
         sheet = self.store.job(job)
         late = self.store.exam_seen_by_a_model(job)
         if late and not allow_seen:

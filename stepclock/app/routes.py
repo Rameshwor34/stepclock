@@ -3,15 +3,19 @@ import functools
 import io
 import json
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import uuid4
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, Header, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
-from .. import __version__, full_version, place
+from .. import __version__, full_version, place, share
 from ..ask import settle
+from ..features import weights as model_files
 from ..ingest.cut import clip
 from ..ingest.download import client
 from ..ingest.prepare import Plan, from_text
@@ -76,7 +80,7 @@ def _clip(file: Path, made: int, at: float) -> bytes:
         return out.read_bytes()
 
 
-Got = Literal["weights", "detector", "copies", "ffmpeg", "folder"]
+Got = Literal["weights", "detector", "copies", "ffmpeg", "folder", "pack"]
 
 
 def house(app: FastAPI, work: Work, phone: Phone):
@@ -102,7 +106,9 @@ def house(app: FastAPI, work: Work, phone: Phone):
     @app.get("/computer")
     def computer():
         """What is missing on this computer, for the page of someone who just installed it."""
-        return [{"id": str(name), "name": name, "ok": bool(ok), "tell": text}
+        terms = model_files.TERMS.get(model_files.base(work.real or work.encoder), "")
+        return [{"id": str(name), "name": name, "ok": bool(ok), "tell": text,
+                 "terms": terms if name == "weights" else ""}
                 for name, ok, text in work.computer()]
 
     @app.post("/computer/{what}")
@@ -111,7 +117,7 @@ def house(app: FastAPI, work: Work, phone: Phone):
         if what == "folder":
             raise ValueError(say("name the new folder"))
         work.order(what)
-        later.add_task(work.get, what)
+        later.add_task(work.get, what, True)
         return work.getting[what]
 
     @app.get("/computer/{what}")
@@ -171,7 +177,8 @@ def house(app: FastAPI, work: Work, phone: Phone):
         """What the page shows around the videos: this program, and what has to be deleted soon."""
         soon = [r for r in store.retention() if r["status"] != "scheduled" or r["days"] <= 7]
         return {"version": __version__, "encoder": work.encoder, "folder": str(work.root),
-                "name": work.root.name, "delete": soon, "keep_days": store.setting("keep_days", 30)}
+                "name": work.root.name, "looking": work.real, "delete": soon,
+                "keep_days": store.setting("keep_days", 30)}
 
     @app.put("/study/keep_days")
     def keep_days(b: Setting):
@@ -179,6 +186,13 @@ def house(app: FastAPI, work: Work, phone: Phone):
             raise ValueError(say("write a number of days from 1 to 3650"))
         store.change_setting("keep_days", b.value, b.who)
         return {"keep_days": b.value}
+
+    @app.post("/look-first")
+    def look_first(later: BackgroundTasks, on: bool = True):
+        """Try everything with the small built-in model, or go back to the real one."""
+        work.look_first(on)
+        later.add_task(work.go_on)
+        return {"encoder": work.encoder, "looking": bool(work.real)}
 
     @app.post("/tour")
     def tour(later: BackgroundTasks):
@@ -214,6 +228,74 @@ def house(app: FastAPI, work: Work, phone: Phone):
                 raise ValueError(say("this file is larger than 5 MB"))
         work.keep_own(what, data, who)
         return settings()
+
+
+def sharing(app: FastAPI, work: Work):
+    """A study, a task or answers that go to another computer, and that come from one."""
+    store = work.store
+
+    @app.post("/study/pack")
+    def pack_study(later: BackgroundTasks, videos: bool = True):
+        """Begin one zip file with the whole study. GET /computer/pack tells how far it is."""
+        work.order("pack")
+        later.add_task(work.get, "pack", videos)
+        return work.getting["pack"]
+
+    @app.get("/study.zip")
+    def packed(later: BackgroundTasks):
+        file = work.packed()
+        if work.getting["pack"]["state"] != "ready" or not file.exists():
+            raise KeyError(say("pack the study first"))
+        # It is a second copy of everything, so it goes as soon as the browser has it.
+        later.add_task(file.unlink, missing_ok=True)
+        return FileResponse(file, filename=f"{work.root.name}.zip", headers=NO_STORE)
+
+    @app.get("/tables.zip")
+    def every_table():
+        """Everything that people entered, as CSV."""
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, text in share.tables(store).items():
+                z.writestr(f"{name}.csv", "\ufeff" + text)
+            z.writestr("README.txt", share.README)
+        return Response(f.getvalue(), media_type="application/zip", headers=NO_STORE | {
+            "content-disposition": 'attachment; filename="tables.zip"'})
+
+    @app.get("/jobs/{job}/task.zip")
+    def task(job: str, video: int):
+        """The video and the steps for a second labeller, without the answers of the first."""
+        file = work.incoming / f"{uuid4().hex}.part"
+        try:
+            share.task(work, job, video, file)
+            return Response(file.read_bytes(), media_type="application/zip", headers=NO_STORE | {
+                "content-disposition": f'attachment; filename="{job}.task.zip"'})
+        finally:
+            file.unlink(missing_ok=True)
+
+    @app.get("/jobs/{job}/answers.json")
+    def answers(job: str):
+        """What the second labeller sends back."""
+        return _download(json.dumps(share.answers(store, job), ensure_ascii=False, indent=1
+                                    ).encode(), f"{job}.answers.json", "json")
+
+    @app.post("/answers")
+    def take_answers(body: dict):
+        return share.take_answers(store, body)
+
+    @app.post("/study/unpack")
+    async def unpack(request: Request, folder: str):
+        """Open a packed study or a task in an empty folder. The program opens it from the next
+        start on."""
+        to, file = place.fit(folder), work.incoming / f"{uuid4().hex}.part"
+        try:
+            with file.open("xb") as f:
+                async for part in request.stream():
+                    f.write(part)
+            await run_in_threadpool(share.open_either, file, to)
+        finally:
+            file.unlink(missing_ok=True)
+        place.choose(to)
+        return {"folder": str(to)}
 
 
 def videos(app: FastAPI, work: Work):
@@ -286,6 +368,24 @@ def videos(app: FastAPI, work: Work):
         id_ = work.add_now(v.path, **given)
         later.add_task(work.prepare, id_)
         return {"id": id_}
+
+    @app.get("/videos/{id_}/score")
+    def score(id_: int, job: str):
+        """How well somebody labelled the made-up video, to practise."""
+        return work.score(id_, job)
+
+    @app.post("/videos/{id_}/spent")
+    def spend(id_: int, job: str, seconds: Annotated[float, Query(gt=0, le=60)]):
+        """The page counts the time in which somebody works on it. The number stays here."""
+        store.video(id_), store.job(job)
+        store.spend(job, id_, seconds)
+        return work.spent(job)
+
+    @app.get("/jobs/{name}/spent")
+    def spent(name: str):
+        """Minutes of a person, and what watching the same repeats with a stopwatch takes."""
+        store.job(name)
+        return work.spent(name)
 
     @app.post("/videos/{id_}/work/{what}")
     def work_on(id_: int, what: Literal["stop", "first", "go-on"], later: BackgroundTasks):

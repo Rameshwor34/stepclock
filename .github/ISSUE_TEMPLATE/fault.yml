@@ -1,0 +1,37 @@
+name: Something does not work
+description: Tell what you did and what happened instead
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everybody can read this.** Do not attach video of people, the labels of a real study, or names.
+  - type: textarea
+    id: did
+    attributes:
+      label: What did you do, step by step?
+    validations: { required: true }
+  - type: textarea
+    id: saw
+    attributes:
+      label: What did you see, and what did you expect?
+      description: Copy the message of the program if there is one.
+    validations: { required: true }
+  - type: textarea
+    id: report
+    attributes:
+      label: The report file
+      description: On the page, open "This computer" and press "Save a report file". It holds versions, settings and errors, and no names. Read it, then paste it here. Or paste what "stepclock doctor" prints.
+      render: text
+  - type: dropdown
+    id: system
+    attributes:
+      label: Which system?
+      options: [Windows 11, Windows 10, Linux, Mac, Docker]
+    validations: { required: true }
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no video of people, no name and no real study in this report.
+          required: true

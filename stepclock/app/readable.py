@@ -52,7 +52,7 @@ def sheet_page(sheet, rows, method, approved_by, language="en") -> str:
                  n(total["range"]), "", ""])
     out.append(table(w(say("Standard times")), [w(h) for h in (
         say("Step"), say("Repeats"), say("Mean, s"), say("Rating"), say("Allowance"),
-        say("Standard time, s"), say("Within, ± s"), say("Done by"), say("Value"))], body))
+        say("Standard time, s"), say("Known within, ± s"), say("Done by"), say("Value"))], body))
     if total["pieces_per_hour"]:
         out.append("<p>" + w(say(
             "{minutes:.3f} standard minutes per piece    /    {pieces:.0f} pieces per hour",

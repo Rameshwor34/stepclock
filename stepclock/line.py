@@ -308,7 +308,7 @@ def book(b: dict, language="en") -> Book:
                           "station."))
         ws["A11"].font = Font(name="Calibri", bold=True, color="8A5A00")
     titles = w([say("Station"), say("Approved by"), say("People"), say("Seconds per piece"),
-                say("Within, ± s"), "", say("Seconds between pieces"), say("Load, %"),
+                say("Known within, ± s"), "", say("Seconds between pieces"), say("Load, %"),
                 say("Fits the takt"), say("Takt"), *KINDS.values(), say("Steps")])
     for c, name in enumerate(titles, 1):
         cell = ws.cell(head, c, name)

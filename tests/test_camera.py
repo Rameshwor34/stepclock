@@ -66,13 +66,13 @@ def test_only_addresses_of_cameras_are_opened(address, tmp_path):
 
 def test_the_commands_cut_blur_and_join_like_the_page(tmp_path, monkeypatch, capsys, ffmpeg_video):
     monkeypatch.setattr(blur, "detector", lambda model, limit=.6: lambda image: [])
-    data, film = tmp_path / "study", ffmpeg_video("long.mp4", seconds=6, size="640x480")
+    data, film = tmp_path / "study", ffmpeg_video("six.mp4", seconds=6, size="640x480")
     assert cli.main(["blur", str(film), "--data", str(data), "--from", "1", "--to", "3",
                      "--area", "0,0,50,50"]) == 0
-    made = probe(data / "raw" / "long.blurred.mp4")
+    made = probe(data / "raw" / "six.blurred.mp4")
     assert (made.width, made.height) == (320, 240) and made.seconds == pytest.approx(2, abs=.1)
-    shutil.copy(data / "raw" / "long.blurred.mp4", data / "raw" / "more.blurred.mp4")
+    shutil.copy(data / "raw" / "six.blurred.mp4", data / "raw" / "more.blurred.mp4")
     where = ["--data", str(data), "--encoder", "tiny"]
-    assert cli.main(["join", "raw/long.blurred.mp4", "raw/more.blurred.mp4", *where]) == 0
-    assert "raw/long-joined.blurred.mp4" in capsys.readouterr().out
-    assert probe(data / "raw" / "long-joined.blurred.mp4").seconds == pytest.approx(4, abs=.1)
+    assert cli.main(["join", "raw/six.blurred.mp4", "raw/more.blurred.mp4", *where]) == 0
+    assert "raw/six-joined.blurred.mp4" in capsys.readouterr().out
+    assert probe(data / "raw" / "six-joined.blurred.mp4").seconds == pytest.approx(4, abs=.1)

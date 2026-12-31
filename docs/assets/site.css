@@ -223,6 +223,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
 .guide > nav { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px);
   overflow: auto; }
 .guide > nav ul { list-style: none; padding: 0; }
+.guide > nav li { break-inside: avoid; }
 .guide > nav a { display: block; padding: 7px 0; text-decoration: none; color: var(--ink);
   border-bottom: 1px solid var(--line); }
 .guide > nav a:hover { color: var(--link); text-decoration: underline; }
@@ -242,7 +243,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
   grid-template-columns: minmax(0, 1fr); }
 
 .foot { padding: 44px var(--gutter); }
-.foot .inner { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 28px 48px; }
+.foot .inner { display: grid; grid-template-columns: 1.6fr repeat(auto-fit, minmax(180px, 1fr)); gap: 28px 48px; }
 .foot ul { list-style: none; padding: 0; }
 .foot li a { display: inline-flex; min-height: 40px; align-items: center; }
 .foot p + p { margin-top: 10px; }
@@ -279,3 +280,10 @@ summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; al
 @media (forced-colors: active) { .strip, .needle, .rows, .ruler, .screen svg, .drawing, .charts svg {
   forced-color-adjust: none; } }
 @media print { .controls, .code button, .skip { display: none; } }
+
+.shot { margin: 6px 0; }
+.shot img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
+@media print { body, .guide { display: block; padding: 0; margin: 0; } .guide > nav, .top, .foot { display: none; } .guide section { break-inside: auto; margin-bottom: 28px; }
+  .guide h2, .guide h3 { break-after: avoid; } .shot, .code, .warn, li { break-inside: avoid; } .shot img { max-height: 110mm; width: auto; max-width: 100%; }
+  pre { white-space: pre-wrap; } }
+.tongues { font-size: .94rem; }

@@ -86,7 +86,7 @@ def test_the_formulas_give_the_same_ranges(tmp_path, times):
                    capture_output=True)
     ws = openpyxl.load_workbook(tmp_path / "out" / "s.xlsx", data_only=True)["Standard times"]
     col = {ws.cell(head, c).value: c for c in range(1, 15)}
-    got = [ws.cell(head + n, col["Within, ± s"]).value for n in (1, 2, 3)]
+    got = [ws.cell(head + n, col["Known within, ± s"]).value for n in (1, 2, 3)]
     a, b = step_statistics(SHEET, normal, ERRORS)
     for n, s in ((1, a), (2, b)):
         assert ws.cell(head + n, col["Like the one before"]).value == pytest.approx(

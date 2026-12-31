@@ -244,7 +244,7 @@ export function drawSummary(all) {
   rows.push(row([heading(t("Whole repeat")), seconds(total.standard), range(total.range), range(total.anyone), "", "", "", "", "", "", "", ""]));
   $("untested").hidden = !error_unknown;
   $("untested").textContent = error_unknown ? t("How sure these times are is unknown: {why}.", { why: error_unknown }) : "";
-  table($("stats"), [t("Step"), t("Standard, s"), t("Within, ± s"), t("Any worker, ± s"), t("Have"), t("Need"), t("Mean, s"), t("Median, s"), t("Spread, %"), t("Per repeat"),
+  table($("stats"), [t("Step"), t("Standard, s"), t("Known within, ± s"), t("Any worker, ± s"), t("Repeats"), t("Repeats needed"), t("Mean, s"), t("Median, s"), t("Spread, %"), t("Per repeat"),
     t("Rating"), t("Allowance")], rows);
   $("rated").textContent = t("Rating and allowance: {said}.", practice);
   $("rated").classList.toggle("question", !practice.who);

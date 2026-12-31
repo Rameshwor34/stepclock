@@ -11,7 +11,10 @@ from stepclock.synthetic import made_up_times
 
 ROOT = Path(__file__).parent.parent
 DOCS = ROOT / "docs"
-PAGES = ["index.html", "guide.html"]
+INSTALL = ["index.html", "guide.html"]
+SPOKEN = ["de", "es", "tr", "bn"]
+PAGES = [*INSTALL, "answers.html", "limits.html", "compare.html", "privacy.html",
+         *(f"{la}/index.html" for la in SPOKEN)]
 HOME = "https://rameshwor34.github.io/stepclock/"
 REPO = "https://github.com/Rameshwor34/stepclock/blob/main/"
 
@@ -19,7 +22,7 @@ REPO = "https://github.com/Rameshwor34/stepclock/blob/main/"
 class Page(HTMLParser):
     def __init__(self, name):
         super().__init__()
-        self.ids, self.links, self.loads, self.meta = [], [], [], {}
+        self.ids, self.links, self.loads, self.meta, self.other = [], [], [], {}, {}
         self.feed((DOCS / name).read_text(encoding="utf-8"))
 
     def handle_starttag(self, tag, attrs):
@@ -31,6 +34,8 @@ class Page(HTMLParser):
             self.loads.append(a["src"])
         elif tag == "meta" and "content" in a:
             self.meta[a.get("name") or a.get("property")] = a["content"]
+        elif tag == "link" and a["rel"] == "alternate":
+            self.other[a["hreflang"]] = a["href"]
         elif tag == "link" and a["rel"] != "canonical":
             self.loads.append(a["href"])
 
@@ -49,14 +54,15 @@ def test_every_link_leads_somewhere(name):
             assert (ROOT / link.removeprefix(REPO)).exists(), link
         elif not link.startswith("https://"):
             file, _, anchor = link.partition("#")
-            assert (DOCS / (file or name)).exists(), link
-            assert not anchor or anchor in Page(file or name).ids, link
+            there = (DOCS / name).parent / file if file else DOCS / name
+            assert there.is_file(), link
+            assert not anchor or anchor in Page(there.relative_to(DOCS)).ids, link
 
 
 @pytest.mark.parametrize("name", PAGES)
 def test_the_site_loads_nothing_from_other_servers(name):
     for file in Page(name).loads:
-        assert "//" not in file and (DOCS / file).exists(), file
+        assert "//" not in file and ((DOCS / name).parent / file).exists(), file
 
 
 def test_the_repeats_shown_are_those_of_the_demo():
@@ -78,7 +84,7 @@ def test_the_curve_shown_is_the_one_in_the_docs():
 @pytest.mark.parametrize("name", PAGES)
 def test_search_and_shared_links_show_the_page_well(name):
     meta, text = Page(name).meta, (DOCS / name).read_text(encoding="utf-8")
-    address = HOME + ("" if name == "index.html" else name)
+    address = HOME + name.removesuffix("index.html")
     assert 20 <= len(re.search(r"<title>(.*)</title>", text)[1]) <= 60
     assert 50 <= len(meta["description"]) <= 160
     assert f'<link rel="canonical" href="{address}">' in text and meta["og:url"] == address
@@ -100,7 +106,7 @@ def test_the_guide_has_the_commands_of_the_program():
     assert used - {"scout"} <= shown
 
 
-@pytest.mark.parametrize("name", PAGES)
+@pytest.mark.parametrize("name", INSTALL)
 def test_the_site_installs_like_the_readme(name):
     def lines(file):
         found = re.findall(r"^(?:git clone|python -m venv|pip install) .*$",
@@ -143,3 +149,58 @@ def test_the_readme_opens_the_website():
     badge = re.search(r"\[!\[[^\]]+\]\(([^)]+)\)\]\(([^)]+)\)", readme)
     assert (ROOT / badge[1]).exists() and badge[2] == HOME
     assert f"[Website]({HOME})" in readme.split("## ")[0]
+
+
+def test_every_page_is_on_the_list_for_search_engines():
+    listed = re.findall(r"<loc>(.*?)</loc>", (DOCS / "sitemap.xml").read_text(encoding="utf-8"))
+    assert sorted(listed) == sorted(HOME + p.removesuffix("index.html") for p in PAGES)
+
+
+def test_the_first_page_and_its_translations_name_each_other():
+    want = {"x-default": HOME, "en": HOME, **{la: f"{HOME}{la}/" for la in SPOKEN}}
+    first = (DOCS / "index.html").read_text(encoding="utf-8")
+    for name in ("index.html", *(f"{la}/index.html" for la in SPOKEN)):
+        assert Page(name).other == want, name
+    for la in SPOKEN:
+        text = (DOCS / la / "index.html").read_text(encoding="utf-8")
+        assert f'<html lang="{la}">' in text and f'href="{la}/index.html"' in first
+        assert text.count("<li>") == (DOCS / "de/index.html").read_text(encoding="utf-8").count(
+            "<li>")
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location("site_pictures",
+                                                  ROOT / "scripts" / "site_pictures.py")
+    module = importlib.util.module_from_spec(spec)
+    pytest.importorskip("playwright")
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_guide_shows_every_picture_and_tells_what_is_on_it():
+    guide = (DOCS / "guide.html").read_text(encoding="utf-8")
+    shown = dict(re.findall(r'<img src="assets/page-(\w+)\.webp" alt="([^"]+)"', guide))
+    assert shown == _script().PICTURES
+    from PIL import Image
+    for name, wide, high in re.findall(r'page-(\w+)\.webp" .*?width="(\d+)" height="(\d+)"', guide):
+        assert Image.open(DOCS / f"assets/page-{name}.webp").size == (int(wide), int(high)), name
+
+
+def test_the_printed_guide_has_every_part_of_the_page():
+    from pypdf import PdfReader
+    flat = "".join("".join(p.extract_text().split()) for p in
+                   PdfReader(DOCS / "assets" / "stepclock-guide.pdf").pages)
+    guide = (DOCS / "guide.html").read_text(encoding="utf-8")
+    said = [re.sub(r"<[^>]+>|\s", "", x) for x in
+            re.findall(r"<(?:h2|h3|dt|strong)>(.*?)</(?:h2|h3|dt|strong)>",
+                       guide.split("<main")[1])]
+    assert len(said) > 60
+    missing = [s for s in said if s not in flat and "&" not in s]
+    assert not missing, "run python scripts/site_pictures.py data-demo --only-manual"
+
+
+def test_a_number_from_the_drawn_video_says_so_in_its_own_sentence():
+    text = re.sub(r"<[^>]+>", " ", (DOCS / "index.html").read_text(encoding="utf-8"))
+    for sentence in re.split(r"(?<=[.!?])\s|\n", text):
+        if re.search(r"\b\d+ of \d+ .*found|found all \d+", sentence):
+            assert re.search("drawn|made-up", sentence), sentence

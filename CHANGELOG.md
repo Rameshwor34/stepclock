@@ -5,6 +5,19 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ## 0.2.0, not released yet
 
 ### New
+- **A study can move.** `stepclock pack` and the page make one file with checksums, and `stepclock unpack` opens it on another computer.
+- **A second person can label on another computer.** They get a task without your labels, and their answers come back as one small file.
+- `stepclock tables` writes every entry of the study as CSV with a description, so nobody has to stay with this program.
+- Try the whole program with the small built-in model before the large one is downloaded. The page says so, and the exam stays shut meanwhile.
+- The made-up video tells you how close your labels are to the truth.
+- The page counts the minutes you work on a job and shows them beside the length of the repeats. The number stays on your computer.
+- The terms of a video model stand beside its download.
+- The website answers fifteen common questions, names the known limits and when a stopwatch is better, looks at other tools, says what is stored about you, and has a first page in four more languages.
+- The guide shows the program in eight pictures, knows the newer functions, helps when a phone cannot connect, and comes as a PDF to print. Two example files show what you get.
+- For firms: [two pages for the IT department](docs/IT.md), [ten addresses that other programs can use](docs/API.md), and [what happens if somebody else has to take over](docs/MAINTAIN.md).
+- [What still has to be proven](docs/EVIDENCE.md) lists twelve open questions, how each is tested, and has room for the results.
+- The notice for people at work in six more languages.
+- Headings on the printed sheet say what they mean in every language. `python scripts/words.py --sheet de check.xlsx` makes a file for a native speaker.
 - **Every decision has a name and a date.** An approval is kept with its day, its numbers and its sheet, also after a later correction ends it. The study also records who accepted, removed or changed a repeat.
 - Studies of older versions are copied and brought to the new layout when they open. A study of a newer version is refused with a clear sentence.
 - **Results** on the page. It compares two studies and says how sure the change is, draws work that runs at the same time, balances a line, and keeps the name, logo and form of your firm.
@@ -109,6 +122,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Nobody can approve a sheet before someone has entered the rating and the allowance.
 
 ### Repaired
+- The report of the exam pushed the page to the side. It scrolls in its own box now.
 - Initials such as `=1+1` could become a formula in the Excel file of a line. All typed text is now kept as text, also when it begins with `+`, `-` or `@`.
 - ffmpeg could wait for ever on a damaged file, and an error did not say which file or why.
 - Tables that are wider than the screen can be moved with the keyboard.

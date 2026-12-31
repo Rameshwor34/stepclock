@@ -19,6 +19,11 @@ FOLDER = "weights"
 KNOWN = {"vitl": "7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6",
          "vitl2": "25466aef85727d16546c6cf8c99f12fcfad9cbca8225d45f23685e2e025b786b"}
 FROM = {"vitl": say("5.2 GB from Meta"), "vitl2": say("1.3 GB from Meta on Hugging Face")}
+# Who downloads a model must know what may be done with it. Somebody who sells the work asks first.
+TERMS = {"vitl": say("Meta publishes no terms for this file. Before you sell work that was made "
+                     "with it, ask Meta, or use the older model: start Stepclock with --encoder "
+                     "vitl2. Its file is under the MIT licence."),
+         "vitl2": say("This file is under the MIT licence.")}
 
 
 def base(name: str) -> str:

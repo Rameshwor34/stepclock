@@ -74,7 +74,7 @@ def doctor(a):
 
 
 def get_weights(a):
-    from .features.weights import FROM, get
+    from .features.weights import FROM, TERMS, base, get
     last = [-1]
 
     def tell(done, total):
@@ -83,6 +83,7 @@ def get_weights(a):
             last[0] = now
             print(f"\r{done / 1e9:.2f} of {(total or 0) / 1e9:.2f} GB", end="", flush=True)
     print(f"{FROM.get(a.encoder, 'From Meta')}. If the line drops, it goes on where it stopped.")
+    print(TERMS.get(base(a.encoder), ""))
     print(f"\n{get(a.encoder, tell)} is ready")
 
 
@@ -714,6 +715,65 @@ def paper(a):
     print(f"{len(files)} files in {out}. Start with {files[-1].name}")
 
 
+def pack(a):
+    from . import share
+    if Path(a.out).exists() and not a.force:
+        raise ValueError(f"{a.out} is there already. Add --force to replace it")
+    about = share.pack(_work(a), a.out, not a.without_videos)
+    print(f"{a.out}: {len(about['files'])} files, each with its checksum, and all tables as CSV.")
+    for x in about["left_out"]:
+        print(f"Left out: {x['file']}, {x['why']}.")
+    if not a.without_videos:
+        print("It holds videos of workers. Give it only to somebody who may see them.")
+
+
+def unpack(a):
+    from . import share
+    about = share.unpack(a.file, a.folder)
+    print(f"{a.folder}: every one of the {len(about['files'])} files arrived whole.")
+    print(f'Open it: `stepclock app --data "{a.folder}"`')
+
+
+def tables(a):
+    from . import share
+    files = share.write_tables(_work(a).store, a.folder)
+    print(f"{len(files)} tables in {a.folder}. README.txt there says what each one holds.")
+
+
+def task(a):
+    from . import share
+    share.task(_work(a), a.job, a.video, a.out)
+    print(f"{a.out} holds the video and the steps, and none of your labels.")
+    print("The second person runs `stepclock open-task`, labels, and sends the file of "
+          "`stepclock answers` back.")
+
+
+def open_task(a):
+    from . import share
+    job, folder = share.open_task(a.file, a.folder)
+    print(f"Open it: `stepclock app --data \"{folder}\" --encoder tiny`")
+    print("Choose second labelling and the split exam, and label every repeat that you see. "
+          f"Then: `stepclock answers {job} --out answers.json --data \"{folder}\"`")
+
+
+def answers(a):
+    from . import share
+    found = share.answers(_work(a).store, a.job)
+    with open(a.out, "w" if a.force else "x", encoding="utf-8") as f:
+        json.dump(found, f, ensure_ascii=False, indent=1)
+    print(f"{a.out}: {len(found['repeats'])} repeats. Send this file back.")
+
+
+def take_answers(a):
+    from . import share
+    try:
+        given = json.loads(Path(a.file).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"cannot read {a.file}: {e}") from e
+    r = share.take_answers(_work(a).store, given)
+    print(f"Video {r['video']}, {r['job']}. New repeats: {r['new']}. Moved edges: {r['moved']}")
+
+
 def list_(a):
     """Every number that another command asks for."""
     store = _work(a).store
@@ -795,6 +855,32 @@ def _in_language(c):
     from .words import languages
     c.add_argument("--language", default="en", choices=languages(),
                    help="of the file. All but English are machine translations so far")
+
+
+def _to_others(to):
+    command, plain = to.command, to.plain
+    c = command(pack, "pack", "One zip file with the whole study, to move it or to keep it")
+    c.add_argument("out", help="such as line3.zip")
+    c.add_argument("--without-videos", action="store_true")
+    c.add_argument("--force", action="store_true", help="replace a file of this name")
+    c = plain(unpack, "unpack", "Make a study of such a file, in an empty folder")
+    c.add_argument("file")
+    c.add_argument("folder")
+    c = command(tables, "tables", "Everything that people entered, as CSV for any program")
+    c.add_argument("folder")
+    c = command(task, "task", "One video for a second labeller on another computer")
+    c.add_argument("job")
+    c.add_argument("video", type=int)
+    c.add_argument("--out", required=True, help="such as task.zip")
+    c = plain(open_task, "open-task", "Open such a task, as the second labeller")
+    c.add_argument("file")
+    c.add_argument("folder", help="an empty folder")
+    c = command(answers, "answers", "What the second labeller sends back")
+    c.add_argument("job")
+    c.add_argument("--out", required=True, help="such as answers.json")
+    c.add_argument("--force", action="store_true", help="replace a file of this name")
+    c = command(take_answers, "take-answers", "Bring the answers of the second labeller in")
+    c.add_argument("file")
 
 
 def _every_day(to):
@@ -1021,7 +1107,8 @@ def parser():
                    help="what a command prints, such as de. Left out: as the computer")
     sub = p.add_subparsers(dest="command", metavar="command", required=True)
     add = _Groups(sub)
-    for title, group in (("Every day", _every_day), ("Check and repair", _check),
+    for title, group in (("Every day", _every_day), ("With others", _to_others),
+                         ("Check and repair", _check),
                          ("Research", _research)):
         add.begin(title)
         group(add)

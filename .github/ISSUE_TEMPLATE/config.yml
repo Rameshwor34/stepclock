@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A weakness in security
+    url: https://github.com/Rameshwor34/stepclock/security/advisories/new
+    about: Please do not write it into a public issue. Only the author can read a report there.
+  - name: Questions and answers
+    url: https://rameshwor34.github.io/stepclock/answers.html
+    about: Price, languages, camera, privacy and accuracy.

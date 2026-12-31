@@ -38,6 +38,7 @@
   <div class="lead"><div class="inner">
     <h1>Guide</h1>
     <p>From an empty folder to your first study. Start with the demo, because it needs no camera, no graphics card and no labels of your own.</p>
+    <p><a href="assets/stepclock-guide.pdf">This guide as a PDF, to print</a></p>
   </div></div>
 </header>
 
@@ -50,10 +51,14 @@
     <li><a href="#film">Film it</a></li>
     <li><a href="#blur">Blur and check</a></li>
     <li><a href="#study">Your first study</a></li>
+    <li><a href="#rate">Rate and approve</a></li>
     <li><a href="#results">Use the times</a></li>
+    <li><a href="#others">With other people</a></li>
+    <li><a href="#languages">Languages and models</a></li>
     <li><a href="#keys">Keys</a></li>
     <li><a href="#exam">The exam</a></li>
     <li><a href="#data">Delete videos</a></li>
+    <li><a href="#phone">If the phone cannot connect</a></li>
     <li><a href="#trouble">If something fails</a></li>
     <li><a href="#terms">Words to know</a></li>
   </ul></nav>
@@ -71,6 +76,8 @@ stepclock demo
 stepclock app --data data-demo --encoder tiny</code></pre></div>
       <p>The last command prints an address with a key that belongs to this start. Open it on the same computer to see the page for labelling and review. The Excel sheet is in <code>data-demo/runs</code>.</p>
       <p><code>tiny</code> is a simple stand-in for the video model. It only looks at colours and motion, so its results say nothing about how the real model does.</p>
+      <p>Without the demo it works too: start <code>stepclock app --open</code> and press <strong>Try it with a made-up video</strong>. Until the large video model is there, you can look around with the small one. The page says so, and the exam stays shut.</p>
+      <figure class="shot"><img src="assets/page-label.webp" alt="The page while a person labels: a drawn video, the strip with the steps, the list for the exam, and its report" loading="lazy" width="1280" height="1000"><figcaption>The page while a person labels. The strip shows the steps, and the list says what the exam still needs. This one passed on a drawn video, which says nothing about a real job.</figcaption></figure>
     </section>
 
     <section id="windows">
@@ -128,6 +135,7 @@ odd_when:
       <h2>Blur and check</h2>
       <p>On the page, open <strong>Add a video</strong> under the player and choose the file. The program makes a copy without sound, blurs the faces it finds, and deletes the copy that shows them. Your original is not changed.</p>
       <p>You can keep only a part of the time, or pull a rectangle around the workplace. Files that a camera cut into parts can be joined, and a webcam can record on the spot. Long work has a Stop button.</p>
+      <figure class="shot"><img src="assets/page-add.webp" alt="Adding a video: a rectangle keeps only the workplace, and faces are blurred" loading="lazy" width="735" height="850"><figcaption>Only the workplace is kept. The rest of the picture never enters the study.</figcaption></figure>
       <p>Press <strong>Look through it</strong> before you add the copy. It shows one picture for each second with the places that are hidden, and lists what the program does not look for: name badges, screens, papers and tattoos. The study keeps who looked and when.</p>
       <p>The command line does the same. The first line gets the face detector and is needed only once. The setup script for Windows has already done it.</p>
       <div class="code"><pre tabindex="0"><code>stepclock detector
@@ -155,6 +163,21 @@ stepclock sheet your_job --out data/runs/study.pdf</code></pre></div>
         <li>Choose <strong>Rating and allowance</strong> and enter both for each step. Without them, nobody can approve the sheet.</li>
         <li>Choose <strong>Approve the sheet</strong>, then export it again. The page keeps each approval with its date and the sheet of that day.</li>
       </ol>
+      <figure class="shot"><img src="assets/page-review.webp" alt="The page in Review: two edges the program doubts, and the times of each step" loading="lazy" width="1280" height="1160"><figcaption>Review stops at the edges that the program doubts.</figcaption></figure>
+    </section>
+
+    <section id="rate">
+      <h2>Rate and approve</h2>
+      <p>The program measures seconds. What they mean, only an engineer can say. <strong>Rating and allowance</strong> asks for it once for each step, and the study keeps who entered it and when.</p>
+      <ul>
+        <li><strong>Rating:</strong> 100% is normal pace, and 110% means that the person was faster than normal. Each video can have its own, when two people work at a different pace.</li>
+        <li><strong>Allowance:</strong> one number, or its parts: personal needs, fatigue, delays and anything else.</li>
+        <li><strong>Who does it:</strong> by hand, walking, waiting or a machine. A machine gets no rating.</li>
+        <li><strong>How often:</strong> an optional step counts with its share. Work that comes once in many pieces, such as changing a box, can be added.</li>
+        <li><strong>Value:</strong> adds value, needed, or waste. The sheet shows the shares.</li>
+      </ul>
+      <figure class="shot"><img src="assets/page-rating.webp" alt="The table for rating and allowance, one row for each step" loading="lazy" width="980" height="1044"><figcaption>One row for each step.</figcaption></figure>
+      <p>Then <strong>Approve the sheet</strong>. If a label, a step or a rating changes later, the sheet is a draft again, and the old approval stays on the list with the reason. A second person can press <strong>Checked by a second person</strong>, and a PIN can be asked before anybody approves.</p>
     </section>
 
     <section id="results">
@@ -166,7 +189,37 @@ stepclock sheet your_job --out data/runs/study.pdf</code></pre></div>
         <li><strong>Line.</strong> Put jobs side by side as stations. Enter the takt, or the pieces you need in a shift. Then try a step at another station. Nobody measured it there, so the sheet says so.</li>
         <li><strong>Settings.</strong> Your company name, a logo, the paper, and an Excel form of your own that Stepclock fills in.</li>
       </ul>
+      <figure class="shot"><img src="assets/page-results.webp" alt="Results: the standard time of each step with its range" loading="lazy" width="490" height="826"><figcaption>The standard time of each step with its range. Amber rows need more repeats.</figcaption></figure>
+      <figure class="shot"><img src="assets/page-line.webp" alt="A line of three stations against the takt" loading="lazy" width="964" height="909"><figcaption>Two stations against a takt of 9 seconds.</figcaption></figure>
+      <figure class="shot"><img src="assets/page-sheet.webp" alt="The first page of the printed sheet, with the steps, their times and the range" loading="lazy" width="745" height="1053"><figcaption>The first page of the printed sheet. This one is made up, so it is a draft.</figcaption></figure>
+      <p>Here are both files of the made-up study: <a href="examples/made-up-study.xlsx">the Excel file</a> and <a href="examples/made-up-study.pdf">the PDF</a>.</p>
       <p>Each sheet carries a mark of ten letters at the foot. <code>stepclock find</code> with that mark tells which labels, steps and ratings it stands for. <a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/FILES.md">Files for other programs</a> lists every name in the CSV and JSON files.</p>
+    </section>
+
+    <section id="others">
+      <h2>With other people</h2>
+      <p>A study belongs to one computer. Under <strong>Results</strong>, <strong>Take along and work with others</strong> makes files that travel.</p>
+      <ul>
+        <li><strong>To another computer:</strong> <strong>Pack the whole study</strong> writes one zip file with a checksum for each part. On the other computer, open it under <strong>Open a packed study or a task</strong>.</li>
+        <li><strong>To a second person:</strong> the task holds one video and the steps, and none of your labels. They label the exam repeats and send back a small file, which you bring in at the same place.</li>
+        <li><strong>To any other program:</strong> <strong>All entries as CSV</strong> writes the whole study as tables with a description.</li>
+      </ul>
+      <div class="code"><pre tabindex="0"><code>stepclock pack study.zip
+stepclock unpack study.zip D:\study
+stepclock task your_job 1 --out task.zip
+stepclock answers your_job --out answers.json
+stepclock take-answers answers.json
+stepclock tables D:\tables</code></pre></div>
+      <p>A packed study shows the people in it. Give it only to those who may see the videos.</p>
+    </section>
+
+    <section id="languages">
+      <h2>Languages and models</h2>
+      <p>Choose the language at the top of the page: English, German, Spanish, Turkish or Bengali. The sheets follow it. For the command line, add <code>--language de</code> to <code>stepclock sheet</code>. A machine made the four translations, and the program says so until a native speaker has checked them.</p>
+      <p><strong>Two video models.</strong> The usual one, <code>vitl</code>, is V-JEPA 2.1. Meta publishes no terms for its files. If you sell work that was made with it, ask Meta first, or use the older V-JEPA 2, whose file is under the MIT licence:</p>
+      <div class="code"><pre tabindex="0"><code>stepclock weights --encoder vitl2
+stepclock app --encoder vitl2 --open</code></pre></div>
+      <p>The features of one model are never mixed with those of the other. After a change the program makes them again, and your labels stay. Which model is more accurate on real work is not known yet.</p>
     </section>
 
     <section id="keys">
@@ -205,6 +258,23 @@ stepclock forget C-001     # deletes the videos of this consent number and their
       <p><code>forget</code> deletes the labels, the features, the contact sheets and every model that learned from these videos too. It cannot reach original recordings, copies you never added, other folders or sheets you exported. Keep track of those yourself.</p>
     </section>
 
+    <section id="phone">
+      <h2>If the phone cannot connect</h2>
+      <p>Go through this list from the top. The first two are the reason most of the time.</p>
+      <ol>
+        <li><strong>The page does not open at all:</strong> the phone is in another network. Switch off mobile data on the phone, and look at the name of the Wi-Fi on both.</li>
+        <li><strong>Same Wi-Fi, and it still does not open:</strong> it is a guest network, or one in a firm that keeps devices apart. Use the hotspot of the phone and connect the laptop to it.</li>
+        <li><strong>Windows asked about the firewall</strong> and somebody pressed <strong>Cancel</strong>: open <strong>Windows Security → Firewall → Allow an app</strong> and tick Python for private networks. Do not tick public ones.</li>
+        <li><strong>The laptop runs a VPN:</strong> switch it off while the video is sent.</li>
+        <li><strong>“Your connection is not private”:</strong> that is expected. The laptop made its certificate a moment ago. Compare the address and the fingerprint with those on the laptop, then go on. In Safari, choose <strong>Show Details</strong>, and in Chrome <strong>Advanced</strong>.</li>
+        <li><strong>“Scan the picture on the laptop again”:</strong> the address belongs to an earlier start. Point the camera at the picture that is on the screen now.</li>
+        <li><strong>“This laptop is in no network”:</strong> connect the laptop to Wi-Fi, also when it has a cable.</li>
+        <li><strong>“The laptop does not answer”</strong> in the middle: the phone lost the Wi-Fi or the laptop went to sleep. Keep the page open. It goes on where it stopped.</li>
+        <li><strong>The picture is gone:</strong> it turns itself off after 30 minutes without use. Press <strong>Allow it for now</strong> again.</li>
+      </ol>
+      <p>Nothing helps? Use a cable, or copy the file to a USB stick, and choose it under <strong>Add a video</strong>.</p>
+    </section>
+
     <section id="trouble">
       <h2>If something fails</h2>
       <ul>
@@ -218,6 +288,7 @@ stepclock forget C-001     # deletes the videos of this consent number and their
         <li><strong>Does not fit into the memory of the GPU:</strong> use a smaller <code>--batch</code>. The program starts with 8.</li>
         <li><strong>It stopped at night:</strong> run <code>stepclock features</code> again. Finished parts are kept.</li>
       </ul>
+      <figure class="shot"><img src="assets/page-computer.webp" alt="This computer: what is ready and what is missing, with buttons that get it" loading="lazy" width="735" height="451"><figcaption>This computer lists what is missing, with a button that gets it.</figcaption></figure>
       <p>Still stuck? <a href="https://github.com/Rameshwor34/stepclock/issues">Open an issue on GitHub</a>. Never attach footage of people.</p>
     </section>
 
@@ -243,7 +314,7 @@ stepclock forget C-001     # deletes the videos of this consent number and their
   <div class="inner">
     <div><p><strong>Stepclock</strong> is built by <a href="https://github.com/Rameshwor34">Rameshwor Poudel</a>.</p>
       <p class="note">Stepclock is under the <a href="https://github.com/Rameshwor34/stepclock/blob/main/LICENSE.md">PolyForm Noncommercial License</a>: free for research and other noncommercial use. Companies need a paid licence. This site sets no cookies and has no trackers.</p></div>
-    <ul><li><a href="index.html">First page</a></li><li><a href="https://github.com/Rameshwor34/stepclock">Code on GitHub</a></li></ul>
+    <ul><li><a href="index.html">First page</a></li><li><a href="answers.html">Questions and answers</a></li><li><a href="limits.html">Known limits</a></li><li><a href="privacy.html">Privacy and who runs this</a></li><li><a href="https://github.com/Rameshwor34/stepclock">Code on GitHub</a></li></ul>
     <ul><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ARCHITECTURE.md">Architecture</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/ROADMAP.md">Roadmap</a></li><li><a href="https://github.com/Rameshwor34/stepclock/blob/main/CHANGELOG.md">What is new</a></li></ul>
   </div>
 </footer>

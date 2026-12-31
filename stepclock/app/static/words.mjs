@@ -34,6 +34,7 @@ export async function useLanguage() {
     remember(language);             // the server reads it too, for its messages and the sheets
     ({ texts, one = {}, comma } = await (await fetch(`/words/${language}`)).json());
     document.documentElement.lang = language;
+    document.documentElement.dir = ["ar", "fa", "he", "ur"].includes(language) ? "rtl" : "ltr";
     translatePage(document.documentElement);
     return all;
   } catch {

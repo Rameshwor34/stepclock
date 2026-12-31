@@ -166,14 +166,14 @@ def test_the_formulas_in_excel_give_the_same(tmp_path, every, tested):
     steps = step_statistics(SHEET, repeats(times), errors, p)
     for n, s in enumerate(steps, head + 1):
         assert ws.cell(n, col["Standard time, s"]).value == pytest.approx(s["standard"])
-        assert ws.cell(n, col["Within, ± s"]).value == pytest.approx(
+        assert ws.cell(n, col["Known within, ± s"]).value == pytest.approx(
             s["range"], rel=1e-4)       # Excel has its own table of t
         assert ws.cell(n, col["Per repeat"]).value == pytest.approx(s["per"])
     total = whole_repeat(SHEET, repeats(times), errors, p)
     named = {ws.cell(r, 2).value: r for r in range(head, head + 20)}
     at = col["Standard time, s"]
     assert ws.cell(named["Whole repeat"], at).value == pytest.approx(total["standard"])
-    assert ws.cell(named["Whole repeat"], col["Within, ± s"]).value == pytest.approx(
+    assert ws.cell(named["Whole repeat"], col["Known within, ± s"]).value == pytest.approx(
         total["range"], rel=1e-4)
     assert ws.cell(named["Standard minutes per piece"], at).value == pytest.approx(
         total["minutes_per_piece"])

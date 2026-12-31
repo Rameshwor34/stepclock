@@ -4,6 +4,11 @@ python scripts/words.py             what is missing or no longer used
 python scripts/words.py --write     bring the files in languages/ up to date. New texts get ""
 python scripts/words.py --check de "Name of the native speaker" [text ...]
                                     move texts to the checked ones. Without a text: all of them
+python scripts/words.py --sheet de check.xlsx
+                                    an Excel file for the native speaker: each text, where it
+                                    stands, what a short one means, and room for a better one
+python scripts/words.py --read de "Name of the native speaker" check.xlsx
+                                    take the file back. Rows with an x or a better text are checked
 """
 import argparse
 import ast
@@ -20,6 +25,12 @@ PAGES = ("index.html", "phone.html")
 # Words that are the same everywhere, and examples of what to type.
 NAMES = {"Stepclock", "pack_shirt", "raw/video.mp4"}
 SHOWN = ("placeholder", "title", "aria-label", "alt")
+# What a short text means, because "Line" alone could be a line of text or a line in a factory.
+NOTES = json.loads((ROOT / "scripts/notes.json").read_text(encoding="utf-8"))
+WHERE = {"app/pdf.py": "printed sheet", "app/export.py": "Excel file", "cli.py": "command",
+         "app/static/phone.html": "page on the phone", "app/static/phone.mjs": "page on the phone",
+         "app/static/index.html": "page"}
+HEAD = ["Text", "Where", "What it means", "Now", "Right? Write x", "Better"]
 EMPTY = {"input", "img", "br", "meta", "link", "hr"}
 
 
@@ -133,13 +144,70 @@ def compare(file: dict, keys) -> dict[str, list[str]]:
             "twice": sorted(file["machine"].keys() & file["checked"].keys())}
 
 
+def where(files: list[str]) -> str:
+    return ", ".join(sorted({WHERE.get(f, "page" if f.startswith("app/static") else "message")
+                             for f in files}))
+
+
+def to_sheet(language: str, keys: dict[str, list[str]], out):
+    """The file that a native speaker fills in. What nobody has checked comes first."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    f = json.loads((PACKAGE / f"languages/{language}.json").read_text(encoding="utf-8"))
+    book = Workbook()
+    page = book.active
+    page.title = language
+    page.append(["Compare each text with the one beside it. Write x when it is right, or write a "
+                 "better one. Leave {names} and {0} in braces as they are; you may move them."])
+    page.append(HEAD)
+    for k in sorted(keys, key=lambda k: (k in f["checked"], where(keys[k]), k)):
+        page.append([k, where(keys[k]), NOTES.get(k, ""), f["checked"].get(k, f["machine"].get(k)),
+                     "x" if k in f["checked"] else "", ""])
+    for column, width in zip("ABCDEF", (60, 16, 40, 60, 10, 60)):
+        page.column_dimensions[column].width = width
+    for row in page.iter_rows(min_row=2):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            cell.data_type = "s" if cell.value else cell.data_type      # a text may start with =
+    for cell in page[2]:
+        cell.font = Font(bold=True)
+    page.freeze_panes = "A3"
+    book.save(out)
+
+
+def from_sheet(f: dict, keys, file) -> tuple[int, list[str]]:
+    """(texts that are checked now, what has to be written again)."""
+    from openpyxl import load_workbook
+    n, wrong = 0, []
+    for k, _, _, now, right, better, *_ in load_workbook(file).active.iter_rows(
+            min_row=3, min_col=1, max_col=6, values_only=True):
+        text = str(better or "").strip() or (str(now or "") if str(right or "").strip() else "")
+        if not text:
+            continue
+        if k not in keys:
+            wrong.append(f"no longer in the program: {k}")
+        elif gaps(text) != gaps(k):
+            wrong.append(f"other names in braces: {k}")
+        else:
+            f["machine"].pop(k, None)
+            f["checked"][k] = text
+            n += 1
+    return n, wrong
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--write", action="store_true")
     p.add_argument("--check", nargs="+", metavar="LANGUAGE WHO TEXT")
+    p.add_argument("--sheet", nargs=2, metavar=("LANGUAGE", "FILE"))
+    p.add_argument("--read", nargs=3, metavar=("LANGUAGE", "WHO", "FILE"))
     a = p.parse_args(argv)
     keys, wrong = everything()
+    if a.sheet:
+        to_sheet(a.sheet[0], keys, a.sheet[1])
+        print(f"{a.sheet[1]} is ready for the native speaker")
+        return 0
     bad = len(wrong)
     for w in wrong:
         print("not one plain text:", w)
@@ -149,10 +217,14 @@ def main(argv=None) -> int:
             who, only = a.check[1], a.check[2:] or list(f["machine"])
             f["checked"] |= {k: f["machine"].pop(k) for k in only}
             f["checked_by"] = sorted({*f["checked_by"], who})
+        if a.read and a.read[0] == path.stem:
+            n, again = from_sheet(f, keys, a.read[2])
+            f["checked_by"] = sorted({*f["checked_by"], a.read[1]})
+            print(f"{n} texts are checked by {a.read[1]}", *again, sep="\n")
         if a.write:
             f["checked"] = {k: v for k, v in f["checked"].items() if k in keys}
             f["machine"] = {k: f["machine"].get(k, "") for k in keys if k not in f["checked"]}
-        if a.write or a.check:
+        if a.write or a.check or a.read:
             path.write_text(json.dumps(f, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         for what, texts in compare(f, keys).items():
             bad += len(texts)

@@ -79,7 +79,7 @@ def test_a_picture_with_an_odd_size_is_made_even_and_gets_an_honest_name(web, wo
 
 # ---- a part, a place, a clock ----
 def test_a_part_an_area_and_a_clock_go_into_the_copy_and_into_the_method(web, work, ffmpeg_video):
-    clip = ffmpeg_video("long.mp4", seconds=6, size="640x480")
+    clip = ffmpeg_video("six.mp4", seconds=6, size="640x480")
     row = send(web, clip, start=1, end=4, area="25,0,50,100", clock=.5, clock_day="2026-12-01")
     p = probe(work.raw / row["name"])
     assert (p.width, p.height) == (320, 480) and p.seconds == pytest.approx(1.5, abs=.05)
@@ -105,16 +105,16 @@ def test_a_plan_that_cannot_work_is_refused_before_the_copy_begins(web, work, wr
 
 
 def test_a_part_behind_the_end_says_how_long_the_recording_is(web, ffmpeg_video):
-    row = send(web, ffmpeg_video("long.mp4", seconds=6, size="640x480"), start=60)
+    row = send(web, ffmpeg_video("six.mp4", seconds=6, size="640x480"), start=60)
     assert row["state"] == "failed" and "only 6 seconds" in row["tell"]
 
 
 def test_two_parts_of_one_video_are_two_copies_and_the_same_part_is_one(web, ffmpeg_video):
-    clip = ffmpeg_video("long.mp4", seconds=6, size="640x480")
-    assert send(web, clip, end=2)["name"] == "long.blurred.mp4"
-    assert web.post("/files", params={"name": "long.mp4", "start": 2}, content=clip.read_bytes()
-                    ).json()["name"] == "long-2.blurred.mp4"
-    r = web.post("/files", params={"name": "long.mp4", "end": 2}, content=clip.read_bytes())
+    clip = ffmpeg_video("six.mp4", seconds=6, size="640x480")
+    assert send(web, clip, end=2)["name"] == "six.blurred.mp4"
+    assert web.post("/files", params={"name": "six.mp4", "start": 2}, content=clip.read_bytes()
+                    ).json()["name"] == "six-2.blurred.mp4"
+    r = web.post("/files", params={"name": "six.mp4", "end": 2}, content=clip.read_bytes())
     assert r.status_code == 400 and "already" in r.json()["detail"]
 
 

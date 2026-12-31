@@ -74,10 +74,16 @@
     </ol>
     <div class="bar"><button type="button" id="help-close">Close</button></div>
   </dialog>
+  <section id="looking" class="notice" hidden>
+    <span>You are looking around with the small built-in model. It shows how Stepclock is used, and not how good it is. For real
+      times, get the video model under This computer.</span>
+    <button type="button" id="looking-end">Use the video model now</button>
+  </section>
   <section id="tour" class="notice" aria-labelledby="tour-title" hidden>
     <strong id="tour-title">First steps</strong>
     <ol id="tour-steps" class="checks"></ol>
     <div class="bar"><button type="button" id="tour-try">Try it with a made-up video</button>
+      <button type="button" id="tour-score" hidden>How close are my labels?</button>
       <button type="button" id="tour-close">I know my way</button></div>
   </section>
   <dialog id="preview-dialog" aria-labelledby="preview-title">
@@ -133,13 +139,13 @@
         <button type="button" id="copy-back">One second back</button>
         <button type="button" id="copy-next">One second on</button>
         <button type="button" id="copy-run">Show them all, three a second</button>
+        <button type="button" id="copy-play">Play or stop it</button>
         <button type="button" id="copy-bare">Next second without a hidden face</button>
       </div>
     </div>
     <fieldset>
       <legend>I looked for all of this, and nothing of it can be recognized</legend>
       <div id="copy-look"></div>
-        <button type="button" id="copy-play">Play or stop it</button>
     </fieldset>
     <p id="copy-said" class="question" role="status"></p>
     <p class="hint">If something shows that must not, take a smaller area, or cover the place with the command
@@ -437,6 +443,7 @@
       <details open>
         <summary id="totals">Study totals</summary>
         <div class="scroll" tabindex="0" role="region" aria-label="Table"><table id="stats"></table></div>
+        <p id="spent" class="hint"></p>
         <p id="untested" class="hint" hidden></p>
         <p id="planning"></p>
         <p id="advice"></p>
@@ -540,6 +547,31 @@
         <p id="line-said"></p>
         <div id="line-chart"></div>
         <p class="hint">Move a step to another station to try it. Nobody measured it there, so film it once it is real.</p>
+      </details>
+      <details id="share">
+        <summary>Take along and work with others</summary>
+        <div class="bar">
+          <button type="button" id="pack">Pack the whole study</button>
+          <label class="check"><input id="pack-videos" type="checkbox" checked> With the videos of the workers</label>
+          <a class="button" href="/tables.zip" download>All entries as CSV</a>
+          <span id="pack-far" class="hint" role="status"></span>
+        </div>
+        <p class="hint">One zip file, in which each file has a checksum. It opens on another computer with everything but the
+          features, which that computer makes again. Give it only to people who may see the videos.</p>
+        <h3>A second person labels on another computer</h3>
+        <ol>
+          <li>Send them the task for the video and the job that are chosen above: <a id="task" class="button" download>Task for a second person</a>
+            It holds the video and the steps, and none of your labels.</li>
+          <li>They open it below, choose second labelling and the split exam, label, and send back:
+            <a id="answers" class="button" download>My answers</a></li>
+          <li><label>Bring their answers in <input id="take-answers" type="file" accept=".json"></label></li>
+        </ol>
+        <h3>Open a packed study or a task</h3>
+        <form id="unpack-form" class="bar">
+          <label>Zip file <input name="file" type="file" accept=".zip" required></label>
+          <label>Into an empty folder <input name="folder" size="34" required placeholder="D:\Stepclock-task"></label>
+          <button>Open it</button>
+        </form>
       </details>
       <details id="settings">
         <summary>Settings</summary>

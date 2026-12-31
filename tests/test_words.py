@@ -449,3 +449,38 @@ def test_a_said_text_survives_a_copy():
     said = say("no video {id}", id=3)
     for other in (copy.deepcopy(said), pickle.loads(pickle.dumps(said))):
         assert isinstance(other, Said) and other == said and other.key == said.key
+
+
+def test_a_native_speaker_gets_a_sheet_and_brings_it_back(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(tool, "PACKAGE", tmp_path)
+    (tmp_path / "app/static").mkdir(parents=True)
+    for page in tool.PAGES:
+        (tmp_path / "app/static" / page).write_text("<p>Line</p>")
+    (tmp_path / "a.py").write_text('say("{n} videos")\nsay("=Sum")\nsay("Share")')
+    (tmp_path / "languages").mkdir()
+    file = tmp_path / "languages/de.json"
+    file.write_text(json.dumps({"machine": {"Line": "Zeile", "{n} videos": "{n} Filme",
+                                            "=Sum": "=Summe", "Share": "Teilen"},
+                                "checked": {}, "checked_by": []}))
+    sheet = tmp_path / "de.xlsx"
+    assert tool.main(["--sheet", "de", str(sheet)]) == 0
+    book = openpyxl.load_workbook(sheet)
+    page = book.active
+    rows = {r[0].value: r for r in page.iter_rows(min_row=3)}
+    assert rows["Line"][1].value == "page, page on the phone"
+    assert "production line" in rows["Line"][2].value and rows["Line"][3].value == "Zeile"
+    assert rows["=Sum"][0].data_type == "s", "no formula out of a text"
+    rows["Line"][5].value = "Linie"
+    rows["{n} videos"][4].value = "x"
+    rows["Share"][5].value = "Anteil {x}"
+    book.save(sheet)
+    tool.main(["--read", "de", "N. Speaker", str(sheet)])
+    now = json.loads(file.read_text())
+    assert now["checked"] == {"Line": "Linie", "{n} videos": "{n} Filme"}
+    assert now["checked_by"] == ["N. Speaker"] and set(now["machine"]) == {"=Sum", "Share"}
+    assert "other names in braces: Share" in capsys.readouterr().out
+
+
+def test_notes_belong_to_texts_that_exist():
+    keys, _ = tool.everything()
+    assert not set(tool.NOTES) - set(keys)

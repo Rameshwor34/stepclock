@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Stepclock in your research, please cite it."
+type: software
+title: "Stepclock: time every step of a repeated job from video"
+abstract: "Stepclock times the steps of a repeated manual job from video on one computer. A person labels a few repeats, the program finds the others with a frozen video model and a small step model, and an engineer approves the standard times."
+authors:
+  - family-names: Poudel
+    given-names: Rameshwor
+    affiliation: "National College of Engineering, Tribhuvan University, Nepal"
+version: 0.2.0
+license: PolyForm-Noncommercial-1.0.0
+repository-code: "https://github.com/Rameshwor34/stepclock"
+url: "https://rameshwor34.github.io/stepclock/"
+keywords:
+  - time study
+  - work measurement
+  - temporal action segmentation
+  - industrial engineering
+  - video

@@ -38,7 +38,7 @@ SHEETS = (say("Standard times"), say("Every repeat"), say("Errors in the exam"),
 COLUMNS = [say("Step"), say("Name"), say("Repeats"), say("Mean, s"), say("Median, s"),
            say("Spread, %"), say("Repeats needed"), say("Rating"), say("Allowance"),
            say("Standard time, s"), say("Timed by the program"), say("Constant error, s"),
-           say("Within, ± s"), say("Like the one before"), say("Per repeat"), say("Done by"),
+           say("Known within, ± s"), say("Like the one before"), say("Per repeat"), say("Done by"),
            say("Value"), say("Any worker, ± s"), say("With an unsure rating, ± s"),
            say("Smallest, s"), say("Quarter below, s"), say("Three quarters below, s"),
            say("Largest, s")]
@@ -102,135 +102,167 @@ def step_title(s) -> str:
     return s.label if s.times == 1 else f"{s.label} ({s.times}x)"
 
 
+class _Making:
+    """What every sheet of the file needs. One method fills one sheet."""
+    def __init__(self, sheet: JobSheet, rows, method: dict, approved_by, language):
+        self.sheet, self.method, self.approved_by = sheet, method, approved_by
+        self.language = language
+        self.all_, self.st = cases(rows), study(sheet, rows, method)
+        self.normal = [c for c in self.all_ if c.repeat.kind == "normal"]
+        self.left_out = [c for c in self.all_ if c.repeat.kind != "normal"]
+        st = self.st
+        self.errors, self.practice = st.errors, st.practice
+        about = (st.normal, st.errors, st.practice, st.people, st.videos)
+        self.known, self.total = step_statistics(sheet, *about), whole_repeat(sheet, *about)
+        self.steps = [f"{s.id}. {step_title(s)}, s" for s in sheet.steps]
+        self.last = len(self.normal) + 1
+        self.end = 7 + len(sheet.steps)
+        self.book = Book()
+
+    def w(self, text):
+        return tell(text, self.language)
+
+    def every_repeat(self, two):
+        """Every repeat, the normal ones on top so that the formulas can point at them."""
+        w, steps, sheet = self.w, self.steps, self.sheet
+        _head(two, 1, w([say("Repeat"), say("Kind"), say("Starts at, s"), *steps,
+                         say("Standard time, s"), say("Remark")]),
+              [9, 12, 12] + [16] * (len(steps) + 1) + [40])
+        far = {s["id"]: set(s["unusual"]) for s in self.known}
+        # Leave row 2 empty when there are only excluded repeats.
+        for n, c in enumerate(self.normal + self.left_out, 2 if self.normal else 3):
+            times, kind = c.repeat.step_times(), "setup" if c.setup else c.repeat.kind
+            for k, value in enumerate([c.id, w(KINDS[kind]), round(c.repeat.start, 2),
+                                       *[round(times[s.id], 3) if s.id in times else None
+                                         for s in sheet.steps]], 1):
+                two.cell(n, k, value).number_format = "0.00" if k > 2 else "General"
+                if kind == "normal" and k > 3 and n - 2 in far[k - 3]:
+                    two.cell(n, k).fill = PatternFill("solid", fgColor="FCE8C5")
+                    two.cell(n, k).font = BOLD
+            if remark := self.method.get("remarks", {}).get(c.id):
+                two.cell(n, 5 + len(steps), _safe(remark)).alignment = Alignment(wrap_text=True)
+            if kind == "normal":
+                self.book.put(two, n, 4 + len(steps), _weighed(sheet, n, 3), sum(
+                    round(times.get(s["id"], 0), 3) * s["rating"] * (1 + s["allowance"])
+                    for s in self.known), "0.00")
+        two.freeze_panes = "D2"
+        if any(far.values()):
+            two.cell(self.last + len(self.left_out) + 2, 1, w(say(
+                "Bold and amber: far from the usual time of this step. Look at it once more. It "
+                "is in the mean.")))
+
+    def errors_of_the_exam(self, four):
+        """How far the program was off in each repeat of the exam."""
+        w, steps, errors, offs = self.w, self.steps, self.errors, self.errors["offs"] or []
+        _head(four, 1, w([say("Repeat of the exam"), *steps, say("In the standard time, s")]),
+              [12] + [16] * (len(steps) + 1))
+        for n, o in enumerate(offs, 2):
+            for k, value in enumerate([n - 1, *[round(o[s.id], 3) if s.id in o else None
+                                                for s in self.sheet.steps]], 1):
+                four.cell(n, k, value)
+            self.book.put(four, n, 2 + len(steps), _weighed(self.sheet, n, 1, "K"), sum(
+                round(o.get(s["id"], 0), 3) * s["rating"] * (1 + s["allowance"])
+                * errors["share"].get(s["id"], 0) for s in self.known), "0.000")
+        if not offs:
+            four["A2"] = w(say("Nothing here. {why}", why=errors["why"] or say(
+                "The times were labelled by hand.")))
+
+    def words_above(self, one):
+        w, sheet, practice, errors = self.w, self.sheet, self.practice, self.errors
+        one["A1"] = _safe(" - ".join(x for x in (
+            self.method.get("company"), sheet.job.replace("_", " "),
+            practice.facts.get("number")) if x))
+        one["A1"].font = Font(name="Calibri", bold=True, size=14)
+        one["A3"] = " ".join([w(say("Step sheet version {version}. Times are for the job, not for "
+                                    "a person.", version=sheet.version)),
+                              note(self.language)]).strip()
+        people = set(self.st.people)
+        if people and len(people) < ENOUGH:
+            one["A4"] = w(few_people(len(people)))
+            one["A4"].font = Font(name="Calibri", bold=True, color=BROWN)
+        one["A5"] = " ".join(w([rated(practice), say(
+            "Try others in the blue cells. They stay in this file. Amber means too few repeats "
+            "for a mean within {within:.3g}%.", within=100 * practice.within)]))
+        one["A6"] = " ".join(w([say(
+            "Known within: the true standard time of the people filmed lies in this range with "
+            "{sure:.0f}% confidence, if your rating is right. It is wider when slow repeats come "
+            "in runs, which \"Like the one before\" shows, from 0 to {most:.1f}.",
+            sure=100 * practice.confidence, most=.9),
+            *([say("Not tested: {why}.", why=errors["why"])] if errors["why"] else [])]))
+
+    def approval(self, one):
+        w, end, who = self.w, self.end, self.approved_by
+        one["A2"].font = Font(name="Calibri", bold=True, color=GREEN if who else RED)
+        if who and self.normal:
+            approved = w(say("Approved by {who}", who=who))
+            self.book.put(one, 2, 1, _still_approved(
+                self.known, end, self.practice, self.total, approved, w(say(
+                    "CHANGED AFTER THE APPROVAL. These are not the approved times"))),
+                str(approved))
+            one.conditional_formatting.add("A2", FormulaRule(
+                formula=[f"LEFT($A$2,8)<>LEFT({_quoted(approved)},8)"], font=Font(color=RED)))
+        else:
+            one["A2"] = w(say("DRAFT. No person has approved these times"))
+        if checked := self.method.get("checked_by"):
+            one["C2"] = w(say("Checked by {who}", who=checked))
+            one["C2"].font = Font(name="Calibri", bold=True, color=GREEN)
+
+    def times(self, one):
+        """The first sheet: the times."""
+        w, end, practice, total, sheet = (self.w, self.end, self.practice, self.total, self.sheet)
+        self.words_above(one)
+        more, tested = _more_columns(sheet, practice), len(self.errors["offs"] or [])
+        _head(one, 7, w(COLUMNS + [name for name, _ in more]), WIDTHS + [12] * len(more))
+        for k, text in MEANING.items():
+            one.cell(7, k).comment = Comment(str(w(text)), "Stepclock", height=120, width=280)
+        for n, (s, k) in enumerate(zip(sheet.steps, self.known), 8):
+            _step_row(self.book, one, n, s, k, self.st, w, self.last, more)
+        _total_row(self.book, one, end, self.st, total, w, self.last, tested, more)
+        row = _planning(self.book, one, end + 1, practice, self.known, total, self.language)
+        self.approval(one)
+        one.conditional_formatting.add(f"A8:N{end}", FormulaRule(
+            formula=["AND(ISNUMBER($G8),$C8<$G8)"], fill=AMBER))
+        if self.left_out:
+            row += 1
+            one.cell(row, 1, w(say("{n} odd or unfinished repeats are not in the means. They are "
+                                   "at the bottom of the second sheet.", n=len(self.left_out))))
+        if total["needed"]:
+            row += 1
+            enough = total["needed"] <= len(self.normal)
+            one.cell(row, 1, w(whole_advice(total, len(self.normal), practice))).font = Font(
+                name="Calibri", bold=True, color=GREEN if enough else BROWN)
+        one.freeze_panes = "C8"
+        _lists(one, end, w)
+
+    def method_of_the_study(self, three):
+        """How the numbers came about."""
+        w = self.w
+        facts = w(method_facts(self.sheet, self.method, self.approved_by, self.all_))
+        _head(three, 1, w([say("What"), say("Value")]), [36, 80])
+        for n, (a, b) in enumerate(facts, 2):
+            three.cell(n, 1, a)
+            three.cell(n, 2, _safe(b)).alignment = Alignment(wrap_text=True)
+
+
 def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
              language="en") -> Book:
     """rows: [(repeat number, Repeat, worker code, video)]. The worker code only counts people, and
     the video only tells which repeats were neighbours. Neither is written into the file."""
-    def w(text):
-        return tell(text, language)
-    all_, st = cases(rows), study(sheet, rows, method)
-    normal = [c for c in all_ if c.repeat.kind == "normal"]
-    left_out = [c for c in all_ if c.repeat.kind != "normal"]
-    people, errors, practice = set(st.people), st.errors, st.practice
-    known = step_statistics(sheet, st.normal, errors, practice, st.people, st.videos)
-    total = whole_repeat(sheet, st.normal, errors, practice, st.people, st.videos)
-    book = Book()
-    one = book.active
-    two, four, three, five = (book.create_sheet(str(n)) for n in (SHEETS[1], *SHEETS[2:5]))
+    m = _Making(sheet, rows, method, approved_by, language)
+    one = m.book.active
     one.title = str(SHEETS[0])
-
-    # ---- sheet 2: every repeat, the normal ones on top so that the formulas can point at them ----
-    steps = [f"{s.id}. {step_title(s)}, s" for s in sheet.steps]
-    _head(two, 1, w([say("Repeat"), say("Kind"), say("Starts at, s"), *steps,
-                     say("Standard time, s"), say("Remark")]),
-          [9, 12, 12] + [16] * (len(steps) + 1) + [40])
-    far = {s["id"]: set(s["unusual"]) for s in known}
-    # Leave row 2 empty when there are only excluded repeats.
-    for n, c in enumerate(normal + left_out, 2 if normal else 3):
-        times, kind = c.repeat.step_times(), "setup" if c.setup else c.repeat.kind
-        for k, value in enumerate([c.id, w(KINDS[kind]), round(c.repeat.start, 2),
-                                   *[round(times[s.id], 3) if s.id in times else None
-                                     for s in sheet.steps]], 1):
-            two.cell(n, k, value).number_format = "0.00" if k > 2 else "General"
-            if kind == "normal" and k > 3 and n - 2 in far[k - 3]:
-                two.cell(n, k).fill = PatternFill("solid", fgColor="FCE8C5")
-                two.cell(n, k).font = BOLD
-        if remark := method.get("remarks", {}).get(c.id):
-            two.cell(n, 5 + len(steps), _safe(remark)).alignment = Alignment(wrap_text=True)
-        if kind == "normal":
-            book.put(two, n, 4 + len(steps), _weighed(sheet, n, 3), sum(
-                round(times.get(s["id"], 0), 3) * s["rating"] * (1 + s["allowance"])
-                for s in known), "0.00")
-    two.freeze_panes = "D2"
-    last = len(normal) + 1
-    if any(far.values()):
-        two.cell(last + len(left_out) + 2, 1, w(say(
-            "Bold and amber: far from the usual time of this step. Look at it once more. It is in "
-            "the mean.")))
-
-    # ---- sheet 3: how far the program was off in each repeat of the exam ----
-    offs = errors["offs"] or []
-    _head(four, 1, w([say("Repeat of the exam"), *steps, say("In the standard time, s")]),
-          [12] + [16] * (len(steps) + 1))
-    for n, o in enumerate(offs, 2):
-        for k, value in enumerate([n - 1, *[round(o[s.id], 3) if s.id in o else None
-                                             for s in sheet.steps]], 1):
-            four.cell(n, k, value)
-        book.put(four, n, 2 + len(steps), _weighed(sheet, n, 1, "K"), sum(
-            round(o.get(s["id"], 0), 3) * s["rating"] * (1 + s["allowance"])
-            * errors["share"].get(s["id"], 0) for s in known), "0.000")
-    if not offs:
-        four["A2"] = w(say("Nothing here. {why}", why=errors["why"] or say(
-            "The times were labelled by hand.")))
-
-    # ---- sheet 1: the times ----
-    one["A1"] = _safe(" - ".join(x for x in (method.get("company"), sheet.job.replace("_", " "),
-                                             practice.facts.get("number")) if x))
-    one["A1"].font = Font(name="Calibri", bold=True, size=14)
-    one["A3"] = " ".join([w(say("Step sheet version {version}. Times are for the job, not for a "
-                                "person.", version=sheet.version)), note(language)]).strip()
-    if people and len(people) < ENOUGH:
-        one["A4"] = w(few_people(len(people)))
-        one["A4"].font = Font(name="Calibri", bold=True, color=BROWN)
-    one["A5"] = " ".join(w([rated(practice), say(
-        "Try others in the blue cells. They stay in this file. Amber means too few repeats for a "
-        "mean within {within:.3g}%.", within=100 * practice.within)]))
-    one["A6"] = " ".join(w([say(
-        "Within: the true standard time of the people filmed lies in this range with {sure:.0f}% "
-        "confidence, if your rating is right. It is wider when slow repeats come in runs, which "
-        "\"Like the one before\" shows, from 0 to {most:.1f}.", sure=100 * practice.confidence,
-        most=.9), *([say("Not tested: {why}.", why=errors["why"])] if errors["why"] else [])]))
-    more = _more_columns(sheet, practice)
-    _head(one, 7, w(COLUMNS + [name for name, _ in more]), WIDTHS + [12] * len(more))
-    for k, text in MEANING.items():
-        one.cell(7, k).comment = Comment(str(w(text)), "Stepclock", height=120, width=280)
-    end = 7 + len(sheet.steps)
-    for n, (s, k) in enumerate(zip(sheet.steps, known), 8):
-        _step_row(book, one, n, s, k, st, w, last, more)
-    _total_row(book, one, end, st, total, w, last, len(offs), more)
-    row = _planning(book, one, end + 1, practice, known, total, language)
-    one["A2"].font = Font(name="Calibri", bold=True, color=GREEN if approved_by else RED)
-    if approved_by and normal:
-        book.put(one, 2, 1, _still_approved(known, end, practice, total, w(say(
-            "Approved by {who}", who=approved_by)), w(say(
-                "CHANGED AFTER THE APPROVAL. These are not the approved times"))),
-                 str(w(say("Approved by {who}", who=approved_by))))
-        one.conditional_formatting.add("A2", FormulaRule(
-            formula=[f"LEFT($A$2,8)<>LEFT({_quoted(w(say('Approved by {who}', who=approved_by)))}"
-                     ",8)"], font=Font(color=RED)))
-    else:
-        one["A2"] = w(say("DRAFT. No person has approved these times"))
-    if checked := method.get("checked_by"):
-        one["C2"] = w(say("Checked by {who}", who=checked))
-        one["C2"].font = Font(name="Calibri", bold=True, color=GREEN)
-    one.conditional_formatting.add(f"A8:N{end}", FormulaRule(
-        formula=["AND(ISNUMBER($G8),$C8<$G8)"], fill=AMBER))
-    if left_out:
-        row += 1
-        one.cell(row, 1, w(say("{n} odd or unfinished repeats are not in the means. They are "
-                               "at the bottom of the second sheet.", n=len(left_out))))
-    if total["needed"]:
-        row += 1
-        enough = total["needed"] <= len(normal)
-        one.cell(row, 1, w(whole_advice(total, len(normal), practice))).font = Font(
-            name="Calibri", bold=True, color=GREEN if enough else BROWN)
-    one.freeze_panes = "C8"
-    _lists(one, end, w)
-
-    # ---- sheet 4: how the numbers came about ----
-    facts = w(method_facts(sheet, method, approved_by, all_))
-    _head(three, 1, w([say("What"), say("Value")]), [36, 80])
-    for n, (a, b) in enumerate(facts, 2):
-        three.cell(n, 1, a)
-        three.cell(n, 2, _safe(b)).alignment = Alignment(wrap_text=True)
-
-    _charts(five, two, sheet, last, w)
-    if normal:
-        _combination(book, book.create_sheet(str(SHEETS[5])), sheet, known, practice,
-                     method.get("takt"), w)
-    _finish(book, end, method, w, sheet)
-    _rename(book, language)
-    return book
+    two, four, three, five = (m.book.create_sheet(str(n)) for n in (SHEETS[1], *SHEETS[2:5]))
+    m.every_repeat(two)
+    m.errors_of_the_exam(four)
+    m.times(one)
+    m.method_of_the_study(three)
+    _charts(five, two, sheet, m.last, m.w)
+    if m.normal:
+        _combination(m.book, m.book.create_sheet(str(SHEETS[5])), sheet, m.known, m.practice,
+                     method.get("takt"), m.w)
+    _finish(m.book, m.end, method, m.w, sheet)
+    _rename(m.book, language)
+    return m.book
 
 
 def whole_advice(total, n: int, practice) -> Said:

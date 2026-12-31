@@ -11,7 +11,7 @@ header, .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: cente
 header { padding: 10px 18px; border-bottom: 1px solid var(--line); }
 header strong { font-size: 17px; }
 nav { display: flex; }
-nav button { border-radius: 0; margin-left: -1px; }
+nav button { border-radius: 0; margin-inline-start: -1px; }
 main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr); gap: 20px;
   padding: 0 18px 18px; }
 @media (max-width: 900px) {
@@ -26,7 +26,7 @@ main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(330px, 1fr)
 footer { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 10px 18px;
   border-top: 1px solid var(--line); color: var(--soft); }
 #version { overflow-wrap: anywhere; }
-.notice { margin: 8px 18px 0; padding: 8px 12px; border-left: 3px solid var(--doubt); background: var(--panel); }
+.notice { margin: 8px 18px 0; padding: 8px 12px; border-inline-start: 3px solid var(--doubt); background: var(--panel); }
 section { display: grid; gap: 12px; align-content: start; min-width: 0; }
 #frame { overflow: hidden; border-radius: 6px; }
 video { display: block; width: 100%; max-height: 62vh; background: #000; }
@@ -51,7 +51,7 @@ kbd { font: 12px ui-monospace, Consolas, monospace; color: var(--soft); backgrou
   z-index: 3; background: var(--ground); }
 #message:empty { position: static; }
 #messages { margin: 0 18px 8px; color: var(--soft); }
-#messages-list { margin: 4px 0; padding-left: 20px; }
+#messages-list { margin: 4px 0; padding-inline-start: 20px; }
 #time, td { font-variant-numeric: tabular-nums; }
 #time { font-size: 19px; min-width: 5.2em; }
 #strip, #whole { position: relative; background: var(--panel); border-radius: 5px; overflow: hidden;
@@ -75,13 +75,13 @@ kbd { font: 12px ui-monospace, Consolas, monospace; color: var(--soft); backgrou
 #strip > i { left: 50%; }
 #starts, #now { margin: 0; }
 #steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
-#steps button { width: 100%; text-align: left; display: grid; gap: 0 9px;
+#steps button { width: 100%; text-align: start; display: grid; gap: 0 9px;
   grid-template-columns: auto 1fr auto; }
 #steps small { grid-column: 2; color: var(--soft); }
 #steps .next { border-color: var(--main); box-shadow: inset 3px 0 var(--main); }
 .scroll { overflow: auto; max-height: 45vh; }
 table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line);
+th, td { text-align: start; padding: 4px 8px; border-bottom: 1px solid var(--line);
   white-space: nowrap; }
 th { color: var(--soft); font-weight: 500; position: sticky; top: 0; background: var(--ground); }
 tbody tr:hover, tr.current { background: var(--panel); }
@@ -100,7 +100,7 @@ td button { padding: 2px 7px; }
 .question:empty { display: none; }
 #review-side details { min-width: 0; }
 #review-side summary { cursor: pointer; color: var(--main); font-weight: 600; }
-#stats td:not(:first-child) { text-align: right; }
+#stats td:not(:first-child) { text-align: end; }
 #stats tr.short { background: color-mix(in srgb, var(--doubt) 13%, var(--ground)); }
 dialog { width: min(700px, 94vw); max-height: 90vh; color: var(--ink); background: var(--ground);
   border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
@@ -137,13 +137,13 @@ dialog::backdrop { background: #0c211c70; }
 #planning:empty { display: none; }
 #rated.question { display: inline; }
 .checks { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
-.checks li { padding-left: 18px; position: relative; }
-.checks li::before { content: "\25CB"; position: absolute; left: 0; color: var(--doubt); }
+.checks li { padding-inline-start: 18px; position: relative; }
+.checks li::before { content: "\25CB"; position: absolute; inset-inline-start: 0; color: var(--doubt); }
 .checks li.ok::before { content: "\2713"; color: var(--main); }
 #again { margin: 0 0 8px; }
-#look { margin: 12px 0; padding: 10px 14px; background: var(--panel); border-left: 3px solid var(--doubt); border-radius: 5px; }
+#look { margin: 12px 0; padding: 10px 14px; background: var(--panel); border-inline-start: 3px solid var(--doubt); border-radius: 5px; }
 #look h2 { margin: 0; font-size: 1rem; }
-#places { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+#places { margin: 8px 0 0; padding-inline-start: 20px; display: grid; gap: 8px; }
 #report { overflow: auto; max-height: 60vh; padding: 10px; background: var(--panel); border-radius: 5px; }
 #report th { background: var(--panel); }
 #open-repeat { padding: 12px 14px; background: var(--panel); border-radius: 6px; grid-column: 1 / -1; }
@@ -158,7 +158,7 @@ dialog::backdrop { background: #0c211c70; }
 #results-side form, #settings { display: grid; gap: 10px; justify-items: start; }
 #results-side summary { cursor: pointer; color: var(--main); font-weight: 600; margin-bottom: 8px; }
 #compare-form { grid-auto-flow: column; justify-content: start; align-items: center; }
-#compared td:not(:first-child) { text-align: right; }
+#compared td:not(:first-child) { text-align: end; }
 #line-stations input[type="number"] { width: 5.5em; }
 .steps-here { display: flex; flex-wrap: wrap; gap: 4px; white-space: normal; }
 .chart { display: block; width: 100%; max-width: 900px; height: auto; font: 12px system-ui, sans-serif; margin: 8px 0; }
@@ -177,7 +177,7 @@ dialog::backdrop { background: #0c211c70; }
 #curves { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 #curves figure { margin: 0; }
 #curves figcaption { font-size: 12px; color: var(--soft); }
-#hints { margin: 6px 0; padding-left: 18px; }
+#hints { margin: 6px 0; padding-inline-start: 18px; }
 #advice { margin: 4px 0; }
 #terms { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; }
 #terms dt { font-weight: 600; }
@@ -194,7 +194,7 @@ dialog::backdrop { background: #0c211c70; }
 #waiting li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #waiting small { flex-basis: 100%; }
 #phone { margin-top: 10px; }
-#phone ol { padding-left: 20px; display: grid; gap: 6px; }
+#phone ol { padding-inline-start: 20px; display: grid; gap: 6px; }
 #phone-qr { display: block; margin: 10px 0; border: 1px solid var(--line); border-radius: 6px; }
 .phone { max-width: 34rem; margin: 0 auto; padding: 24px 20px; font-size: 18px; }
 .phone h1 { font-size: 24px; line-height: 1.2; }
@@ -212,3 +212,8 @@ dialog::backdrop { background: #0c211c70; }
 #cut input[type="number"] { width: 6em; }
 #beside video { max-height: 30vh; }
 #camera video { max-height: 30vh; }
+#share li { margin: 8px 0; line-height: 2.4; }
+/* Time runs from left to right in every language, and so do codes. */
+#strip, #whole, svg, video, code, kbd, input[type=number] { direction: ltr; }
+/* A wide table scrolls inside its own box and never pushes the page to the side. */
+#label-side, #review-side, #results-side { grid-template-columns: minmax(0, 1fr); }

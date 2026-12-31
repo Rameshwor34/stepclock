@@ -54,7 +54,7 @@ Nothing is uploaded. The program uses the internet only to get the video model, 
 > You can ask to see it, ask questions, or object: [name, phone]. You can also contact [data protection officer or authority].
 > Saying no has no bad effect for you: [what happens instead].
 
-Give it in the language that people read at work, some days before you film.
+Give it in the language that people read at work, some days before you film. [Six more languages](NOTICES.md) are there to begin with: German, Spanish, Turkish, Bengali, Nepali and Hindi. A machine translated them.
 
 ## Rules in some places
 

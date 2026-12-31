@@ -19,6 +19,45 @@ from ..sheet import JobSheet, parse
 from ..words import say
 from . import schema
 
+# Every table that _add writes to, with every column it may name. A name from outside cannot get
+# into a statement, whatever a later change passes on.
+TABLES = {
+    "video": {"id", "path", "sha256", "fps", "seconds", "camera", "factory", "worker", "consent",
+              "delete_after", "facts", "added"},
+    "job": {"id", "version", "sheet", "made"},
+    "approval": {"job", "version", "who", "account", "why", "numbers", "made"},
+    "practice": {"job", "version", "entered", "who", "account", "made"},
+    "stopwatch": {"job", "version", "name", "times", "who", "made"},
+    "line": {"name", "content", "who", "made", "state"},
+    "edge": {"repeat", "step", "seconds", "doubt", "source", "who", "run", "made", "account"},
+    "run": {"id", "job", "version", "kind", "labels", "scores", "git", "file", "made"},
+    "log": {"what", "item", "old", "new", "who", "account", "made"}}
+CHANGE_VIDEO = {
+    "consent": "UPDATE video SET consent = ? WHERE id = ?",
+    "factory": "UPDATE video SET factory = ? WHERE id = ?",
+    "worker": "UPDATE video SET worker = ? WHERE id = ?",
+    "camera": "UPDATE video SET camera = ? WHERE id = ?",
+    "delete_after": "UPDATE video SET delete_after = ? WHERE id = ?",
+    "facts": "UPDATE video SET facts = ? WHERE id = ?"}
+CHANGE_REPEAT = {
+    "approved": "UPDATE repeat SET approved = ? WHERE id = ?",
+    "kind": "UPDATE repeat SET kind = ? WHERE id = ?",
+    "reason": "UPDATE repeat SET reason = ? WHERE id = ?",
+    "note": "UPDATE repeat SET note = ? WHERE id = ?"}
+NEW_NUMBER = {
+    "video": "UPDATE number SET last = 1 + max(last, (SELECT coalesce(max(id), 0) FROM video)) "
+             "WHERE name = 'video' RETURNING last",
+    "repeat": "UPDATE number SET last = 1 + max(last, (SELECT coalesce(max(id), 0) FROM repeat)) "
+              "WHERE name = 'repeat' RETURNING last"}
+# One statement for every question about repeats. A NULL in place of a value takes them all.
+REPEATS = """SELECT * FROM repeat WHERE job = :job AND version = :version AND removed IS NULL
+  AND id NOT IN (SELECT original FROM dismissed)
+  AND (:video IS NULL OR video = :video) AND (:split IS NULL OR split = :split)
+  AND (:round IS NULL OR round = :round) AND (:source IS NULL OR source = :source)
+  AND (:approved IS NULL OR approved = :approved)"""
+EDGES = """SELECT * FROM edge e WHERE repeat IN (SELECT id FROM (REPEATS)) AND id = (
+  SELECT max(id) FROM edge WHERE repeat = e.repeat AND step = e.step) ORDER BY step""".replace(
+      "REPEATS", REPEATS)
 MEET = .2           # seconds that two repeats may share, because nobody marks an edge exactly
 
 
@@ -145,6 +184,16 @@ class Store:
         found = self._all("SELECT value FROM setting WHERE name = ?", name)
         return json.loads(found[0]["value"]) if found else default
 
+    def spend(self, job: str, video: int, seconds: float) -> dict:
+        """Time that a person spent on a job in a video. It is no entry of the diary."""
+        with self._write():
+            spent = self.setting("spent", {})
+            key = f"{job}/{video}"
+            spent[key] = round(spent.get(key, 0) + seconds, 1)
+            self.db.execute("INSERT OR REPLACE INTO setting VALUES ('spent', ?)",
+                            (json.dumps(spent, ensure_ascii=False),))
+        return spent
+
     def change_setting(self, name: str, value, who: str):
         with self._write():
             self.note("setting", name, _named(who), self.setting(name), value)
@@ -198,12 +247,18 @@ class Store:
         with self.lock:
             return [dict(r) for r in self.db.execute(sql, args)]
 
+    def _asked(self, sql: str, values: dict) -> list[dict]:
+        with self.lock:
+            return [dict(r) for r in self.db.execute(sql, values)]
+
     def _add(self, table, **row) -> int:
-        names = ", ".join(row)
+        if unknown := row.keys() - TABLES[table]:
+            fault = f"no column {min(unknown)} in {table}"      # of the program, not of a person
+            raise KeyError(fault)
+        sql = "INSERT INTO {} ({}) VALUES ({})".format(         # noqa: S608, checked above
+            table, ", ".join(row), ", ".join("?" * len(row)))
         with self._write():
-            return self.db.execute(     # the names come from this file, never from outside
-                f"INSERT INTO {table} ({names}) VALUES ({', '.join('?' * len(row))})",  # noqa: S608
-                tuple(row.values())).lastrowid or 0
+            return self.db.execute(sql, tuple(row.values())).lastrowid or 0
 
     # ---- videos ----
     def add_video(self, *, path, sha256, fps, seconds, camera, factory, worker, consent,
@@ -252,7 +307,7 @@ class Store:
         with self._write():
             for k, v in changed.items():
                 self.note("video", id_, _named(who), {k: old[k]}, {k: v})
-                self.db.execute(f"UPDATE video SET {k} = ? WHERE id = ?",  # noqa: S608
+                self.db.execute(CHANGE_VIDEO[k],
                                 (json.dumps(v, ensure_ascii=False) if k == "facts" else v, id_))
         return self.video(id_)
 
@@ -270,10 +325,7 @@ class Store:
     def _new_number(self, table: str) -> int:
         """One that no exam or model run remembers, also if its video or repeat is deleted."""
         with self._write():
-            return self.db.execute(
-                "UPDATE number SET last = 1 + max(last, "  # noqa: S608
-                f"(SELECT coalesce(max(id), 0) FROM {table})) WHERE name = ? RETURNING last",
-                (table,)).fetchone()[0]
+            return self.db.execute(NEW_NUMBER[table]).fetchone()[0]
 
     def new_file(self, video: int, sha256: str):
         """The same footage in another file, for example with more faces blurred."""
@@ -333,6 +385,10 @@ class Store:
                     self.db.execute("DELETE FROM log WHERE what = ? AND item = ?",
                                     (what, str(item)))
                 self.db.execute("DELETE FROM video WHERE id = ?", (v["id"],))
+                spent = {k: s for k, s in self.setting("spent", {}).items()
+                         if not k.endswith(f"/{v['id']}")}
+                self.db.execute("UPDATE setting SET value = ? WHERE name = 'spent'",
+                                (json.dumps(spent, ensure_ascii=False),))
             if videos:
                 self.note("deleted", consent, who, new={"videos": len(videos), "files": n})
         if old:
@@ -529,25 +585,15 @@ class Store:
         return id_
 
     def _which(self, video, job, split=None, round=1, source=None, approved=None, version=None):
-        sql, args = "SELECT * FROM repeat WHERE job = ? AND version = ?", [
-            job, version or self.job(job).version]
-        sql += " AND removed IS NULL AND id NOT IN (SELECT original FROM dismissed)"
-        for name, value in (("video", video), ("split", split), ("round", round),
-                            ("source", source), ("approved", approved)):
-            if value is not None:
-                sql += f" AND {name} = ?"
-                args.append(value)
-        return sql, args
+        return {"job": job, "version": version or self.job(job).version, "video": video,
+                "split": split, "round": round, "source": source, "approved": approved}
 
     def rows(self, video: int | None, job: str, **which) -> list[dict]:
         """The rows of `repeats`, each with its edges as they are now. Two questions to the
         database, however many repeats there are."""
-        sql, args = self._which(video, job, **which)
-        rows: dict[int, dict] = {r["id"]: r | {"edges": []} for r in self._all(sql, *args)}
-        for e in self._all(
-                f"SELECT * FROM edge e WHERE repeat IN (SELECT id FROM ({sql})) "  # noqa: S608
-                "AND id = (SELECT max(id) FROM edge WHERE repeat = e.repeat AND step = e.step) "
-                "ORDER BY step", *args):
+        asked = self._which(video, job, **which)
+        rows: dict[int, dict] = {r["id"]: r | {"edges": []} for r in self._asked(REPEATS, asked)}
+        for e in self._asked(EDGES, asked):
             rows[e["repeat"]]["edges"].append(e)
         gaps = {v["id"]: v["facts"]["gaps"] for v in self.videos() if v["facts"].get("gaps")}
         for r in rows.values():         # labelled before the program looked for holes
@@ -672,8 +718,7 @@ class Store:
             if new.keys() - {"note"}:
                 self._changed(row["job"], "a repeat was reviewed")
             for name, value in new.items():
-                self.db.execute(f"UPDATE repeat SET {name} = ? WHERE id = ?",  # noqa: S608
-                                (value, repeat))
+                self.db.execute(CHANGE_REPEAT[name], (value, repeat))
             if new:
                 self.note("repeat", repeat, who, {k: row[k] for k in new}, new)
 
