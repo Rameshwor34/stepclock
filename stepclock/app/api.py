@@ -68,6 +68,10 @@ class Approval(BaseModel):
     who: str = Field(min_length=1)
 
 
+class Rated(Approval):
+    entered: dict
+
+
 class Revision(Approval):
     at: float | None
 
@@ -213,8 +217,18 @@ def make_app(work: Work) -> FastAPI:
 
     @app.post("/jobs/{job}/approve")
     def approve(job: str, body: Approval):
-        store.approve_job(job, body.who)
+        work.approve(job, body.who)
         return {"approved_by": store.approved_by(job)}
+
+    @app.get("/jobs/{job}/practice")
+    def practice(job: str):
+        p = work.practice(job)
+        return p.as_dict() | {"who": p.who, "made": p.made, "said": p.said}
+
+    @app.put("/jobs/{job}/practice")
+    def rate(job: str, body: Rated):
+        work.rate(job, body.entered, body.who)
+        return practice(job)
 
     @app.get("/videos/{id_}/repeats")
     def repeats(id_: int, job: str, blind: bool = False, round: int = 1):

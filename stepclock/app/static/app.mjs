@@ -162,7 +162,9 @@ function drawPlan(state) {
   $("open-exam").disabled = !state.ready;
 }
 
-function drawSummary({ approved_by, normal, excluded, steps, total, error_unknown }) {
+const VALUES = [["adds value", "Adds value"], ["needed", "Needed, adds no value"], ["waste", "Waste"], ["", "Not said"]];
+
+function drawSummary({ approved_by, normal, excluded, steps, total, error_unknown, practice }) {
   const status = approved_by ? `Approved by ${approved_by}` : "Draft";
   $("totals").textContent = `${status} · ${normal} normal repeats · ${excluded} excluded`;
   const seconds = (v) => v == null ? "–" : v.toFixed(2);
@@ -171,16 +173,25 @@ function drawSummary({ approved_by, normal, excluded, steps, total, error_unknow
     const tr = make("tr");
     tr.classList.toggle("short", s.needed === null || s.n < s.needed);
     const values = [s.name, s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
-      s.spread_pct == null ? "–" : s.spread_pct.toFixed(1), seconds(s.standard), within(s)];
+      s.spread_pct == null ? "–" : s.spread_pct.toFixed(1), s.n && s.per < 1 ? s.per.toFixed(2) : "1",
+      s.by === "machine" ? "machine" : s.rating.toFixed(2), `${+(100 * s.allowance).toFixed(1)}%`,
+      seconds(s.standard), within(s)];
     tr.append(...values.map((v) => make("td", v)));
     return tr;
   });
   const sum = make("tr");
-  sum.append(...["Whole repeat", "", "", "", "", "", seconds(total.standard), within(total)].map((v) => make("td", v)));
+  sum.append(...["Whole repeat", "", "", "", "", "", "", "", "", seconds(total.standard), within(total)].map((v) => make("td", v)));
   rows.push(sum);
   $("untested").hidden = !error_unknown;
   $("untested").textContent = `How sure these times are is unknown: ${error_unknown}.`;
-  table($("stats"), ["Step", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Standard, s", "Within, ± s"], rows);
+  table($("stats"), ["Step", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Per repeat", "Rating", "Allowance",
+    "Standard, s", "Within, ± s"], rows);
+  $("rated").textContent = `Rating and allowance: ${practice.said}.`;
+  $("rated").classList.toggle("question", !practice.who);
+  const split = VALUES.map(([key, name]) => [name, total.value[key || "not said"]]).filter(([, share]) => share);
+  $("planning").textContent = total.pieces_per_hour ? [`${total.minutes_per_piece.toFixed(3)} standard minutes per piece`,
+    `${total.pieces_per_hour.toFixed(0)} pieces per hour`,
+    ...split.map(([name, share]) => `${name} ${Math.round(100 * share)}%`)].join(" · ") : "";
 }
 
 // ---- drawing ----
@@ -393,6 +404,62 @@ const approve = safely(async () => {
   say(`The sheet now says: approved by ${r.approved_by}.`);
 });
 
+// ---- rating and allowance ----
+const FACTS = ["operation", "workplace", "conditions", "filmed", "allowance_from"];
+const percent = (share) => String(+(100 * share).toFixed(2));
+
+function rateRow(step, rule) {
+  const input = (name, value, props) => make("input", undefined, { name, value, type: "number", step: "any", ...props });
+  const select = (name, items, value) => {
+    const e = make("select", undefined, { name });
+    options(e, items);
+    e.value = value;
+    return e;
+  };
+  const rating = input("rating", percent(rule.rating), { required: true });
+  const by = select("by", [["hand", "by hand"], ["machine", "machine"]], rule.by);
+  by.onchange = () => { rating.disabled = by.value === "machine"; if (rating.disabled) rating.value = "100"; };
+  by.onchange();
+  const every = step.may_skip ? input("every", rule.every ?? "", { min: 1, placeholder: "as in the video" }) : "";
+  const cells = [step.name, by, rating, input("allowance", percent(rule.allowance), { required: true }), every,
+    select("value", VALUES, rule.value)];
+  const tr = make("tr");
+  tr.append(...cells.map((c) => { const td = make("td"); td.append(c); return td; }));
+  for (const e of tr.querySelectorAll("[name]")) e.setAttribute("aria-label", `${step.name}: ${e.name}`);
+  return tr;
+}
+
+const rate = safely(async () => {
+  who();
+  const now = await ask(`/jobs/${job.job}/practice`);
+  const form = $("rate-form");
+  const rule = { rating: 1, allowance: .12, by: "hand", every: null, value: "" };
+  table($("rate-steps"), ["Step", "Done", "Rating, %", "Allowance, %", "Once in … repeats", "Value"],
+    job.steps.map((s) => rateRow(s, now.steps[s.id] ?? rule)));
+  form.elements.pieces.value = now.pieces;
+  for (const f of FACTS) form.elements[f].value = now.facts[f] ?? "";
+  $("rate-error").textContent = "";
+  $("rate-dialog").showModal();
+});
+$("cancel-rate").onclick = () => $("rate-dialog").close();
+$("rate-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const form = $("rate-form"), steps = {};
+  const share = (text) => Math.round(Number(text) * 100) / 1e4;
+  [...$("rate-steps").querySelectorAll("tbody tr")].forEach((tr, i) => {
+    const of = (name) => tr.querySelector(`[name=${name}]`)?.value;
+    steps[job.steps[i].id] = { by: of("by"), rating: share(of("rating")), allowance: share(of("allowance")),
+      every: of("every") ? Number(of("every")) : null, value: of("value") };
+  });
+  try {
+    await ask(`/jobs/${job.job}/practice`, "PUT", { who: who(), entered: { steps, pieces: Number(form.elements.pieces.value),
+      facts: Object.fromEntries(FACTS.map((f) => [f, form.elements[f].value.trim()]).filter(([, v]) => v)) } });
+    $("rate-dialog").close();
+    await refresh();
+    say("Saved. The sheet is a draft until someone approves it.");
+  } catch (error) { $("rate-error").textContent = error.message; }
+};
+
 // ---- create a job without leaving the video ----
 const dialog = $("job-dialog");
 const stepList = $("job-steps");
@@ -483,7 +550,7 @@ const setMode = safely(async (m) => {
 const play = () => { stopAt = null; if (player.paused) player.play(); else player.pause(); };
 const move = (by) => jump(player.currentTime + by);
 
-const clicks = { play, begin, odd, undo, learn, approve, around, here, accept, next, strange, divide, dismiss,
+const clicks = { play, begin, odd, undo, learn, rate, approve, around, here, accept, next, strange, divide, dismiss,
   "open-exam": openExam };
 for (const [id, f] of Object.entries(clicks)) $(id).onclick = () => f();
 $("mode-label").onclick = () => setMode("label");

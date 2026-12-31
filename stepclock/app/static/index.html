@@ -48,6 +48,29 @@
     </form>
   </dialog>
 
+  <dialog id="rate-dialog" aria-labelledby="rate-title">
+    <form id="rate-form">
+      <h2 id="rate-title">Rating and allowance</h2>
+      <p class="hint">You decide these, not the program. 100% is the normal pace of a trained person. A machine sets
+        its own pace and gets no rating. Never write a worker's name here.</p>
+      <div class="scroll"><table id="rate-steps"></table></div>
+      <label>Pieces finished in one repeat <input name="pieces" type="number" min="1" step="1" required></label>
+      <fieldset>
+        <legend>About the study, if you like</legend>
+        <label>Operation or part <input name="operation" maxlength="300"></label>
+        <label>Workplace and machine <input name="workplace" maxlength="300"></label>
+        <label>Conditions and tools <input name="conditions" maxlength="300"></label>
+        <label>Filmed on <input name="filmed" maxlength="300"></label>
+        <label>Where the allowance comes from <input name="allowance_from" maxlength="300"></label>
+      </fieldset>
+      <p id="rate-error" role="alert"></p>
+      <div class="bar">
+        <button type="submit" id="save-rate">Save</button>
+        <button type="button" id="cancel-rate">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <main>
     <section id="watch">
       <video id="player" muted playsinline preload="auto"></video>
@@ -138,15 +161,17 @@
     <section id="review-side" hidden>
       <div class="bar">
         <button id="learn">Learn and time the video</button>
+        <button id="rate">Rating and allowance</button>
         <a id="sheet" class="button" download>Excel sheet</a>
-        <a id="pdf" class="button" download title="Rating 1.00, allowance 12%">PDF sheet</a>
+        <a id="pdf" class="button" download>PDF sheet</a>
         <button id="approve">Approve the sheet</button>
       </div>
       <details open>
         <summary id="totals">Study totals</summary>
         <div class="scroll"><table id="stats"></table></div>
         <p id="untested" class="hint" hidden></p>
-        <small class="hint">Amber rows need more repeats. Standard uses rating 1.00 and allowance 12%.</small>
+        <p id="planning"></p>
+        <small class="hint">Amber rows need more repeats. <span id="rated"></span></small>
       </details>
       <p id="now"></p>
       <strong id="question" class="question"></strong>

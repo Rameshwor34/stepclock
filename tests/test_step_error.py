@@ -59,12 +59,11 @@ def test_without_an_exam_the_error_is_unknown_and_not_zero():
                                      ).pages[0].extract_text()
 
 
-def test_a_left_out_step_makes_the_total_an_upper_limit():
+def test_a_left_out_step_took_no_time_in_that_repeat():
     some = [Repeat(0, {1: 4, 2: 9}), Repeat(10, {1: 14.5}), Repeat(20, {1: 24.2, 2: 29.5}),
             Repeat(30, {1: 34.1, 2: 39.4})]
-    steps = step_statistics(SHEET, some, ERRORS)
-    assert whole_repeat(SHEET, some, ERRORS)["range"] == pytest.approx(
-        sum(s["range"] for s in steps))
+    want = time_error([9, 4.5, 9.5, 9.4], [o[1] + .5 * o[2] for o in OFFS], 1)["range"]
+    assert whole_repeat(SHEET, some, ERRORS)["range"] == pytest.approx(1.12 * want, rel=1e-3)
 
 
 SLOWER = [(4.0, 5.1), (4.1, 5.3), (4.0, None), (4.9, 6.2), (5.2, 6.4), (5.1, 6.1)]
@@ -94,12 +93,10 @@ def test_the_formulas_give_the_same_ranges(tmp_path, times):
     # Excel has its own table of t, which goes on after the fourth digit.
     assert got[0] == pytest.approx(1.1 * a["range"], rel=1e-4)
     assert got[1] == pytest.approx(b["range"], rel=1e-4)
-    if times is SLOWER:                 # a step was left out, so the ranges are added
-        assert a["like_before"] > .3 and b["like_before"] > .3
-        assert got[2] == pytest.approx(got[0] + got[1])
-        return
+    if times is SLOWER:
+        assert a["like_before"] > .3
     weigh = {1: 1.1 * 1.12, 2: 1.12}
-    total = time_error([weigh[1] * x + weigh[2] * y for x, y in TIMES],
+    total = time_error([weigh[1] * x + weigh[2] * (y or 0) for x, y in times],
                        [weigh[1] * o[1] + weigh[2] * .5 * o[2] for o in OFFS], 1)
     assert got[2] == pytest.approx(total["range"], rel=1e-4)
     assert ws.cell(head + 1, col["Constant error, s"]).value == pytest.approx(.5)

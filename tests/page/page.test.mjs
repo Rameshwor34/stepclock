@@ -178,6 +178,47 @@ test("review shows how sure each standard time is, or that nobody tested it", as
   await until("labelling again", () => $("review-side").hidden);
 });
 
+test("nobody can approve before someone has entered the rating and the allowance", async () => {
+  $("mode-review").onclick();
+  await until("review", () => !$("review-side").hidden && /placeholders/.test($("rated").textContent));
+  $("who").value = "RP";
+  $("approve").click();
+  await until("the refusal", () => /rating and the allowance first/.test($("message").textContent));
+
+  $("rate").click();
+  await until("the form", () => $("rate-dialog").hasAttribute("open"));
+  const row = $("rate-steps").querySelectorAll("tbody tr");
+  assert.equal(row.length, 5);
+  const field = (i, name) => row[i].querySelector(`[name=${name}]`);
+  assert.equal(field(0, "rating").value, "100");
+  assert.equal(field(0, "allowance").value, "12");
+  field(0, "rating").value = "110";
+  field(0, "allowance").value = "15";
+  field(0, "value").value = "adds value";
+  field(1, "by").value = "machine";
+  field(1, "by").onchange();
+  assert.equal(field(1, "rating").disabled, true);
+  $("rate-form").elements.pieces.value = "2";
+  $("rate-form").elements.operation.value = "Paint a block";
+  $("rate-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await until("the name of the person", () => /RP on 20/.test($("rated").textContent));
+  assert.match($("planning").textContent, /minutes per piece.*pieces per hour.*Adds value/s);
+  assert.match($("stats").querySelector("tbody tr").textContent, /1\.10/);
+  $("approve").click();
+  await until("the approval", () => /Approved by RP/.test($("totals").textContent));
+
+  $("rate").click();
+  await until("the form again", () => $("rate-dialog").hasAttribute("open"));
+  assert.equal($("rate-steps").querySelector("tbody tr [name=rating]").value, "110");
+  assert.equal($("rate-form").elements.operation.value, "Paint a block");
+  $("rate-steps").querySelector("tbody tr [name=rating]").value = "900";
+  $("rate-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await until("what is wrong", () => /between 0.30 and 2.00/.test($("rate-error").textContent));
+  $("cancel-rate").click();
+  $("mode-label").onclick();
+  await until("labelling again", () => $("review-side").hidden);
+});
+
 test("changing a step saves a new version, and old labels stop counting", async () => {
   $("edit-job").click();
   assert.match($("job-note").textContent, /version 2/);

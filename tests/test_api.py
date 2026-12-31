@@ -126,6 +126,7 @@ def test_the_sheet_is_a_draft_until_a_person_approves_it(made, tmp_path):
     assert "DRAFT" in pdf()
     assert "DRAFT" in status()
     assert "do not use as a target" in status()
+    web.put("/jobs/made_up_box/practice", json={"who": "A. Engineer", "entered": {}})
     web.post("/jobs/made_up_box/approve", json={"who": "A. Engineer"})
     assert "APPROVED" in pdf() and "A. Engineer" in pdf()
     assert "DRAFT" not in status() and "A. Engineer" in status()

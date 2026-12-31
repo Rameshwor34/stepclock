@@ -148,6 +148,17 @@ def job(a):
     print(f"{sheet.job}, version {sheet.version}, {len(sheet.steps)} steps")
 
 
+def rate(a):
+    import yaml
+    work = _work(a)
+    if a.file:
+        with open(a.file, encoding="utf-8") as f:
+            work.rate(a.job, yaml.safe_load(f), a.who)
+    p = work.practice(a.job)
+    print(f"# {p.said}.\n" + yaml.safe_dump(p.as_dict(), sort_keys=False, allow_unicode=True),
+          end="")
+
+
 def add(a):
     id_ = _work(a).add(a.path, consent=a.consent, camera=a.camera, factory=a.factory,
                        worker=a.worker, delete_after=a.delete_after)
@@ -192,6 +203,21 @@ def sheet(a):
     else:
         _work(a).workbook(a.job).save(out)
     print(out)
+
+
+def line(a):
+    from .line import balance, book, station, tell
+    work, found = _work(a), []
+    for text in a.stations:
+        job, _, people = text.partition(":")
+        if people and not people.isdigit():
+            raise ValueError(f"write {job}:2 if two people do this job side by side")
+        found.append(station(work, job, int(people or 1)))
+    b = balance(found, a.takt)
+    print(tell(b))
+    if a.out:
+        book(b).save(a.out)
+        print(a.out)
 
 
 def cameras(a):
@@ -441,6 +467,10 @@ def parser():
     c.add_argument("files", nargs="+")
     c = command(job, "job", "Save a step sheet")
     c.add_argument("file")
+    c = command(rate, "rate", "Show or enter the rating and the allowance of each step")
+    c.add_argument("job")
+    c.add_argument("file", nargs="?", help="what this command shows, saved and changed by you")
+    c.add_argument("--who", default="", help="your initials")
     c = command(add, "add", "Add a video that lies in the data folder")
     c.add_argument("path", help="for example raw/video.mp4")
     c.add_argument("--consent", required=True, help="consent number, or the public data set")
@@ -467,6 +497,10 @@ def parser():
                    help="open it although the ready list is not complete")
     command(ready, "ready", "What is still missing before the exam").add_argument("job")
     command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
+    c = command(line, "line", "Compare several jobs as the stations of one line")
+    c.add_argument("stations", nargs="+", help="job, or job:2 for two people side by side")
+    c.add_argument("--takt", type=float, help="seconds that may pass between two pieces")
+    c.add_argument("--out", help="an Excel file with a chart")
     c = command(sheet, "sheet", "Write the Excel sheet or use --out study.pdf for PDF")
     c.add_argument("job")
     c.add_argument("--out")

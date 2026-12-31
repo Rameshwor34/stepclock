@@ -19,7 +19,8 @@ def test_printable_sheet_uses_normal_repeats_and_hides_worker_codes():
     text = pdf.pages[0].extract_text()
     assert "APPROVED" in text and "A & B <review>" in text
     assert "private" not in text and "do not use as a target" in text
-    assert "3.36" in text and "6.72" in text
+    # Step 1 took 2 and 4 s. The 3 s of step 2 came once in two repeats.
+    assert "3.36" in text and "1.68" in text and "5.04" in text
     assert "1 odd or unfinished" in text
 
 

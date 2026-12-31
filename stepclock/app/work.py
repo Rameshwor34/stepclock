@@ -19,6 +19,8 @@ from ..features.extract import encoder, extract_video
 from ..ingest import blur
 from ..ingest.cut import make_proxy
 from ..ingest.probe import frame_times, probe
+from ..practice import Practice
+from ..practice import parse as parse_practice
 from ..repeats import Repeat, to_path
 from ..steps.dtw import Warp
 from ..steps.model import StepModel
@@ -383,6 +385,26 @@ class Work:
         return text
 
     # ---- the sheet for the engineer ----
+    def practice(self, job: str) -> Practice:
+        """The newest rating and allowance, or placeholders that name nobody."""
+        rows = self.store.practices(job)
+        if not rows:
+            return Practice()
+        return parse_practice(rows[-1]["entered"], self.store.job(job)).by(rows[-1]["who"],
+                                                                         rows[-1]["made"])
+
+    def rate(self, job: str, entered: dict, who: str) -> Practice:
+        checked = parse_practice(entered, self.store.job(job))
+        self.store.add_practice(job, checked.as_dict(), who)
+        return self.practice(job)
+
+    def approve(self, job: str, who: str):
+        """A standard time without a rating is only an average, so nobody can approve one."""
+        if not self.store.practices(job):
+            raise ValueError("enter the rating and the allowance first. They are part of what you "
+                             "approve")
+        self.store.approve_job(job, who)
+
     def _report(self, job: str):
         rows = [(id_, r, v["worker"]) for v in self.store.videos()
                 for id_, r in self.store.repeats(v["id"], job, approved=1)]
@@ -391,7 +413,7 @@ class Work:
         return (self.store.job(job), rows, {
             "exam": exam, "noise": self.store.noise_floor(job),
             "run": model and f"run {model['id']}, {model['scores']['method']}, code {model['git']}",
-            "encoder": self.encoder,
+            "encoder": self.encoder, "practice": self.practice(job),
             "errors": self.errors_of(job, [i for i, r, _ in rows if r.kind == "normal"], exam),
         }, self.store.approved_by(job))
 
@@ -429,11 +451,13 @@ class Work:
     def summary(self, job: str):
         from .export import step_statistics, whole_repeat
         sheet, rows, method, who = self._report(job)
-        errors = method["errors"]
+        errors, practice = method["errors"], method["practice"]
         normal = [r for _, r, _ in rows if r.kind == "normal"]
         return {"approved_by": who, "normal": len(normal), "excluded": len(rows) - len(normal),
-                "error_unknown": errors["why"], "total": whole_repeat(sheet, normal, errors),
-                "steps": step_statistics(sheet, normal, errors)}
+                "error_unknown": errors["why"],
+                "practice": {"who": practice.who, "made": practice.made, "said": practice.said},
+                "total": whole_repeat(sheet, normal, errors, practice),
+                "steps": step_statistics(sheet, normal, errors, practice)}
 
     def workbook(self, job: str):
         from .export import workbook

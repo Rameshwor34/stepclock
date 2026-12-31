@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS run (
   id INTEGER PRIMARY KEY, job TEXT NOT NULL, version INTEGER NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('model', 'exam')), labels TEXT NOT NULL,
   scores TEXT NOT NULL, git TEXT, file TEXT, made TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS practice (      -- rating and allowance, as a person entered them
+  id INTEGER PRIMARY KEY, job TEXT NOT NULL, version INTEGER NOT NULL, entered TEXT NOT NULL,
+  who TEXT NOT NULL, made TEXT NOT NULL, FOREIGN KEY (job, version) REFERENCES job);
+CREATE TRIGGER IF NOT EXISTS practice_is_never_overwritten BEFORE UPDATE ON practice
+  BEGIN SELECT RAISE(ABORT, 'add a change as a new row'); END;
 CREATE TRIGGER IF NOT EXISTS edge_is_never_overwritten BEFORE UPDATE ON edge
   BEGIN SELECT RAISE(ABORT, 'add a correction as a new row'); END;
 CREATE VIEW IF NOT EXISTS edge_now AS      -- the newest value of each edge
@@ -245,6 +250,22 @@ class Store:
     def approved_by(self, job: str) -> str | None:
         return self._all("SELECT approved_by FROM job WHERE id = ? AND version = ?", job,
                          self.job(job).version)[0]["approved_by"]
+
+    def add_practice(self, job: str, entered: dict, who: str) -> int:
+        """Rating, allowance and the rest. Older entries stay, so everyone can see what changed."""
+        if not who.strip():
+            raise ValueError("type your initials, so that the sheet says who rated")
+        id_ = self._add("practice", job=job, version=self.job(job).version,
+                        entered=json.dumps(entered, ensure_ascii=False), who=who.strip(),
+                        made=_now())
+        self._changed(job)
+        return id_
+
+    def practices(self, job: str) -> list[dict]:
+        """For the newest version of the steps. Other steps need other ratings."""
+        rows = self._all("SELECT * FROM practice WHERE job = ? AND version = ? ORDER BY id", job,
+                         self.job(job).version)
+        return [r | {"entered": json.loads(r["entered"])} for r in rows]
 
     # ---- repeats and edges ----
     def add_repeat(self, video: int, job: str, r: Repeat, *, split="work", who=None, round=1,

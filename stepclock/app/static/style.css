@@ -83,6 +83,20 @@ dialog::backdrop { background: #0c211c70; }
   .job-step { grid-template-columns: 1fr auto; }
   .job-step > input { grid-column: 1 / -1; }
 }
+#rate-dialog { width: min(980px, 96vw); }
+#rate-form { display: grid; gap: 14px; min-width: 0; }
+#rate-form h2, #rate-form p { margin: 0; }
+#rate-form fieldset { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+#rate-form label { display: grid; gap: 2px; }
+#rate-steps tr { cursor: default; }
+#rate-steps td:first-child { white-space: normal; min-width: 9em; }
+#rate-steps input { width: 7.5em; }
+#rate-error { color: var(--doubt); }
+#rate-error:empty { display: none; }
+#save-rate { background: var(--main); color: var(--on-main); }
+#planning { margin: 8px 0 4px; font-weight: 600; }
+#planning:empty { display: none; }
+#rated.question { display: inline; }
 .checks { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
 .checks li { padding-left: 18px; position: relative; }
 .checks li::before { content: "\25CB"; position: absolute; left: 0; color: var(--doubt); }
