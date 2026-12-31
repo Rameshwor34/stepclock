@@ -39,6 +39,8 @@ def show(url: str | None, folder: Path, busy=lambda: False, load=None, closed=No
     webview.settings["ALLOW_DOWNLOADS"] = True      # the Excel sheet and the PDF
     w = webview.create_window("Stepclock", url, html=html, width=1320, height=880,
                               min_size=(520, 560), text_select=True, zoomable=True)
+    if w is None:
+        raise RuntimeError("Windows did not open the window. Use --open for the browser")
 
     def closing():
         w.confirm_close = busy()

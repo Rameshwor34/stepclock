@@ -539,3 +539,25 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Why.** Video of people at work is personal data, also with blurred faces. A worker often cannot freely say no, so a signed consent alone may not be enough. The page asks for the number of the consent or of the notice.
 
 **Word to know: purpose.** What data was collected for. Using it for something else, such as judging a person, is a new purpose and needs a new answer to every question.
+
+## 49. What the blur cannot see
+
+**What.** A person who finds a missed face can now cover it. `stepclock cover` takes the seconds and the area.
+
+**Why.** We looked at nine blurred clips, one picture for each second. In two of them, faces of coworkers were still there, mostly from the side. The detector does see something near most of these faces, but it is as unsure about them as about many hands and boxes. A lower limit would find more faces and also blur the hands that the program has to time.
+
+**How it works.** It uses the way of section 40: a new copy with the same time stamps, a check of the clock, and the file itself changed last. A newer blur starts from the covered copy, so what is covered stays covered. An area outside the picture or the video is refused, because a typing error must not look like a covered face.
+
+**Limits.** The program does not know what it missed. Someone still has to watch every copy.
+
+**Word to know: false alarm.** The program sees something that is not there. Fewer misses usually cost more false alarms.
+
+## 50. How many repeats are enough
+
+**What.** The number of repeats needed is higher when only a few were timed.
+
+**Why.** The rule for large samples acts as if the spread were known. Three repeats hardly show it. On 20,000 made-up jobs that truly need 23 repeats, the old number was too low 63 times in 100 after 3 repeats, and 56 times after 10. Now it is 19 and 34 times.
+
+**Limits.** It is still an estimate, so look at it again when more repeats are in.
+
+**Word to know: Student's t.** A factor that makes a range wider when few measurements stand behind it.

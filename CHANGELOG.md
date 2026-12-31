@@ -32,6 +32,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - `--encoder vitl2` uses V-JEPA 2, a video model with clear terms.
 - `stepclock parts` lists every package and model inside with its licence, and what is open before a sale.
 - [Before you film people at work](docs/WORKERS.md), with a notice for workers.
+- `stepclock cover` hides a face that the blur missed: you name the seconds and the area. All labels and times stay.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
 
@@ -41,6 +42,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ### Repaired
 - Faces of more than about 700 pixels, as in a close 4K video, could stay unblurred. **Blur such videos again and check them.**
 - An optional step was added to the standard time as if it happened in every repeat. It now counts for its share.
+- **Repeats needed** was too low when only a few repeats were timed. With 3 repeats it was too low 63 times in 100, and is now 19 times.
 - The 95% range over factories held the truth only about 83 times in 100 with 5 factories. It now does so about 95 times.
 - Another web page in the same browser could have opened the one-time exam. Such requests are refused.
 - A second person could see the first person's times for a moment before the second labelling.

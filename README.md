@@ -87,6 +87,14 @@ stepclock blur D:\recordings\video.mp4
 
 Stepclock checks the model's SHA-256 against the OpenCV Zoo file pointer before use. It looks for faces in every frame and writes a silent copy to `data/raw/video.blurred.mp4`. The original stays where it was. Existing copies are never overwritten.
 
+**Cover what the blur missed.** Faces from the side are often missed. Note the seconds, then hide the whole picture or a part of it (left, top, width and height in percent):
+
+```powershell
+stepclock cover video.blurred.mp4 --from 37 --to 41 --area 0,0,15,30
+```
+
+It checks first and changes nothing until you add `--go`. What is covered cannot be brought back. Labels and times stay, and everything made from the old pictures is made again.
+
 When a newer version of Stepclock finds more faces, `stepclock blur-again` lists the copies that an older one made, and `--go` blurs them again. Labels and times stay.
 
 **Check the copy before importing it.** Watch the output, checking at least one frame each second and all entrances, turns and occlusions. The detection count cannot tell you how many faces were missed. Discard unsafe copies. Only **Add a video** on the page blurs by itself. The commands `add` and `scout` do not, so only pass reviewed footage to them. Keep track of originals, unregistered copies, contact sheets and exports separately because `forget` cannot remove them.

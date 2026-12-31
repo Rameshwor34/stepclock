@@ -81,3 +81,11 @@ def test_starting_the_page_makes_a_copy(tmp_path, monkeypatch):
     monkeypatch.setattr(launch, "run", lambda *_: None)
     launch.start(work, 1, False)
     assert len(list(work.store.backups.iterdir())) == 1
+
+
+def test_opening_the_window_makes_a_copy_too(tmp_path, monkeypatch):
+    work = Work(tmp_path, encoder="tiny")
+    work.store.save_job(load("configs/jobs/made_up_box.yaml"))
+    monkeypatch.setattr(launch, "_behind_window", lambda work, port: "stops it")
+    assert launch.start(work, 1, False, own_window=True) == "stops it"
+    assert len(list(work.store.backups.iterdir())) == 1

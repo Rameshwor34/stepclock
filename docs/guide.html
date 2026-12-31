@@ -129,7 +129,7 @@ odd_when:
       <div class="code"><pre tabindex="0"><code>stepclock detector
 stepclock blur D:\recordings\video.mp4</code></pre></div>
       <p>It writes a silent copy to <code>data/raw/video.blurred.mp4</code> and leaves the original where it was.</p>
-      <p class="warn"><strong>The blur can miss people.</strong> Watch the copy before you use it. Check at least one picture a second, and every time someone comes in, turns or is half hidden. Throw away a copy that is not safe.</p>
+      <p class="warn"><strong>The blur can miss people.</strong> Watch the copy before you use it. Check at least one picture a second, and every time someone comes in, turns or is half hidden. Hide a missed face with <code>stepclock cover video.blurred.mp4 --from 37 --to 41 --go</code>, which covers the whole picture for those seconds, or throw the copy away.</p>
     </section>
 
     <section id="study">

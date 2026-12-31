@@ -12,8 +12,8 @@ from .probe import fingerprint
 # Raise VERSION when a change finds or hides faces differently. Each copy carries the number, so
 # `stepclock blur-again` can find the older ones. LOOKS is a checksum of the two functions below:
 # a test fails when they change and the number does not.
-VERSION = 1
-LOOKS = "b8f8d5de7da0"
+VERSION = 2
+LOOKS = "04ce860669bf"
 MARK = "Stepclock blur "
 YUNET = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 YUNET_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
@@ -54,12 +54,13 @@ def detector(model):
     return boxes
 
 
-def obscure(image, boxes):
+def obscure(image, boxes, margin=.35):
     """Expand each detection and discard fine detail before smoothing."""
     height, width = image.shape[:2]
     for x, y, w, h in boxes:
-        left, top = max(0, int(x - w * .35)), max(0, int(y - h * .35))
-        right, bottom = min(width, int(x + w * 1.35)), min(height, int(y + h * 1.35))
+        left, top = max(0, int(x - w * margin)), max(0, int(y - h * margin))
+        right = min(width, int(np.ceil(x + w * (1 + margin))))
+        bottom = min(height, int(np.ceil(y + h * (1 + margin))))
         if right <= left or bottom <= top:
             continue
         face = image[top:bottom, left:right]
@@ -74,8 +75,24 @@ def made_by(path) -> int:
     return int(said.removeprefix(MARK)) if said.startswith(MARK) else 0
 
 
-def blur_video(src, dst, model):
-    """Decode one frame at a time. Only redacted frames reach the new file."""
+def check_areas(areas, seconds: float):
+    """A typing error must not look like a covered face."""
+    for start, end, (x, y, w, h) in areas:
+        if not 0 <= start < end <= seconds + .5:
+            raise ValueError(f"cannot cover {start} to {end} s: the video has {seconds:.1f} s, and "
+                             "the end comes after the start")
+        if not (0 <= x < 1 and 0 <= y < 1 and w > 0 and h > 0 and x + w <= 1.001
+                and y + h <= 1.001):
+            raise ValueError("cannot cover this area: it has to lie inside the picture and have a "
+                             "size")
+
+
+def blur_video(src, dst, model, areas=()):
+    """Decode one frame at a time. Only redacted frames reach the new file.
+
+    areas: what a person covers, [(start, end, (left, top, width, height))]. Seconds count from the
+    first picture like the labels, and the area is given as shares of the picture.
+    """
     detect = detector(model)
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -87,13 +104,13 @@ def blur_video(src, dst, model):
         try:
             with handle, av.open(handle, "w", format="mp4") as output:
                 output.metadata["comment"] = f"{MARK}{VERSION}"
-                return _encode(source.decode(video), output, video.average_rate, detect)
+                return _encode(source.decode(video), output, video.average_rate, detect, areas)
         except BaseException:
             dst.unlink(missing_ok=True)
             raise
 
 
-def _encode(frames, output, rate, detect):
+def _encode(frames, output, rate, detect, areas):
     target = output.add_stream("libx264", rate=rate or 30, options={"preset": "veryfast"})
     codec = target.codec_context
     codec.pix_fmt = "yuv420p"
@@ -117,6 +134,9 @@ def _encode(frames, output, rate, detect):
         boxes = detect(image)
         hits += int(len(boxes) > 0)
         obscure(image, boxes)
+        obscure(image, [(x * width, y * height, w * width, h * height)
+                        for start, end, (x, y, w, h) in areas
+                        if start <= stamp - first <= end], margin=0)
         clean = av.VideoFrame.from_ndarray(image, format="bgr24")
         clean.time_base = clock
         clean.pts = round((stamp - first) / clock)

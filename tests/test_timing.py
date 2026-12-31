@@ -20,10 +20,18 @@ def with_spread(share, n, mean=10.0):
 
 
 def test_repeats_needed_match_the_textbook_numbers():
-    x = with_spread(.15, 40)
-    assert cycles_needed(x) == 35
-    assert precision(with_spread(.15, 10)) == pytest.approx(.093, abs=.001)
-    assert precision(with_spread(.15, 20)) == pytest.approx(.066, abs=.001)
+    """(t x spread / 5%) squared, with Student's t for the repeats that were timed."""
+    assert cycles_needed(with_spread(.15, 40)) == 37            # t = 2.0227
+    assert cycles_needed(with_spread(.15, 10)) == 47            # t = 2.2622
+    assert precision(with_spread(.15, 10)) == pytest.approx(.1073, abs=.001)
+    assert precision(with_spread(.15, 20)) == pytest.approx(.0702, abs=.001)
+
+
+def test_a_few_repeats_do_not_promise_that_a_few_are_enough():
+    """Three repeats hardly know the spread. The rule for large samples asked for too few then."""
+    truly = 23                      # (1.96 x 12% / 5%) squared
+    drawn = np.random.default_rng(1).normal(10, 1.2, (3000, 3))
+    assert np.mean([cycles_needed(x) < truly for x in drawn]) < .25
 
 
 def test_standard_time_by_hand():

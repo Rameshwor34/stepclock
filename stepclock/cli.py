@@ -111,6 +111,32 @@ def blur_again(a):
     print("Pictures outside this data folder, such as contact sheets, are not changed.")
 
 
+def cover(a):
+    from .app.again import blur_again
+    from .ingest.blur import check_areas
+    from .ingest.probe import frame_times
+    try:
+        x, y, w, h = (float(n) / 100 for n in a.area.split(","))
+    except ValueError:
+        raise ValueError("--area takes four numbers in percent of the picture: left,top,width,"
+                         "height. The whole picture is 0,0,100,100") from None
+    work, area = _work(a), [(a.start, a.end, (x, y, w, h))]
+    file = work.raw / a.file
+    if Path(a.file).name != a.file or not a.file.endswith(".blurred.mp4") or not file.is_file():
+        raise ValueError(f"no blurred copy with the name {a.file} in {work.raw}")
+    times = frame_times(file)
+    check_areas(area, times[-1] - times[0])
+    print(f"{file.name}: cover {a.area} from {a.start} to {a.end} s. The numbers are left, top, "
+          "width and height in percent")
+    if not a.go:
+        print("Nothing has changed yet. Add --go to do it. What is covered cannot be brought back.")
+        return
+    blur_again(work, file, area)
+    for v, why in work.errors.items():
+        print(f"Video {v} has no features yet: {why}")
+    print("Covered. All labels and times stay. Watch these seconds and the ones around them.")
+
+
 def get_detector(a):
     from .ingest.blur import fetch_detector
     print(fetch_detector(a.out))
@@ -477,6 +503,13 @@ def parser():
     c.add_argument("--detector", default="weights/yunet.onnx", help="local YuNet ONNX model")
     c = command(blur_again, "blur-again", "Find copies that an older version blurred")
     c.add_argument("--go", action="store_true", help="blur them again. All labels stay")
+    c = command(cover, "cover", "Cover a face that the blur missed. All labels stay")
+    c.add_argument("file", help="name of the blurred copy, such as video.blurred.mp4")
+    c.add_argument("--from", dest="start", type=float, required=True, help="first second")
+    c.add_argument("--to", dest="end", type=float, required=True, help="last second")
+    c.add_argument("--area", default="0,0,100,100",
+                   help="left,top,width,height in percent. Left out: the whole picture")
+    c.add_argument("--go", action="store_true", help="do it. Without this, it only checks")
     c = sub.add_parser("detector", help="Get the face detector that blurring needs, 0.2 MB")
     c.set_defaults(run=get_detector)
     c.add_argument("--out", default="weights/yunet.onnx")

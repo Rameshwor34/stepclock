@@ -16,7 +16,8 @@ LOG = Path("stepclock.log")
 
 def tell(text: str):
     import ctypes
-    ctypes.windll.user32.MessageBoxW(None, text, "Stepclock", 0x10)     # type: ignore[attr-defined]
+    user32 = getattr(ctypes, "windll").user32       # noqa: B009, mypy on Linux has no windll
+    user32.MessageBoxW(None, text, "Stepclock", 0x10)
 
 
 def main(more=None) -> int:

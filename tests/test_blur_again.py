@@ -120,8 +120,8 @@ def test_when_it_fails_the_old_copy_stays_and_is_still_on_the_list(study, monkey
     if where == "clock":
         real = blur.blur_video
 
-        def shorter(src, dst, model):
-            real(src, dst, model)
+        def shorter(src, dst, model, areas):
+            real(src, dst, model, areas)
             monkeypatch.setattr(again, "frame_times", lambda f: [0.] * (1 + (f == src)))
         monkeypatch.setattr(blur, "blur_video", shorter)
     elif where == "blur":

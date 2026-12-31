@@ -5,18 +5,21 @@ import numpy as np
 
 from .bootstrap import t975
 
-Z = 1.96            # 95% confidence
+
+def _t(times) -> float:
+    """Student's t, because the spread itself is only known from these few repeats."""
+    return t975(len(times) - 1)
 
 
 def precision(times) -> float:
     """How far the mean may be off, as a share of it, at 95% confidence."""
-    return float(Z * np.std(times, ddof=1) / np.sqrt(len(times)) / np.mean(times))
+    return float(_t(times) * np.std(times, ddof=1) / np.sqrt(len(times)) / np.mean(times))
 
 
 def cycles_needed(times, within=.05) -> int:
     """Repeats you need for a mean that is within 5% at 95% confidence."""
     share = np.std(times, ddof=1) / np.mean(times)
-    return int(np.ceil(round(float((Z * share / within) ** 2), 6)))
+    return int(np.ceil(round(float((_t(times) * share / within) ** 2), 6)))
 
 
 def standard_time(observed: float, rating=1.0, allowance=.12) -> float:

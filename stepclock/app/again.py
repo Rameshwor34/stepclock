@@ -17,12 +17,18 @@ def old_copies(work: Work) -> list[Path]:
     return sorted(f for f in work.raw.glob("*.blurred.mp4") if blur.made_by(f) < blur.VERSION)
 
 
-def blur_again(work: Work, file: Path) -> tuple[int, int]:
-    """(pictures, pictures with a face that the old copy still showed)."""
+def blur_again(work: Work, file: Path, areas=()) -> tuple[int, int]:
+    """(pictures, pictures with a face that the old copy still showed).
+
+    areas: what a person covers in addition, as in blur_video.
+    """
+    if areas:
+        times = frame_times(file)
+        blur.check_areas(areas, times[-1] - times[0])
     row = next((v for v in work.store.videos() if work.root / v["path"] == file), None)
     new, viewing = work.new_copy(), work.new_copy().with_suffix(".mp4")
     try:
-        counts = blur.blur_video(file, new, DETECTOR)
+        counts = blur.blur_video(file, new, DETECTOR, areas)
         old_times, times = frame_times(file), frame_times(new)
         if len(times) != len(old_times) or any(
                 abs((a - old_times[0]) - (b - times[0])) > .002 for a, b in zip(old_times, times)):

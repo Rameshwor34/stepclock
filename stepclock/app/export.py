@@ -183,7 +183,8 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
         for k, value in enumerate([
                 s.id, _safe(s.name), f"=COUNT({cells})", f'=IF(C{n}>0,AVERAGE({cells}),"")',
                 f'=IF(C{n}>0,MEDIAN({cells}),"")', f'=IF(C{n}>1,100*STDEV({cells})/D{n},"")',
-                f'=IF(C{n}>1,ROUNDUP((1.96*F{n}/5)^2,0),"")', rule.rating, rule.allowance,
+                f'=IF(C{n}>1,ROUNDUP((TINV(0.05,C{n}-1)*F{n}/5)^2,0),"")',
+                rule.rating, rule.allowance,
                 f'=IF(C{n}>0,D{n}*O{n}*H{n}*(1+I{n}),"")', share,
                 f"=AVERAGE({off})" if tested else "",
                 _within(n, cells, off, tested, share, seen), _like_before(c, last, seen),
