@@ -137,7 +137,11 @@ export const learn = safely(async () => {
     body.videos = boxes.filter((b) => b.checked).map((b) => Number(b.value));
   }
   $("learn").disabled = true;
-  say(t("Learning from your labels. This can take a minute."));
+  say(t("Learning from your labels. This can take a minute."), { label: t("Stop"), press: stopLearning });
+  const far = setInterval(async () => {
+    const { running, share } = await ask(`/jobs/${S.job.job}/learn`).catch(() => ({}));
+    if (running && share && $("learn").disabled) say(t("Learning from your labels: {n}% is done.", { n: Math.round(100 * share) }), { label: t("Stop"), press: stopLearning });
+  }, 3000);
   try {
     const r = await ask(`/jobs/${S.job.job}/learn`, "POST", body);
     S.current = null;
@@ -149,8 +153,9 @@ export const learn = safely(async () => {
       r.moved ? t("{n} guesses that you had not checked moved by more than 0.2 s.", { n: r.moved }) : "",
       r.not_this_job.length ? t("Nothing was added to video {videos}, which seems to show another job.", { videos: r.not_this_job.join(", ") }) : "",
     ].filter(Boolean).join(" "));
-  } finally { $("learn").disabled = false; }
+  } finally { clearInterval(far); $("learn").disabled = false; }
 });
+const stopLearning = safely(async () => { await ask(`/jobs/${S.job.job}/learn`, "DELETE"); });
 export const approve = safely(async () => {
   const r = await decide(`/jobs/${S.job.job}/approve`, "POST", { who: who() });
   if (!r) return;

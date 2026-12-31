@@ -26,7 +26,8 @@ def _as_json(a, data) -> bool:
 
 
 # These may begin a study in the present folder. All others need one that is there.
-BEGIN = {"app", "add", "job", "demo", "features", "scan", "scout", "blur", "bench", "parts"}
+BEGIN = {"app", "add", "job", "demo", "features", "scan", "scout", "blur", "record",
+         "bench", "parts"}
 
 
 def _folder(a) -> Path:
@@ -122,13 +123,57 @@ def bench(a):
     print(f"Written to {out}")
 
 
+def _plan(a):
+    """What has to happen to the recording, see ingest/prepare.py."""
+    from .ingest.prepare import Plan, from_text
+    return Plan(not getattr(a, "no_blur", False), a.more, a.start, a.end,
+                from_text(a.area) if a.area else None, a.clock, a.clock_day)
+
+
 def blur(a):
     from .ingest.blur import blur_video
+    from .ingest.prepare import hints, plan_of
+    from .ingest.probe import probe
     out = Path(a.data) / "raw" / (Path(a.file).stem + ".blurred.mp4")
-    frames, hits = blur_video(a.file, out, a.detector)
+    p = probe(a.file)
+    plan = plan_of(p, _plan(a).check(p.seconds))
+    for _, text in hints(p):
+        print(text)
+    frames, hits = blur_video(a.file, out, a.detector, plan=plan)
     print(f"{out}: detected faces in {hits} of {frames} frames.")
     print("Faces can be missed. Check at least one frame per second before adding the copy.")
     print("The original file is unchanged.")
+
+
+def _brought(work, name: str):
+    """What the page would show next to the file."""
+    row = next((r for r in work.waiting() if r["name"].split(".")[0] == name.split(".")[0]), None)
+    if row is None or row["state"] != "ready":
+        raise ValueError(row["tell"] if row else f"{name} did not arrive")
+    print(f"{work.raw / row['name']}: {row['tell']}.")
+    print(f"Look through it, then add it: `stepclock add raw/{row['name']}`")
+
+
+def record(a):
+    from .ingest.camera import record as film
+    work = _work(a)
+    print("This records people at work. Tell them before, and why. Only pictures are recorded.")
+    target = work.expect(f"{a.name}.mkv", size=int(a.minutes * 60 * 1e6), plan=_plan(a))
+    copy = work.new_copy()
+    try:
+        print(f"Recording for {a.minutes:g} minutes.", flush=True)
+        film(a.address, copy, a.minutes)
+    except BaseException:
+        copy.unlink(missing_ok=True)
+        work.give_up(target)
+        raise
+    work.bring_in(copy, target, plan=_plan(a))
+    _brought(work, target)
+
+
+def join(a):
+    work = _work(a)
+    _brought(work, work.join([Path(f).name for f in a.files]))
 
 
 def blur_again(a):
@@ -843,6 +888,19 @@ def _every_day(to):
     c.add_argument("--who", help="your initials, for the record of the deletion")
 
 
+def _prepared(c):
+    """Options for a recording that is not used as it is."""
+    c.add_argument("--more", action="store_true",
+                   help="search harder, for dark pictures. It hides more by mistake")
+    c.add_argument("--from", dest="start", type=float, default=0., help="first second to keep")
+    c.add_argument("--to", dest="end", type=float, help="last second to keep")
+    c.add_argument("--area", help="left,top,width,height in percent, to keep only this part")
+    c.add_argument("--clock", type=float, default=1., help="real seconds in one second of the "
+                   "video, such as 0.125 for slow motion. See docs/FILMING.md")
+    c.add_argument("--clock-day", default="", help="when the clock of the camera was compared "
+                   "with a stopwatch, such as 2026-12-31")
+
+
 def _check(to):
     plain, command = to.plain, to.command
     command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights",
@@ -859,6 +917,18 @@ def _check(to):
     c.add_argument("file", help="original video outside the data folder")
     c.add_argument("--data", default="data")
     c.add_argument("--detector", default="weights/yunet.onnx", help="local YuNet ONNX model")
+    _prepared(c)
+    c = command(record, "record", "Record from a camera in your network for some minutes",
+                uses="encoder weights dev batch")
+    c.add_argument("address", help="such as rtsp://user:password@192.0.2.7/stream1. The password "
+                   "is not kept")
+    c.add_argument("--minutes", type=float, required=True)
+    c.add_argument("--name", default="camera", help="name of the file")
+    c.add_argument("--no-blur", action="store_true", help="only where nobody is in the picture")
+    _prepared(c)
+    c = command(join, "join", "Join the files of one recording that a camera cut into parts",
+                uses="encoder weights dev batch")
+    c.add_argument("files", nargs="+", help="copies in the folder raw, in the order of filming")
     c = command(blur_again, "blur-again", "Find copies that an older version blurred",
                 uses="encoder weights dev batch")
     c.add_argument("--go", action="store_true", help="blur them again. All labels stay")

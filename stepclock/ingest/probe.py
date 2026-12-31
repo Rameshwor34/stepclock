@@ -19,6 +19,9 @@ class Video:
     width: int
     height: int
     codec: str
+    interlaced: bool = False        # two half pictures at a time, as old cameras do
+    hdr: bool = False
+    captured: float = 0.            # pictures a second that the camera took, if the file says so
 
 
 def _ffprobe(path, *args) -> str:
@@ -90,20 +93,48 @@ def _length(path, s, d) -> tuple[float, float]:
     return min(there, said or there), said or there
 
 
-def probe(path) -> Video:
+INTERLACED = {"tt", "bb", "tb", "bt"}
+HDR = {"smpte2084", "arib-std-b67"}
+
+
+def _rate(text: str) -> Fraction:
+    return Fraction(text) if text and not text.endswith("/0") else Fraction(0)
+
+
+def about(path, seconds: float | None = None, sha256="") -> Video:
+    """What the head of the file says, without reading the rest."""
     d = json.loads(_ffprobe(path, "-select_streams", "v:0", "-show_streams", "-show_format",
                             "-of", "json"))
     if not d.get("streams"):
         raise ValueError(say("cannot read {name} as a video: no picture in it",
                              name=Path(path).name))
     s = d["streams"][0]
-    top, mean = (Fraction(s[k]) if not s[k].endswith("/0") else Fraction(0)
-                 for k in ("r_frame_rate", "avg_frame_rate"))
-    seconds, said = _length(path, s, d)
+    top, mean = _rate(s["r_frame_rate"]), _rate(s["avg_frame_rate"])
+    notes = {k.lower(): v for k, v in
+             {**d["format"].get("tags", {}), **s.get("tags", {})}.items()}
+    try:                        # Android writes how fast the camera really was
+        captured = float(notes.get("com.android.capture.fps", 0))
+    except ValueError:
+        captured = 0.
+    turned = any(abs(int(x.get("rotation", 0))) % 180 == 90 for x in s.get("side_data_list", []))
+    width, height = (s["height"], s["width"]) if turned else (s["width"], s["height"])
+    return Video(str(path), sha256, seconds if seconds is not None else float(
+                     s.get("duration") or d["format"].get("duration") or 0),
+                 float(mean or top or 1),
+                 bool(mean) and abs(top - mean) / mean > Fraction(1, 50), width, height,
+                 s["codec_name"], s.get("field_order") in INTERLACED,
+                 s.get("color_transfer") in HDR, captured)
+
+
+def probe(path) -> Video:
+    d = json.loads(_ffprobe(path, "-select_streams", "v:0", "-show_streams", "-show_format",
+                            "-of", "json"))
+    if not d.get("streams"):
+        raise ValueError(say("cannot read {name} as a video: no picture in it",
+                             name=Path(path).name))
+    seconds, said = _length(path, d["streams"][0], d)
     if said - seconds > max(1, .01 * said):
         raise ValueError(say("{name} is damaged: only the first {seconds:.0f} of {said:.0f} "
                              "seconds are there. Copy it again",
                              name=Path(path).name, seconds=seconds, said=said))
-    return Video(str(path), fingerprint(path), seconds, float(mean or top),
-                 bool(mean) and abs(top - mean) / mean > Fraction(1, 50),
-                 s["width"], s["height"], s["codec_name"])
+    return about(path, seconds, fingerprint(path))

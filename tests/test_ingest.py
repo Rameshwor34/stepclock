@@ -54,7 +54,7 @@ def test_proxy_is_small_silent_h264_with_the_same_clock(changing_rate, tmp_path)
     assert len(a) == len(b)
     assert max(abs((x - a[0]) - (y - b[0])) for x, y in zip(a, b)) < .002
     v = probe(out)
-    assert (v.codec, v.height) == ("h264", 360)
+    assert (v.codec, v.height) == ("h264", 180), "never more lines than the video has"
     kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
                             "-of", "csv=p=0", str(out)], capture_output=True, text=True).stdout
     assert kinds.split() == ["video"]

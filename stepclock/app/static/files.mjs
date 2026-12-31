@@ -1,9 +1,10 @@
-// Bringing a video in, the phone, what this computer lacks, and what is known about a video.
-import { $, S, agree, ask, button, decide, film, make, on, options, safely, say, video, who } from "./core.mjs";
+// What is known about a video, the phone, and what this computer lacks. How a video comes in: bring.mjs.
+import { drawWaiting } from "./bring.mjs";
+import { $, S, agree, ask, button, film, make, on, options, safely, say, video, who } from "./core.mjs";
 import { num, t } from "./words.mjs";
 
 const minutes = (v) => t("{n} min", { n: Math.max(1, Math.round((v.seconds ?? 0) / 60)) });
-const STATE = { failed: t("failed"), working: t("working") };
+const STATE = { failed: t("failed"), working: t("working"), waiting: t("waiting"), copying: t("copying") };
 
 export async function loadVideos() {
   S.videos = await ask("/videos");
@@ -12,6 +13,7 @@ export async function loadVideos() {
   if (!S.videos.length) await firstStart();
   return S.videos;
 }
+on.videos = loadVideos;
 
 /** The video that is open stays in the list, whatever somebody looks for. */
 function listVideos(words = "") {
@@ -40,7 +42,7 @@ async function firstStart() {
 
 // ---- what the study says about this video ----
 const ABOUT = ["consent", "factory", "worker", "camera", "delete_after"];
-const CONDITIONS = ["day", "shift", "tool", "light", "batch", "experience"];
+const CONDITIONS = ["day", "shift", "tool", "light", "batch", "experience", "ground", "noticed"];
 export function drawAbout() {
   const v = film(), form = $("about-form");
   $("about").hidden = !v;
@@ -51,7 +53,22 @@ export function drawAbout() {
   $("about-facts").textContent = [v.facts.called ?? "", v.path, minutes(v), t("{n} pictures a second", { n: num(v.fps ?? 0, 1) }),
     v.facts.width ? `${v.facts.width} × ${v.facts.height}` : "",
     holes ? t("{n} holes in the recording. Repeats across a hole are left out", { n: holes }) : "",
+    v.facts.checked ? t("looked through by {who} on {day}", { who: v.facts.checked.by, day: v.facts.checked.day }) : "",
     v.facts.agreed_by ? t("questions answered by {who}", { who: v.facts.agreed_by }) : ""].filter(Boolean).join(" · ");
+  drawWork(v);
+}
+
+/** What can be done about the long work on this video. */
+function drawWork(v) {
+  const press = (words, what) => button(words, safely(async () => {
+    await ask(`/videos/${v.id}/work/${what}`, "POST");
+    await loadVideos();
+    drawAbout();
+    if (what === "go-on") on.features(v.id);
+  }));
+  $("about-work").replaceChildren(...{ working: [t("The features are being made."), " ", press(t("Stop"), "stop")],
+    waiting: [t("The features wait for those of another video."), " ", press(t("This one next"), "first"), " ", press(t("Stop"), "stop")],
+    failed: [press(t("Try again"), "go-on")] }[v.state] ?? []);
 }
 $("about-form").onsubmit = safely(async (e) => {
   e.preventDefault();
@@ -93,137 +110,6 @@ export async function drawStudy() {
     $("about").open = true;
     $("about").scrollIntoView?.();
   }));
-}
-
-// ---- bring a video in ----
-// Here and not in a new window: that one opens in the normal browser, which does not have the key.
-function watchCopy(name) {
-  $("copy-name").textContent = name;
-  $("copy-video").src = `/files/${encodeURIComponent(name)}`;
-  $("copy-dialog").showModal();
-}
-$("copy-close").onclick = () => $("copy-dialog").close();
-$("copy-dialog").onclose = () => { $("copy-video").removeAttribute("src"); $("copy-video").load(); };
-
-async function drawWaiting() {
-  const files = await ask("/files");
-  const ready = files.filter((f) => f.state === "ready");
-  options($("add-form").elements.path, [["", t("choose a copy")], ...ready.map((f) => [f.path, f.name])]);
-  $("waiting").replaceChildren(...files.map((f) => {
-    const li = make("li");
-    li.append(make("strong", f.name));
-    if (f.state === "ready") {
-      li.append(button(t("Watch"), () => watchCopy(f.name)),
-        button(t("Use this one"), () => { $("add-form").elements.path.value = f.path; $("add-form").elements.consent.focus(); }));
-    }
-    if (f.state !== "arriving" && f.state !== "blurring") {
-      li.append(button(t("Delete this copy"), safely(async () => {
-        if (!await agree(t("Delete the copy {name}? Your original stays.", { name: f.name }))) return;
-        await ask(`/files/${encodeURIComponent(f.name)}`, "DELETE");
-        await drawWaiting();
-      })));
-    }
-    if (f.total) li.append(make("progress", "", { max: f.total, value: f.done }));
-    const tell = f.state === "arriving" ? t("Arriving.") : f.state === "blurring" ? t("Blurring. This can take several minutes.") : f.tell;
-    if (tell) li.append(make("small", tell, { className: f.state === "failed" ? "question" : "hint" }));
-    return li;
-  }));
-  return files.some((f) => ["arriving", "blurring"].includes(f.state));
-}
-
-export async function followWaiting() {
-  while (await drawWaiting()) await new Promise((r) => setTimeout(r, 1500));
-}
-
-/** Send one file and show how far it is. fetch() cannot tell, so this uses the older way. */
-function sendFile(file, line) {
-  const where = `/files?${new URLSearchParams({ name: file.name, blur: $("hide").checked })}`;
-  const began = Date.now();
-  if (!globalThis.XMLHttpRequest) {
-    return fetch(where, { method: "POST", body: file }).then(async (r) => {
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : t("The video could not be copied"));
-    });
-  }
-  return new Promise((done, failed) => {
-    const r = new XMLHttpRequest();
-    r.open("POST", where);
-    r.upload.onprogress = (e) => {
-      const left = Math.round(((Date.now() - began) / 1000 / e.loaded) * (e.total - e.loaded));
-      line.replaceChildren(make("progress", "", { max: e.total, value: e.loaded }),
-        ` ${t("{done} of {total} GB", { done: num(e.loaded / 1e9, 2), total: num(e.total / 1e9, 2) })}`,
-        left > 5 ? `, ${t("about {n} s left", { n: left })}` : "");
-    };
-    r.onload = () => {
-      if (r.status < 300) return done();
-      let why = null;
-      try { why = JSON.parse(r.responseText).detail; } catch { /* no words from the server */ }
-      failed(new Error(typeof why === "string" ? why : t("The video could not be copied")));
-    };
-    r.onerror = () => failed(new Error(t("The video could not be copied")));
-    r.send(file);
-  });
-}
-
-async function bringIn(files) {
-  $("bring").disabled = true;
-  const line = $("bring-far");
-  try {
-    for (const [i, file] of files.entries()) {
-      say(files.length > 1 ? t("Copying video {i} of {n}. Keep this page open.", { i: i + 1, n: files.length }) : t("Copying the video. Keep this page open."));
-      await sendFile(file, line);
-    }
-    say("");
-    $("bring-form").reset();
-    await followWaiting();
-  } finally { $("bring").disabled = false; line.replaceChildren(); }
-}
-$("bring-form").onsubmit = safely(async (e) => {
-  e.preventDefault();
-  const files = [...$("pick").files];
-  if (files.length) await bringIn(files);
-});
-$("add").ondragover = (e) => { e.preventDefault(); $("add").classList.add("over"); };
-$("add").ondragleave = () => $("add").classList.remove("over");
-$("add").ondrop = safely(async (e) => {
-  e.preventDefault();
-  $("add").classList.remove("over");
-  $("add").open = true;
-  const files = [...e.dataTransfer.files];
-  if (files.length) await bringIn(files);
-});
-$("add").ontoggle = safely(async () => {
-  if (!$("add").open) return;
-  const last = S.videos.at(-1), form = $("add-form").elements;     // a shift is often many files of one worker
-  if (last) for (const name of ["consent", "factory", "worker", "camera"]) form[name].value ||= last[name] ?? "";
-  if (last) form.camera.value = last.camera;
-  await followWaiting();
-}, true);
-
-$("add-form").onsubmit = safely(async (e) => {
-  e.preventDefault();
-  $("add-video").disabled = true;
-  try {
-    say(t("Making the small copy for the player. This can take a minute."));
-    const made = await decide("/videos", "POST", { ...Object.fromEntries(new FormData(e.target)), who: $("who").value.trim() });
-    say("");
-    if (!made) return;
-    await loadVideos();
-    await drawWaiting();
-    $("video").value = made.id;
-    await on.video();
-    followFeatures(made.id);
-  } finally { $("add-video").disabled = false; }
-});
-
-function followFeatures(id) {
-  const wait = setInterval(safely(async () => {
-    const v = await ask(`/videos/${id}`);
-    if (v.state === "working") return say([t("You can label now. The features are still being made."), v.expect].filter(Boolean).join(" "));
-    clearInterval(wait);
-    await loadVideos();
-    say(v.state === "ready" ? t("The features are ready.") : v.error);
-  }), 2000);
 }
 
 // ---- a phone on the same Wi-Fi ----

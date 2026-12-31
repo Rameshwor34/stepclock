@@ -202,3 +202,13 @@ dialog::backdrop { background: #0c211c70; }
   background: var(--panel); border: 2px solid var(--main); border-radius: 10px; }
 .phone input { width: 100%; padding: 12px; }
 .phone progress { width: 100%; height: 14px; margin-top: 18px; accent-color: var(--main); }
+#cut-picture, .over { position: relative; width: fit-content; max-width: 100%; }
+#cut-picture { touch-action: none; cursor: crosshair; }
+#cut-picture video, .over video { max-height: 45vh; width: auto; max-width: 100%; }
+#cut-picture i, .over i { position: absolute; pointer-events: none; border: 2px solid var(--doubt); }
+#cut-picture i { box-shadow: 0 0 0 100vmax #0008; }
+#cut-picture { overflow: hidden; }
+#cut fieldset, #copy-dialog fieldset { border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+#cut input[type="number"] { width: 6em; }
+#beside video { max-height: 30vh; }
+#camera video { max-height: 30vh; }

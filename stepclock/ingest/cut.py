@@ -8,6 +8,15 @@ from . import program
 from .probe import length, probe
 
 PART = 320.0
+# How each kind of file is written again without touching its pictures. The others become .mkv,
+# which holds nearly every kind of picture.
+AS_IT_WAS = {".mp4": "mp4", ".m4v": "mp4", ".mov": "mov", ".mkv": "matroska", ".avi": "avi"}
+KINDS = (*AS_IT_WAS, ".webm", ".mts", ".m2ts", ".ts", ".3gp", ".3g2", ".wmv", ".asf", ".mpg",
+         ".mpeg", ".vob", ".flv", ".ogv", ".mxf", ".dav")
+
+
+def usual_kind(ending: str) -> str:
+    return ending if ending in AS_IT_WAS else ".mkv"
 
 
 def _ffmpeg(src, *args, seconds: float | None = None):
@@ -23,21 +32,22 @@ def parts(seconds: float, least: float = 1.0) -> list[tuple[float, float | None]
 
 
 def make_proxy(src, dst, height=360):
-    """A small H.264 copy that every browser plays. No sound, no place or phone data."""
+    """A small H.264 copy that every browser plays. No sound, no place or phone data. height: at
+    most so many lines, because more than the video has would only cost room."""
     _ffmpeg(src, "-i", src, "-map", "0:v:0", "-map_metadata", "-1", "-an",
-            "-vf", f"setpts=PTS-STARTPTS,scale=-2:{height}", "-fps_mode", "passthrough",
-            "-enc_time_base", "1:90000", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
-            "-g", "30", "-pix_fmt", "yuv420p", "-movflags", "+faststart", dst,
+            "-vf", f"setpts=PTS-STARTPTS,scale=-2:'trunc(min({height},ih)/2)*2'",
+            "-fps_mode", "passthrough", "-enc_time_base", "1:90000", "-c:v", "libx264",
+            "-preset", "veryfast", "-crf", "26", "-g", "30",
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart", dst,
             seconds=length(src))
 
 
 def only_pictures(src, dst, kind: str):
     """The same pictures with their times, and nothing else: no sound, subtitles, place, title or
     name of the phone. kind: the ending of a name, which says what kind of file it will be."""
-    muxer = {".mp4": "mp4", ".m4v": "mp4", ".mov": "mov", ".mkv": "matroska", ".avi": "avi"}
     _ffmpeg(src, "-i", src, "-map", "0:v:0", "-map_metadata", "-1", "-map_metadata:s:v", "-1",
             "-map_chapters", "-1", "-an", "-sn", "-dn", "-c", "copy", "-fflags", "+bitexact",
-            "-f", muxer[kind], dst)
+            "-f", AS_IT_WAS[kind], dst)
 
 
 def contact_sheet(src, dst, every=2.0, columns=10, width=192):

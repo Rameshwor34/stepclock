@@ -8,8 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stepclock import cli
-from stepclock.app import again
-from stepclock.app import work as works
+from stepclock.app import again, arrivals
 from stepclock.app.api import make_app
 from stepclock.app.work import Work
 from stepclock.ingest import blur, pictures
@@ -50,9 +49,10 @@ def picture(path):
 
 def test_a_change_of_the_blur_needs_a_new_version():
     """Otherwise nobody could tell which copies were made before the change."""
-    code = "".join(inspect.getsource(f) for f in (blur.detector, blur.obscure)) + blur.YUNET
+    code = "".join(inspect.getsource(f) for f in (blur.detector, blur.carried, blur.steady,
+                                                 blur.obscure)) + blur.YUNET
     now = hashlib.sha256(code.encode()).hexdigest()[:12]
-    assert blur.LOOKS == now, (f"detector or obscure in blur.py changed. If it finds or hides "
+    assert blur.LOOKS == now, (f"The search or the blur in blur.py changed. If it finds or hides "
                                f"faces differently, raise VERSION. Then set LOOKS to {now!r}")
 
 
@@ -126,7 +126,7 @@ def test_when_it_fails_the_old_copy_stays_and_is_still_on_the_list(study, monkey
     elif where == "blur":
         monkeypatch.setattr(blur, "blur_video", broken)
     else:
-        monkeypatch.setattr(works, "make_proxy", broken)
+        monkeypatch.setattr(arrivals, "make_proxy", broken)
     with pytest.raises(ValueError):
         again.blur_again(work, file)
     assert (file.read_bytes(), work.proxy_file(v).read_bytes()) == before

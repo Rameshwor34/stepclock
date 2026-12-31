@@ -23,8 +23,8 @@ def test_the_whole_demo_ends_with_a_sheet_and_does_not_run_twice(tmp_path, capsy
                                                                     monkeypatch):
     """With little learning. The container on GitHub runs it as a person gets it."""
     real = model._fit
-    monkeypatch.setattr(model, "_fit", lambda net, rate, a, b, rounds, more: real(
-        net, rate, a, b, 5, more))
+    monkeypatch.setattr(model, "_fit", lambda net, rate, a, b, rounds, *more: real(
+        net, rate, a, b, 5, *more))
     run("demo", "--data", tmp_path / "d")
     said = capsys.readouterr().out
     assert "5 of 5" in said and (tmp_path / "d" / "runs" / "made_up_box.xlsx").stat().st_size > 5000

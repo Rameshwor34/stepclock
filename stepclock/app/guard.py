@@ -6,7 +6,9 @@ from urllib.parse import urlsplit
 from ..words import SPOKEN, tell, why
 
 HEADERS = {
-    "content-security-policy": "default-src 'self'; img-src 'self' data:; form-action 'self'; "
+    "content-security-policy": "default-src 'self'; img-src 'self' data:; "
+                               # blob: a video that the person chose or recorded a moment ago
+                               "media-src 'self' blob:; form-action 'self'; "
                                "base-uri 'none'; frame-ancestors 'none'",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",

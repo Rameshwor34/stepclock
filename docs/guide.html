@@ -118,6 +118,7 @@ odd_when:
         <li>Get permission from the workshop and from each person separately. Explain the purpose, who will see the study, how to stop, and when the video is deleted.</li>
         <li>Keep signed papers somewhere else. In Stepclock, use only a consent number.</li>
         <li>Put a phone on a stand, sideways, at 1080p and 30 pictures a second. Show both hands and the whole bench. Do not record sound.</li>
+        <li>Film at normal speed, without slow motion and HDR. Check once whether the clock of the camera is right. <a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/FILMING.md">Filming so that the times are right</a> shows how, in ten minutes.</li>
         <li>Film 41 repeats or more. Time 40 cycles in a row with a stopwatch too, so you can compare later. With fewer, a comparison proves little.</li>
       </ul>
       <p>Until you have consent and a way to check the footage, film only yourself or use the demo.</p>
@@ -125,7 +126,9 @@ odd_when:
 
     <section id="blur">
       <h2>Blur and check</h2>
-      <p>On the page, open <strong>Add a video</strong> under the player and choose the file. The program makes a copy without sound, blurs the faces it finds, and deletes the copy that shows them. Your original is not changed. Watch the blurred copy, then add it to the study.</p>
+      <p>On the page, open <strong>Add a video</strong> under the player and choose the file. The program makes a copy without sound, blurs the faces it finds, and deletes the copy that shows them. Your original is not changed.</p>
+      <p>You can keep only a part of the time, or pull a rectangle around the workplace. Files that a camera cut into parts can be joined, and a webcam can record on the spot. Long work has a Stop button.</p>
+      <p>Press <strong>Look through it</strong> before you add the copy. It shows one picture for each second with the places that are hidden, and lists what the program does not look for: name badges, screens, papers and tattoos. The study keeps who looked and when.</p>
       <p>The command line does the same. The first line gets the face detector and is needed only once. The setup script for Windows has already done it.</p>
       <div class="code"><pre tabindex="0"><code>stepclock detector
 stepclock blur D:\recordings\video.mp4</code></pre></div>

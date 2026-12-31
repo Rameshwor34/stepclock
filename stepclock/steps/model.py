@@ -1,6 +1,7 @@
 """The step model: about 200,000 numbers that learn one job from a few labelled repeats."""
 import copy
 import math
+from itertools import count
 
 import numpy as np
 import torch
@@ -118,10 +119,11 @@ class StepModel:
 
     @classmethod
     def train(cls, runs, steps: int, required=None, tune=(), rounds=300, seed=0, dev="cpu",
-              trained_on=(), augment=False, tries=1, sizes=SIZES[:1]):
+              trained_on=(), augment=False, tries=1, sizes=SIZES[:1], tell=lambda share: None):
         """runs and tune are lists of (features, one label for each row).
 
         tries: networks that learn the same. sizes: what the repeats for tuning can choose from.
+        tell: hears which share of the work is done. If it raises, the learning ends.
         """
         if steps < 2:       # one repeat after the other would look like a single long one
             raise ValueError(say("the step model needs at least two steps. Time this job by "
@@ -149,11 +151,16 @@ class StepModel:
         ready, check = ([(me._tensor(x, dev), torch.as_tensor(np.array(y))[None].long().to(dev))
                          for x, y in part] for part in (runs, tune))
 
+        few = sizes if check else sizes[:1]
+        all_, begun = len(few) + tries - 1, count()
+
         def one(size, seed):
+            before = next(begun)
             torch.manual_seed(seed)
             net = Head(rows.shape[1], classes, size[0], layers).to(dev)
-            return _fit(net, size[1], ready, check, rounds, augment), size
-        found = [one(size, seed) for size in (sizes if check else sizes[:1])]
+            return _fit(net, size[1], ready, check, rounds, augment,
+                        lambda i: tell((before + i / rounds) / all_)), size
+        found = [one(size, seed) for size in few]
         (_, best), size = min(found, key=lambda f: f[0][0])
         me.nets = [best, *(one(size, seed + n)[0][1] for n in range(1, tries))]
         return me
@@ -247,11 +254,12 @@ class StepModel:
                    d.get("pauses", False))
 
 
-def _fit(net, speed, ready, check, rounds, augment) -> tuple[float, Head]:
+def _fit(net, speed, ready, check, rounds, augment, tell=lambda i: None) -> tuple[float, Head]:
     """Train one network. Returns its loss on the repeats for tuning, and the network."""
     adam = torch.optim.Adam(net.parameters(), lr=speed)
     best, keep = math.inf, None
     for i in range(rounds):
+        tell(i)
         net.train()
         for x, y in ready:
             adam.zero_grad()

@@ -23,6 +23,7 @@ export function say(text, button) {
     line.append(" ", b);
   }
   if (!text) return;
+  if (said[0]?.slice(7) === text) return;             // the same again, such as how far something is
   said.unshift(`${new Date().toTimeString().slice(0, 5)}  ${text}`);
   said.length = Math.min(said.length, 5);
   $("messages").hidden = false;

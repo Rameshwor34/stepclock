@@ -32,6 +32,23 @@ class ChangedVideo(BaseModel):
     facts: dict[str, str] | None = None
 
 
+class Checked(BaseModel):
+    who: str = Field(min_length=1)
+    looked_for: list[str]
+
+
+class Parts(BaseModel):
+    names: list[str]
+
+
+class Beside(BaseModel):
+    """A second camera at the same workplace. later: seconds after which this recording shows what
+    the other one shows at its beginning. other None: there is no second view any more."""
+    who: str = Field(min_length=1)
+    other: int | None = None
+    later: float = 0.
+
+
 class NewRepeat(Answered):
     job: str
     start: float
@@ -97,6 +114,7 @@ class Needs(Approval):
 
 class Settings(Approval):
     company: str | None = Field(None, max_length=80)
+    lines: Literal[0, 360, 720, 1080] | None = None
     paper: Literal["", "a4", "letter"] | None = None
 
 

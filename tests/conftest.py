@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -49,7 +50,10 @@ def browser():
     how = {"executable_path": wanted} if os.sep in wanted else {"channel": wanted} if wanted else {}
     with playwright.sync_playwright() as p:
         try:
-            b = p.chromium.launch(args=["--no-sandbox"] if os.name == "posix" else [], **how)
+            # A drawn camera, which asks nobody. Every other site of the tests is this computer.
+            b = p.chromium.launch(args=["--use-fake-device-for-media-stream",
+                                        "--use-fake-ui-for-media-stream",
+                                        *(["--no-sandbox"] if os.name == "posix" else [])], **how)
         except playwright.Error as e:
             if os.environ.get("CI"):
                 raise
@@ -100,4 +104,4 @@ def page(browser, study):
     p.wait_for_selector("#plan-rows li", state="attached")
     yield p
     context.close()
-    assert not [w for w in wrong if "400" not in w and "404" not in w], "errors in the console"
+    assert not [w for w in wrong if not re.search("40[049]", w)], "errors in the console"

@@ -176,7 +176,7 @@ def test_a_copy_is_watched_inside_the_page(page, study):
     """A link to a new window opens the normal browser on Windows. That one has no key."""
     draw(study[0].root / "raw" / "new.mp4", repeats=2)
     page.click("#add summary")
-    page.get_by_role("button", name="Watch").or_(page.get_by_role("link", name="Watch")).click()
+    page.get_by_role("button", name="Look through it").click()
     expect(page.locator("#copy-dialog")).to_be_visible(timeout=2000)
     assert page.locator("#copy-video").get_attribute("src") == "/files/new.mp4"
     assert page.evaluate("async () => (await fetch(document.querySelector('#copy-video').src))"

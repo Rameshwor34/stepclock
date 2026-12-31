@@ -126,8 +126,26 @@
 
   <dialog id="copy-dialog" aria-labelledby="copy-name">
     <h2 id="copy-name"></h2>
-    <video id="copy-video" controls playsinline></video>
-    <p><button type="button" id="copy-close">Close</button></p>
+    <div class="over"><video id="copy-video" playsinline></video><div id="copy-boxes" aria-hidden="true"></div></div>
+    <div id="copy-steps">
+      <p id="copy-far" role="status"></p>
+      <div class="bar">
+        <button type="button" id="copy-back">One second back</button>
+        <button type="button" id="copy-next">One second on</button>
+        <button type="button" id="copy-run">Show them all, three a second</button>
+        <button type="button" id="copy-bare">Next second without a hidden face</button>
+      </div>
+    </div>
+    <fieldset>
+      <legend>I looked for all of this, and nothing of it can be recognized</legend>
+      <div id="copy-look"></div>
+        <button type="button" id="copy-play">Play or stop it</button>
+    </fieldset>
+    <p id="copy-said" class="question" role="status"></p>
+    <p class="hint">If something shows that must not, take a smaller area, or cover the place with the command
+      <code>stepclock cover</code>, and look again.</p>
+    <div class="bar"><button type="button" id="copy-checked">Checked, keep my initials</button>
+      <button type="button" id="copy-close">Close</button></div>
   </dialog>
   <dialog id="rate-dialog" aria-labelledby="rate-title">
     <form id="rate-form">
@@ -199,6 +217,13 @@
   <main>
     <section id="watch">
       <div id="frame"><video id="player" muted playsinline preload="auto"></video></div>
+      <div id="beside" hidden>
+        <video id="beside-video" muted playsinline preload="auto"></video>
+        <div class="bar">
+          <label class="check"><input id="beside-free" type="checkbox"> Move the second video alone</label>
+          <button type="button" id="beside-same">Both show the same moment</button>
+        </div>
+      </div>
       <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Moment in the video, in seconds">
       <div id="whole" aria-hidden="true"><div id="whole-inside"></div><i id="whole-now"></i></div>
       <div id="strip" role="img" aria-label="The time around the picture"><div id="strip-inside"></div><i></i></div>
@@ -218,8 +243,15 @@
       <details id="about" hidden>
         <summary>This video</summary>
         <p id="about-facts" class="hint"></p>
+        <p id="about-work"></p>
+        <label>Second camera at the same workplace <select id="beside-which"></select></label>
         <form id="about-form">
           <label>Number of the consent or the notice, or the public data set <input name="consent" required maxlength="80"></label>
+          <label>Why filming was allowed <select name="ground"><option value="">not said</option>
+            <option value="consent">each person agreed</option><option value="notice">the people were told before</option>
+            <option value="agreement">agreement with the works council or the union</option>
+            <option value="public">public data set</option><option value="none">nobody is in the picture</option></select></label>
+          <label>Day of the notice or the consent <input name="noticed" type="date"></label>
           <label>Factory code <input name="factory" required maxlength="80"></label>
           <label>Worker code, never a name <input name="worker" required maxlength="80"></label>
           <label>Camera <select name="camera"><option value="fixed">fixed</option>
@@ -246,14 +278,58 @@
         <summary>Add a video</summary>
         <form id="bring-form">
           <label>1. Choose a video on this computer
-            <input id="pick" type="file" accept="video/*,.mkv" multiple required></label>
+            <input id="pick" type="file" accept="video/*,.mkv,.mts,.m2ts,.wmv,.asf,.mxf,.dav,.vob,.flv" multiple required></label>
           <label class="check"><input id="hide" type="checkbox" checked> Blur faces</label>
+          <label class="check"><input id="more-faces" type="checkbox"> Search harder, for dark pictures and people far away.
+            It also hides more that is no face</label>
+          <details id="cut">
+            <summary>Only a part of it, slow motion, or the clock of the camera</summary>
+            <div id="cut-picture" hidden><video id="cut-video" muted playsinline preload="metadata"></video><i id="cut-area" hidden></i></div>
+            <p id="cut-blind" class="hint">When a video is chosen, it shows here, if this browser can play its kind. The
+              fields work in every case.</p>
+            <input id="cut-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Moment in the chosen video, in seconds">
+            <fieldset id="cut-part">
+              <legend>Keep only this time, in seconds</legend>
+              <div class="bar">
+                <label>From <input name="start" type="number" min="0" step="any"></label>
+                <button type="button" id="cut-from">From this picture on</button>
+                <label>To <input name="end" type="number" min="0" step="any"></label>
+                <button type="button" id="cut-to">Up to this picture</button>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Keep only this area, in percent of the picture</legend>
+              <p class="hint">Pull a rectangle over the picture, so that only the workplace is left. A click takes the whole
+                picture again.</p>
+              <div class="bar">
+                <label>Left <input name="left" type="number" min="0" max="95" value="0"></label>
+                <label>Top <input name="top" type="number" min="0" max="95" value="0"></label>
+                <label>Width <input name="wide" type="number" min="5" max="100" value="100"></label>
+                <label>Height <input name="high" type="number" min="5" max="100" value="100"></label>
+              </div>
+            </fieldset>
+            <label class="check"><input id="normal-speed" type="checkbox" checked> Filmed at normal speed, neither slow motion nor
+              time lapse, and the clock of the camera is right</label>
+            <label id="speed-field" hidden>Real seconds in one second of this video
+              <input name="clock" type="number" min="0.01" max="100" step="any" placeholder="0.25"></label>
+            <label>Clock of the camera compared with a stopwatch on <input name="clock_day" type="date"></label>
+          </details>
           <button id="bring">Copy it in</button>
           <span id="bring-far" class="hint"></span>
           <p class="hint">Your original is not changed. The video stays on this computer. The copy keeps only the
             pictures and their times. Sound, place, title and the name of the camera are left out, also without
             blurring.</p>
         </form>
+        <details id="camera">
+          <summary>Record with a camera at this computer</summary>
+          <p class="hint">For a webcam or a USB camera at the workplace. It records people at work, so tell them before. Only
+            pictures are recorded, no sound. Nothing is kept before you press Copy it in.</p>
+          <label>Camera <select id="camera-which"></select></label>
+          <video id="camera-video" muted playsinline autoplay></video>
+          <div class="bar"><button type="button" id="camera-open">Turn the camera on</button>
+            <button type="button" id="camera-start" disabled>Start recording</button></div>
+          <p id="camera-far" class="hint"></p>
+        </details>
         <details id="phone">
           <summary>Send a video from a phone</summary>
           <p class="hint">Both must be on the same Wi-Fi. The phone can only send, and it sees nothing of the study.</p>
@@ -276,10 +352,16 @@
           </div>
         </details>
         <ul id="waiting" aria-label="Files that are not added yet"></ul>
+        <button type="button" id="join-parts" hidden>Join the ticked files of one recording</button>
         <form id="add-form">
-          <p class="hint">2. Watch the copy for missed faces, then add it to the study.</p>
+          <p class="hint">2. Look through the copy, then add it to the study.</p>
           <label>Copy <select name="path" required></select></label>
           <label>Number of the consent or the notice, or the public data set <input name="consent" required maxlength="80"></label>
+          <label>Why filming was allowed <select name="ground"><option value="">not said</option>
+            <option value="consent">each person agreed</option><option value="notice">the people were told before</option>
+            <option value="agreement">agreement with the works council or the union</option>
+            <option value="public">public data set</option><option value="none">nobody is in the picture</option></select></label>
+          <label>Day of the notice or the consent <input name="noticed" type="date"></label>
           <label>Camera <select name="camera"><option value="fixed">fixed</option>
             <option value="head">on the head</option></select></label>
           <label>Factory code <input name="factory" required maxlength="80"></label>
@@ -465,6 +547,9 @@
           <label>Company name for the sheets <input name="company" maxlength="80"></label>
           <label>Paper <select name="paper"><option value="">as usual here</option><option value="a4">A4</option>
             <option value="letter">Letter</option></select></label>
+          <label>Lines of the viewing copies of new videos <select name="lines"><option value="0">as the disk has room</option>
+            <option value="360">360, small files</option><option value="720">720, for fine work with the fingers</option>
+            <option value="1080">1080, large files</option></select></label>
           <button>Save</button>
         </form>
         <label>Logo for the sheets, PNG or JPG <input id="own-logo" type="file" accept="image/png,image/jpeg"></label>

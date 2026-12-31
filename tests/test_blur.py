@@ -129,10 +129,16 @@ def test_blur_requires_known_weights(tmp_path, changing_rate, capsys):
 
 
 def test_detector_failure_removes_partial_output(changing_rate, tmp_path, monkeypatch):
-    answers = iter([[], []])
-    monkeypatch.setattr(blur, "detector", lambda _: lambda image: next(answers))
+    asked = []
+
+    def look(image):
+        asked.append(image)
+        if len(asked) > 2:
+            raise RuntimeError("the detector stopped")
+        return []
+    monkeypatch.setattr(blur, "detector", lambda _: look)
     dst = tmp_path / "copy.mp4"
-    with pytest.raises(StopIteration):
+    with pytest.raises(RuntimeError, match="the detector stopped"):
         blur.blur_video(changing_rate, dst, None)
     assert not dst.exists()
 

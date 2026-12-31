@@ -855,3 +855,33 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** axe found a table that nobody could move with the keyboard, on its first run. The mutation test changes one sign or number at a time in the modules that make the times. Coverage says that a line ran. Only this says that a wrong line would be seen.
 
 **Word to know: mutation test.** A test of the tests.
+
+## 79. One copy, made right once
+
+**What.** A part of the time, a part of the picture, the clock, half pictures, HDR and odd sizes are settled when a video comes in. The study keeps one copy with all of it done.
+
+**Why.** Slow motion from a phone gave times that were wrong by a factor of eight, with no sign of it. A second worker behind the bench went into the study because nothing could cut the picture.
+
+**How it works.** `ingest/prepare.py` turns the wishes into filters for ffmpeg, in a fixed order. Labels are seconds of the finished copy, so nobody has to calculate back later. What was done stands in the study and on the sheet.
+
+**Limits.** Only some phones write down how fast they really filmed. The page therefore also asks the person.
+
+## 80. Faces between the pictures
+
+**What.** A face stays hidden for half a second before and after it was found. A person then looks at one picture for each second, with the hidden places drawn in.
+
+**Why.** The search looks at single pictures. One miss was enough to show a worker for a moment, and "watch the copy" was only a sentence.
+
+**How it works.** The pictures wait in a queue until the half second after them has been searched. The search uses several threads, reading and writing run beside it.
+
+**Limits.** How many faces are missed is still not measured. `scripts/blur_check.py` prepares it: it takes pictures, lets a person mark the faces without showing what the program found, and counts.
+
+**Word to know: blind.** Whoever marks must not see the answer of the program, or they will agree with it too often.
+
+## 81. Long work that can be stopped
+
+**What.** A new video is in the study at once. Its small copy and its features follow in the background. Everything long has a Stop button, and a waiting video can go first.
+
+**Why.** Adding a long video froze the page for minutes, and a wrong one could only be stopped by closing the program.
+
+**How it works.** One thread works through a queue. Each long loop asks between two pictures or two rounds whether somebody pressed Stop. Finished parts of the features stay, and a stopped learning leaves nothing behind.

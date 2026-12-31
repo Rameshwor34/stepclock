@@ -12,7 +12,13 @@ EXPERIENCE = {"month": say("less than a month"), "year": say("up to a year"),
               "more": say("longer than a year")}
 CONDITIONS = {"day": say("Filmed on"), "shift": say("Shift"), "tool": say("Tool"),
               "light": say("Light"), "batch": say("Batch or material"),
-              "experience": say("How long the person has done this job")}
+              "experience": say("How long the person has done this job"),
+              "ground": say("Why filming was allowed"),
+              "noticed": say("Day of the notice or the consent")}
+# Different grounds in the law of many countries. Which one holds is for a lawyer to say.
+GROUNDS = {"consent": say("each person agreed"), "notice": say("the people were told before"),
+           "agreement": say("agreement with the works council or the union"),
+           "public": say("public data set"), "none": say("nobody is in the picture")}
 
 
 def described(given: dict) -> dict:
@@ -22,9 +28,11 @@ def described(given: dict) -> dict:
         raise ValueError(say("{name} is not known here", name=sorted(extra)[0]))
     if "experience" in out and out["experience"] not in EXPERIENCE:
         raise ValueError(say("experience is one of: {these}", these=", ".join(EXPERIENCE)))
-    if "day" in out:
+    if "ground" in out and out["ground"] not in GROUNDS:
+        raise ValueError(say("the ground is one of: {these}", these=", ".join(GROUNDS)))
+    for k in {"day", "noticed"} & set(out):
         try:
-            date.fromisoformat(out["day"])
+            date.fromisoformat(out[k])
         except ValueError as e:
             raise ValueError(say("write the day as 2026-12-31")) from e
     return out
@@ -36,8 +44,64 @@ def said_of(videos: list[dict]) -> list[tuple[Said, object]]:
     for key, name in CONDITIONS.items():
         values = sorted({v["facts"].get(key) for v in videos} - {None, ""})
         if values:
-            out.append((name, Listed([EXPERIENCE.get(v, v) for v in values])))
+            out.append((name, Listed([EXPERIENCE.get(v, GROUNDS.get(v, v)) for v in values])))
     return out
+
+
+def _each(videos: list[dict], tell) -> Listed:
+    """What tell() says about each video, with the videos that share it named together."""
+    same: dict = {}
+    for v in videos:
+        if (text := tell(v)) is not None:
+            same.setdefault(str(text), (text, []))[1].append(v["id"])
+    if len(same) == 1 and len(videos) == sum(len(ids) for _, ids in same.values()):
+        return Listed([text for text, _ in same.values()])
+    return Listed([say("video {videos}: {tell}", videos=", ".join(map(str, ids)), tell=text)
+                   for text, ids in same.values()], "; ")
+
+
+def _pictures(v: dict) -> Said:
+    if v["facts"].get("uneven"):
+        return say("{n:.1f} a second on average, at uneven distances. Each has its own time",
+                   n=v["fps"] or 0)
+    return say("{n:.1f} a second", n=v["fps"] or 0)
+
+
+def _made(v: dict) -> Listed | None:
+    """What was done to the recording before anybody timed it."""
+    m, out = v["facts"].get("made") or {}, []
+    if m.get("start") or m.get("end"):
+        out.append(say("only the part from {start:.0f} s to {end}", start=m.get("start", 0),
+                       end=f"{m['end']:.0f} s" if m.get("end") else say("the end")))
+    if m.get("area"):
+        out.append(say("only a part of the picture"))
+    if m.get("joined"):
+        out.append(say("joined from {n} files", n=m["joined"]))
+    if m.get("clock", 1) != 1:
+        out.append(say("one second of the file is {real:.4g} real seconds", real=m["clock"]))
+    if m.get("clock_day"):
+        out.append(say("clock of the camera compared with a stopwatch on {day}",
+                       day=m["clock_day"]))
+    if m.get("interlaced"):
+        out.append(say("half pictures put together"))
+    if m.get("hdr"):
+        out.append(say("HDR colours brought to a normal screen"))
+    return Listed(out) if out else None
+
+
+def _checked(v: dict) -> Said | None:
+    c = v["facts"].get("checked")
+    return c and say("looked through by {who} on {day}", who=c["by"], day=c["day"])
+
+
+def of_files(videos: list[dict]) -> list[tuple[Said, object]]:
+    """The recordings themselves: how fine their times are, and what was done to them."""
+    rows = [(say("Pictures"), _each(videos, _pictures)),
+            (say("Done to the recordings before"), _each(videos, _made)),
+            (say("Blurred copies"), _each(videos, _checked)),
+            (say("Read with"), Listed(sorted({f"ffmpeg {v['facts']['ffmpeg']}" for v in videos
+                                              if v["facts"].get("ffmpeg")})))]
+    return [(name, tell) for name, tell in rows if len(tell)]
 
 
 def recorded(st: Study, all_: list[Case], videos: list[dict]) -> list[tuple[Said, object]]:
@@ -48,7 +112,8 @@ def recorded(st: Study, all_: list[Case], videos: list[dict]) -> list[tuple[Said
     out: list[tuple[Said, object]] = [(say("The repeats come from"), say(
         "videos: {videos}, people: {people}, minutes of work: {minutes:.0f}",
         videos=len(set(st.videos)), people=len(set(st.people)),
-        minutes=sum(r.end - r.start for r in st.normal) / 60)), *said_of(used)]
+        minutes=sum(r.end - r.start for r in st.normal) / 60)), *of_files(used),
+        *said_of(used)]
     if gaps := pauses(all_):
         busy = sum(c.repeat.end - c.repeat.start for c in all_)
         out.append((say("Between the repeats"), say(

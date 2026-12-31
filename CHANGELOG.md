@@ -24,6 +24,15 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - First steps with a made-up video, a Help window, and a filter for long lists.
 - **This video** on the page: correct what was typed, or delete one video with everything that came from it. The page says at the top which videos have to be deleted soon. `stepclock retention --days` sets another limit than 30 days, and `stepclock about C-001` prints everything held under a consent number.
 - The page asks first when a video was not blurred, when a worker code looks like a name, when the picture is small or slow, and when a step lasts less than a tenth of a second.
+- **Bringing a video in** knows much more. Keep only a part of the time, or pull a rectangle around the workplace. Slow motion, HDR, odd sizes and the half pictures of old cameras are put right. A camera with a wrong clock can be corrected, and files that a camera cut into parts can be joined. It also takes .webm, .mts, .3gp, .wmv and ten other kinds.
+- **Record with a webcam** on the page, or from a camera in your network with `stepclock record`. Only pictures, no sound.
+- **Look through it** shows a blurred copy one second at a time with the hidden places, lists what else could give somebody away, and keeps who looked and when. A copy that nobody looked through asks before it is added.
+- A face that was found stays hidden for half a second before and after, so it no longer shows for a moment when the search misses it. **Search harder** finds more in dark pictures. Older copies are named under This computer.
+- The kind of ground for filming and its day can be kept for each video and stand on the sheet, with the picture rate, what was done to the recording, and the version of ffmpeg.
+- A second camera of the same workplace can run beside the first while you label.
+- A new video is in the study at once, and its small copy is made in the background. Blurring, features and learning have a **Stop** button, and a waiting video can go first.
+- The small copies have 720 lines when the disk has room.
+- New pages: [Filming so that the times are right](docs/FILMING.md), and [a form for the impact assessment](docs/IMPACT.md).
 - Holes in a recording are found and shown, and no repeat across one counts.
 - A bar to move through the video, a line with all its repeats, zoom, full screen, and speeds up to 16. Arrow keys move by one picture of that very video.
 - Edges of accepted repeats can be corrected on the page or pulled on the strip, with their earlier values beside them. A missed step can be added, two halves can be joined, and Backspace opens the repeat that was saved last.

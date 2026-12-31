@@ -22,13 +22,15 @@ If someone uses the times to judge a person, that is another purpose. In the EU 
 
 Nothing is uploaded. The program uses the internet only to get the video model, its code, the face detector and public clips, and only when you ask for them.
 
+**Only faces are blurred.** The program looks for nothing else: name badges, screens, papers, tattoos and products stay as they are. So a person looks through every copy, and the program shows one picture a second with the places it has hidden, lists what to look for, and keeps who looked and when. Something that must not show can be cut off with a smaller area, or covered with `stepclock cover`.
+
 **Blurring is not anonymising.** A coworker can recognise a person by clothes, hands or the place. Treat a blurred video as personal data.
 
 ## Settle this before the first video
 
 1. **A reason and a person who answers for it.** Write one sentence: which decision do you need these times for?
-2. **The legal ground.** At work, consent is often not a valid ground, because an employee cannot freely say no. In many places the employer needs another ground and has to tell people in writing. In Stepclock, enter the number of the consent **or of the notice** for each video.
-3. **An assessment of the risk to people.** Under the GDPR this is a data protection impact assessment. The questions below help to begin one.
+2. **The legal ground.** At work, consent is often not a valid ground, because an employee cannot freely say no. In many places the employer needs another ground and has to tell people in writing. In Stepclock, enter the kind of ground, its day, and the number of the consent **or of the notice** for each video. The sheet names them.
+3. **An assessment of the risk to people.** Under the GDPR this is a data protection impact assessment. [A form to begin with](IMPACT.md) is filled in where the answer depends only on Stepclock.
 4. **The workers or their council.** Where there is a works council or a union, talk to it first. In Germany the council has a say when technology can watch behaviour or performance.
 5. **A date for deletion,** and who does it.
 

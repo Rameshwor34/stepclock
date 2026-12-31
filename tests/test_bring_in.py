@@ -49,6 +49,10 @@ def test_a_video_is_blurred_and_the_copy_with_faces_is_gone(web, tmp_path, seen,
                    "pictures", "path": "raw/My_clip_1.blurred.mp4", "done": 0, "total": 0}
     assert seen and list((tmp_path / "incoming").iterdir()) == []
     assert web.get("/files/My_clip_1.blurred.mp4").headers["content-type"] == "video/mp4"
+    # Somebody looks through it, and then nothing is asked about the faces.
+    look = [x["id"] for x in web.get("/files/My_clip_1.blurred.mp4/seen").json()["look_for"]]
+    assert web.post("/files/My_clip_1.blurred.mp4/checked",
+                    json={"who": "me", "looked_for": look}).status_code == 200
     # After it is added, it is a video of the study and not a waiting file.
     r = web.post("/videos", json={"path": row["path"], "consent": "c1", "camera": "head",
                                   "factory": "f", "worker": "w1", "sure": ["small"],
@@ -135,7 +139,7 @@ def test_a_name_is_free_again_after_an_upload_that_broke_off(tmp_path, seen):
 def test_what_others_announced_counts_as_taken(tmp_path, seen, monkeypatch):
     from collections import namedtuple
     usage = namedtuple("usage", "total used free")
-    monkeypatch.setattr("stepclock.app.work.shutil.disk_usage", lambda p: usage(0, 0, 20e9))
+    monkeypatch.setattr("stepclock.app.arrivals.shutil.disk_usage", lambda p: usage(0, 0, 20e9))
     work = Work(tmp_path, encoder="tiny")
     work.expect("a.mp4", True, int(8e9))
     with pytest.raises(ValueError, match="space"):
@@ -181,7 +185,7 @@ def test_without_the_face_detector_nothing_is_accepted(web, tmp_path, monkeypatc
 def test_a_full_disk_is_noticed_first(web, tmp_path, seen, monkeypatch):
     from collections import namedtuple
     usage = namedtuple("usage", "total used free")
-    monkeypatch.setattr("stepclock.app.work.shutil.disk_usage", lambda p: usage(10, 9, 1))
+    monkeypatch.setattr("stepclock.app.arrivals.shutil.disk_usage", lambda p: usage(10, 9, 1))
     r = web.post("/files", params={"name": "a.mp4"}, content=b"x" * 100)
     assert r.status_code == 400 and "space" in r.json()["detail"]
 

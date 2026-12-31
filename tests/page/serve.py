@@ -18,7 +18,7 @@ if sys.argv[3:] == ["dots"]:            # a made-up language in which every lett
     words.texts = lambda la: TEXTS if la == "xx" else {}
     words._file = lambda la: {"name": "•••", "machine": TEXTS, "comma": True} if la == "xx" else {}
 
-from stepclock.app import launch
+from stepclock.app import arrivals, launch
 from stepclock.app import work as at_work
 from stepclock.app.work import Work
 from stepclock.demo import draw
@@ -26,7 +26,8 @@ from stepclock.sheet import load, parse
 
 root, port = Path(sys.argv[1]), int(sys.argv[2])
 (root / "raw").mkdir(parents=True)
-at_work.DETECTOR = str(root / "yunet.onnx")     # missing here, also where the program has one
+# Missing here, also where the program has one.
+arrivals.DETECTOR = at_work.DETECTOR = str(root / "yunet.onnx")
 work = Work(root, encoder="tiny")
 if sys.argv[3:] != ["empty"]:           # the very first start has neither
     sheet = load("configs/jobs/made_up_box.yaml")

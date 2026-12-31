@@ -347,6 +347,7 @@ def test_other_views_keep_the_shape_and_the_place(video):
 def test_the_page_can_say_how_long_the_features_take(tmp_path):
     work, v, _ = study(tmp_path, np.zeros((100, 4)), [])
     work.feature_file(v).unlink()
+    work.proxy_file(v).touch()
     assert work.still(v) is None
     work._pace(v, done=60, total=3660, spent=120)
     assert "2.0 hours" in work.still(v)

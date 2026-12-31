@@ -8,6 +8,7 @@ const label = await import("./label.mjs");
 const review = await import("./review.mjs");
 const { loadJobs, rate } = await import("./jobs.mjs");
 const { drawAbout, drawStudy, loadVideos } = await import("./files.mjs");
+const { drawBeside } = await import("./beside.mjs");
 const { showResults } = await import("./results.mjs");
 const { drawTour } = await import("./start.mjs");
 const { player } = watch;
@@ -51,6 +52,7 @@ function drawAll() {
   if (S.job) label.drawSteps();
   watch.drawStrip(true);
   drawAbout();
+  drawBeside();
 }
 
 on.video = async () => {

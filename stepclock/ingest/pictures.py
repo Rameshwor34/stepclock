@@ -53,9 +53,9 @@ def _listen(stream, rows: Queue, said: list[str], damage: list[str]):
 
 
 @contextmanager
-def reading(path):
+def reading(path, filters=()):
     """Gives (second, picture, how long it stays) one by one: upright, height x width x 3, blue
-    first."""
+    first. filters: see prepare.py."""
     rows: Queue = Queue()
     said: list[str] = []
     damage: list[str] = []
@@ -63,7 +63,8 @@ def reading(path):
     program = subprocess.Popen(
         ["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-xerror", "-err_detect", "explode",
          "-i", str(path), "-map", "0:v:0", "-vf",
-         f"settb=1/{CLOCK},showinfo=checksum=0,scale=flags={EXACT},format=bgr24",
+         ",".join([f"settb=1/{CLOCK}", *(["setpts=PTS-STARTPTS"] if filters else []), *filters,
+                   f"showinfo=checksum=0,scale=flags={EXACT},format=bgr24"]),
          "-fps_mode", "passthrough", "-noautoscale", "-pix_fmt", "bgr24", "-f", "rawvideo",
          "pipe:1"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     pipe, tells = cast(IO[bytes], program.stdout), cast(IO[bytes], program.stderr)
@@ -134,7 +135,9 @@ def writing(path, width: int, height: int, note: str):
              "-enc_time_base", f"1:{CLOCK}", "-video_track_timescale", str(CLOCK),
              "-vf", f"scale=out_color_matrix=bt709:out_range=tv:flags={EXACT},format=yuv420p",
              "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-             "-c:v", "libx264", "-preset", "veryfast", "-bf", "0", "-f", "mp4", str(path)],
+             # 18 and not the usual 23: the video model and later copies start from this one.
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-bf", "0", "-f", "mp4",
+             str(path)],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=said)
         pipe = cast(IO[bytes], program.stdin)
 

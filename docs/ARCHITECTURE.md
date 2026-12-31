@@ -5,11 +5,11 @@ Four parts that only talk through files and one small database. Each can be test
 ```
 stepclock/              the repository
   stepclock/            the Python package
-    ingest/   cut.py  probe.py  program.py  blur.py  pictures.py  download.py
+    ingest/   cut.py  probe.py  program.py  blur.py  pictures.py  prepare.py  camera.py  download.py
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
     steps/    model.py  decode.py  dtw.py  familiar.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
-    app/      api.py  routes.py  bodies.py  work.py  sheets.py  again.py  db.py  schema.py  export.py  results.py  pdf.py
+    app/      api.py  routes.py  bodies.py  work.py  arrivals.py  sheets.py  again.py  db.py  schema.py  export.py  results.py  pdf.py
               readable.py  guard.py  phone.py  house.py  pin.py  diary.py  trouble.py  commit.py
               opening.py  launch.py  window.py  desktop.py  static/
     a study   sheet.py  practice.py  times.py  recordings.py  line.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
@@ -31,6 +31,12 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 **A damaged video is refused.** Where pictures are missing, a decoder shows the last good one, and the program would time a picture that stands still. So a file that ends early, or lost more than one picture in a hundred, does not enter the study.
 
 **A guess has to look like the job.** A step model puts some step on every moment, so it also "finds" the job in a video of another one. Each guess is lined up with the labelled repeats. One that is no closer to them than halfway to chance is marked, and a video where most guesses are like that gets none. See `steps/familiar.py`. Tried on made-up jobs only.
+
+**One copy, made right once.** A part of the time, a part of the picture, the clock of the camera, half pictures and HDR all go into the one copy that the study keeps. Labels, features and the player then mean the same picture and the same second, and nothing has to be turned right again later. See `ingest/prepare.py`.
+
+**A face stays hidden for half a second.** The search for faces looks at single pictures and misses one now and then. A face found in one picture is therefore also hidden half a second before and after, and on the way between two places. The search runs in several threads beside reading and writing. See `carried` in `ingest/blur.py`.
+
+**Long work stands in a queue.** Copies, blurring and features run beside each other, but only one video at a time gets its features. A waiting one can be taken first, and everything can be stopped. Finished parts stay.
 
 **Two ranges.** Ten more repeats of one person say nothing about another person. So a sheet says how sure the times are for the people filmed, and beside it for any worker, where each person counts once.
 
@@ -127,9 +133,12 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /words` | The languages, and whether a native speaker has checked them |
 | `GET /words/{language}` | All texts of one language |
 | `GET /files` | Videos that are here and not in the study yet |
-| `POST /files` | Copies a video in and blurs faces |
+| `POST /files` | Copies a video in, keeps the part, the area and the clock that were asked for, and blurs faces |
+| `POST /files/join` | One copy from the files that a camera cut its recording into |
 | `GET /files/{name}` | Plays such a copy, to look for missed faces |
-| `DELETE /files/{name}` | Deletes such a copy |
+| `GET /files/{name}/seen` | Where faces are hidden, once a second, and what a person has to look for |
+| `POST /files/{name}/checked` | Keeps who looked through the copy |
+| `DELETE /files/{name}` | Deletes such a copy, or stops the work on it |
 | `GET /study` | Version, folder, and which videos have to be deleted soon |
 | `PUT /study/keep_days` | How many days a video may stay |
 | `POST /tour` | Draws a short made-up video with its job, to try everything |
@@ -140,6 +149,8 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `POST /videos` | Adds a file from the data folder, checks for a consent number, makes the features. Asks first when faces may show, the picture is small or the code looks like a name |
 | `GET /videos/{id}` | One video and whether its features are ready |
 | `PATCH /videos/{id}` | Corrects the consent number, the codes, the camera or the deletion date |
+| `PUT /videos/{id}/beside` | Names a second camera of the same workplace, and how much later it began |
+| `POST /videos/{id}/work/{what}` | Stops the long work on a video, takes it before the others, or begins again |
 | `DELETE /videos/{id}` | Deletes one video with everything that came from it |
 | `GET /videos/{id}/likely` | Where the next repeat may start. Refused for a video with exam labels |
 | `POST /videos/{id}/accept-rest` | Accepts guesses unseen, after a sample was checked |
@@ -161,6 +172,8 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `PATCH /jobs/{id}` | Better words for the same steps. The labels stay |
 | `DELETE /jobs/{id}` | Takes the job off the list. Its labels stay |
 | `GET /jobs/{id}/videos` | Which videos show this job |
+| `GET /jobs/{id}/learn` | How far the learning is |
+| `DELETE /jobs/{id}/learn` | Stops it. Nothing is changed then |
 | `POST /jobs/{id}/learn` | Trains on the approved repeats and times the rest, with the method that the exam tested |
 | `GET /jobs/{id}/ready` | What is missing before the exam |
 | `GET /jobs/{id}/exam` | The report of the last exam |

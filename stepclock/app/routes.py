@@ -1,4 +1,5 @@
 """What the page can ask for, one function for each topic. make_app in api.py puts them together."""
+import functools
 import io
 import json
 import tempfile
@@ -13,6 +14,7 @@ from .. import __version__, full_version, place
 from ..ask import settle
 from ..ingest.cut import clip
 from ..ingest.download import client
+from ..ingest.prepare import Plan, from_text
 from ..line import approve as approve_the_line
 from ..line import book, of_content, save
 from ..line import lines as saved_lines
@@ -25,7 +27,9 @@ from ..words import SPOKEN, about, day, languages, ones, say, texts
 from . import pin
 from .bodies import (
     Approval,
+    Beside,
     ChangedVideo,
+    Checked,
     Correction,
     Learn,
     Needs,
@@ -34,6 +38,7 @@ from .bodies import (
     NewPin,
     NewRepeat,
     NewVideo,
+    Parts,
     Paused,
     Rated,
     Rest,
@@ -60,6 +65,16 @@ MEDIA = {"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sh
 def _download(made: bytes, name: str, kind: str) -> Response:
     return Response(made, media_type=MEDIA[kind], headers={
         "content-disposition": f'attachment; filename="{name}"', **NO_STORE})
+
+@functools.lru_cache(100)
+def _clip(file: Path, made: int, at: float) -> bytes:
+    """The seconds around an edge. Whoever asks again gets the same one. made: when the file was
+    written, so that a new copy of the video gets new clips."""
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "clip.mp4"
+        clip(file, out, at)
+        return out.read_bytes()
+
 
 Got = Literal["weights", "detector", "copies", "ffmpeg", "folder"]
 
@@ -168,13 +183,14 @@ def house(app: FastAPI, work: Work, phone: Phone):
     @app.post("/tour")
     def tour(later: BackgroundTasks):
         id_ = work.tour()
-        later.add_task(work.try_features, id_)
+        later.add_task(work.prepare, id_)
         return {"video": id_}
 
     @app.get("/settings")
     def settings():
         own = work.root / "settings"
         return {"company": store.setting("company") or "", "paper": store.setting("paper") or "",
+                "lines": store.setting("lines", 0), "lines_now": work.lines(),
                 "usual_paper": usual_paper(), "logo": (own / "logo.png").exists(),
                 "form": (own / "form.xlsx").exists(),
                 "keep_days": store.setting("keep_days", 30), "pin": pin.is_set(store),
@@ -182,9 +198,10 @@ def house(app: FastAPI, work: Work, phone: Phone):
 
     @app.put("/settings")
     def change_settings(b: Settings):
-        for name in ("company", "paper"):
+        for name in ("company", "paper", "lines"):
             if (value := getattr(b, name)) is not None:
-                store.change_setting(name, value.strip(), b.who)
+                store.change_setting(name, value.strip() if isinstance(value, str) else value,
+                                     b.who)
         return settings()
 
     @app.put("/settings/{what}")
@@ -208,12 +225,17 @@ def videos(app: FastAPI, work: Work):
         return work.waiting()
 
     @app.post("/files")
-    async def bring_in(request: Request, name: str, later: BackgroundTasks, blur: bool = True):
-        """The body is the video itself, written straight to disk because it can be large."""
+    async def bring_in(request: Request, name: str, later: BackgroundTasks, blur: bool = True,
+                       more: bool = False, start: float = 0., end: float | None = None,
+                       area: str = "", clock: float = 1., clock_day: str = ""):
+        """The body is the video itself, written straight to disk because it can be large. What has
+        to happen to it: see ingest/prepare.py. area: four percentages, such as 10,0,80,100."""
+        plan = Plan(blur, more and blur, start, end, from_text(area) if area else None, clock,
+                    clock_day)
         size = request.headers.get("content-length", "")
         if not size.isdigit():
             raise ValueError(say("the browser did not say how large the video is"))
-        target = work.expect(name, blur, int(size))
+        target = work.expect(name, size=int(size), plan=plan)
         copy = work.new_copy()
         try:
             with copy.open("xb") as f:
@@ -223,7 +245,7 @@ def videos(app: FastAPI, work: Work):
             copy.unlink(missing_ok=True)
             work.give_up(target)
             raise
-        later.add_task(work.bring_in, copy, target, blur)
+        later.add_task(work.bring_in, copy, target, plan=plan)
         return {"name": target}
 
     @app.get("/files/{name}")
@@ -232,6 +254,20 @@ def videos(app: FastAPI, work: Work):
         if name not in {f["name"] for f in work.waiting() if f["state"] == "ready"}:
             raise KeyError(say("no file {name}", name=name))
         return FileResponse(work.raw / name, media_type="video/mp4", headers=NO_STORE)
+
+    @app.get("/files/{name}/seen")
+    def seen(name: str):
+        """Where faces are hidden, once a second, and what else a person has to look for."""
+        return work.seen(name)
+
+    @app.post("/files/{name}/checked")
+    def checked(name: str, b: Checked):
+        return work.checked(name, b.who, b.looked_for)
+
+    @app.post("/files/join")
+    def join(b: Parts):
+        """One copy from the files that a camera cut its recording into."""
+        return {"name": work.join(b.names)}
 
     @app.delete("/files/{name}")
     def discard(name: str):
@@ -247,9 +283,27 @@ def videos(app: FastAPI, work: Work):
             if not v.who.strip():
                 raise ValueError(say("type your initials first, so later you know who decided"))
             given["facts"] |= {"agreed": ", ".join(v.sure), "agreed_by": v.who.strip()}
-        id_ = work.add(v.path, **given)
-        later.add_task(work.try_features, id_)
+        id_ = work.add_now(v.path, **given)
+        later.add_task(work.prepare, id_)
         return {"id": id_}
+
+    @app.post("/videos/{id_}/work/{what}")
+    def work_on(id_: int, what: Literal["stop", "first", "go-on"], later: BackgroundTasks):
+        """The long work on a video: stop it, take it before the others, or begin again."""
+        store.video(id_)
+        if what == "go-on":
+            later.add_task(work.prepare, id_)
+        else:
+            (work.stop if what == "stop" else work.first)(id_)
+        return {"state": work.state(id_)}
+
+    @app.put("/videos/{id_}/beside")
+    def beside(id_: int, b: Beside):
+        """Show another camera of the same workplace next to this one while somebody labels."""
+        if b.other is not None and store.video(b.other)["id"] == id_:
+            raise ValueError(say("choose another video than this one"))
+        return store.change_video(id_, b.who, facts={"beside": "" if b.other is None else {
+            "video": b.other, "later": round(b.later, 3)}})
 
     @app.get("/videos")
     def videos():
@@ -277,6 +331,8 @@ def videos(app: FastAPI, work: Work):
     @app.get("/videos/{id_}/file")
     def file(id_: int):
         store.video(id_)
+        if not work.proxy_file(id_).exists():
+            raise KeyError(say("the small copy for the player is still being made"))
         return FileResponse(work.proxy_file(id_), media_type="video/mp4", headers=NO_STORE)
 
 
@@ -318,6 +374,15 @@ def jobs(app: FastAPI, work: Work):
     @app.post("/jobs/{job}/learn")
     def learn(job: str, body: Learn):
         return work.learn(job, body.method, body.rounds, body.videos)
+
+    @app.get("/jobs/{job}/learn")
+    def how_far_learning(job: str):
+        return {"running": work.long.locked(), "share": work.learnt}
+
+    @app.delete("/jobs/{job}/learn")
+    def stop_learning(job: str):
+        work.stop("learn")
+        return how_far_learning(job)
 
     @app.post("/jobs/{job}/approve")
     def approve(job: str, body: Approval, x_pin: Annotated[str | None, Header()] = None):
@@ -543,10 +608,9 @@ def repeats(app: FastAPI, work: Work):
         r = store.repeat_row(e["repeat"])
         if r["job"] != job:
             raise KeyError(say("no edge {edge} in {job}", edge=edge, job=job))
-        with tempfile.TemporaryDirectory() as d:
-            out = Path(d) / "clip.mp4"
-            clip(work.proxy_file(r["video"]), out, e["seconds"])
-            return Response(out.read_bytes(), media_type="video/mp4", headers=NO_STORE)
+        file = work.proxy_file(r["video"])
+        return Response(_clip(file, file.stat().st_mtime_ns, e["seconds"]),
+                        media_type="video/mp4", headers=NO_STORE)
 
 
 def sheets(app: FastAPI, work: Work):

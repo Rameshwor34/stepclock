@@ -101,7 +101,7 @@ def test_a_video_with_a_hole_is_refused(tmp_path, whole):
 
 
 def test_after_a_failed_copy_the_video_can_be_added_again(tmp_path, whole, monkeypatch):
-    from stepclock.app import work as module
+    from stepclock.app import arrivals as module
     work = empty_study(tmp_path, whole)
 
     def full_disk(*a):

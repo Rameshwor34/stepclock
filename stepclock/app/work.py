@@ -3,15 +3,11 @@ import functools
 import hashlib
 import json
 import math
-import os
-import re
-import shutil
 import threading
 from collections import Counter
 from contextlib import suppress
-from datetime import date, datetime, timedelta
-from pathlib import Path, PureWindowsPath
-from uuid import uuid4
+from datetime import date
+from pathlib import Path
 
 import numpy as np
 
@@ -21,9 +17,7 @@ from ..ask import settle
 from ..features import weights as model_files
 from ..features.extract import encoder, extract_video, made_with
 from ..ingest import blur
-from ..ingest.cut import make_proxy, only_pictures
-from ..ingest.probe import frame_times, holes, probe
-from ..ingest.program import version as ffmpeg_version
+from ..ingest.probe import frame_times, holes
 from ..metrics.edges import match
 from ..ready import NEED, needs
 from ..repeats import PAUSE, Repeat, to_path
@@ -35,6 +29,7 @@ from ..steps.period import period
 from ..steps.skips import MARGIN
 from ..words import Listed, Said, day, say, tell, why
 from . import diary
+from .arrivals import BUSY, DETECTOR, Arrivals, Stopped
 from .commit import git_commit
 from .db import Store
 from .sheets import Sheets
@@ -42,13 +37,9 @@ from .trouble import explain
 
 SHORT = .1              # seconds. A shorter step is a double key press more often than work
 SAMPLE = 20             # found repeats that a person checks before the rest may pass unseen
-KINDS = (".mp4", ".mov", ".m4v", ".mkv", ".avi")
-DETECTOR = "weights/yunet.onnx"
 # Stands in the study as the reason of a guess, in English. The page translates it.
 UNLIKE = "Does not look like your labelled repeats"
 LENGTH = "Much shorter or longer than your labelled repeats"
-BUSY = ("arriving", "blurring")         # states of a file that nobody can use yet
-FAR = timedelta(days=731)               # a deletion date after that looks like a typing error
 
 
 def _load(file: Path):
@@ -62,13 +53,15 @@ def _alone(f):
         if not self.long.acquire(blocking=False):
             raise ValueError(say("learning or an exam is running already. Wait until it is done"))
         try:
+            self.learnt = 0.
             return f(self, *args, **kwargs)
         finally:
+            self.stopping.discard("learn")
             self.long.release()
     return one
 
 
-class Work(Sheets):
+class Work(Arrivals, Sheets):
     def __init__(self, root="data", encoder="vitl", weights=None, dev="cpu", batch=8):
         self.root = Path(root).resolve()
         self.proxy, self.feat, self.runs = (self.root / d for d in ("proxy", "feat", "runs"))
@@ -78,16 +71,17 @@ class Work(Sheets):
             d.mkdir(parents=True, exist_ok=True)
         self.store = Store(self.root / "labels" / "stepclock.sqlite")
         self.encoder, self.weights, self.dev, self.batch = encoder, weights, dev, batch
-        self.net, self.busy, self.naming = None, threading.Lock(), threading.Lock()
+        self.net, self.busy = None, threading.Lock()
         self.long = threading.Lock()                        # held by learning and by an exam
         self.errors: dict[int, str] = {}
         self.pace: dict[int, float] = {}                    # video: minutes that are left
         self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
                         for what in ("weights", "detector", "copies",
                                      "ffmpeg", "folder")}
-        self.arriving: dict[str, tuple[str, str]] = {}      # file name: (state, what to say)
-        self.announced: dict[str, int] = {}                 # file name: bytes that will come
-        self.far: dict[str, list[int]] = {}                 # file name: [pictures done, all]
+        self.line = threading.Condition()                   # guards the two below
+        self.queue: list[int] = []                          # videos that wait for their features
+        self.now: int | None = None                         # the video whose features are made
+        self._arrivals()
 
     # ---- files ----
     def raw_path(self, path) -> Path:
@@ -109,6 +103,7 @@ class Work(Sheets):
         scout = self.root / "scout"
         mine = f"v{v['id']:04d}.*"
         return [*self.feat.glob(mine), *(self.root / "views").glob(mine),
+                self.root / "seen" / f"{Path(v['path']).name}.json",
                 scout / f"{Path(v['path']).stem}.jpg",
                 *scout.glob(f"{v['sha256'][:24]}*")]
 
@@ -146,20 +141,67 @@ class Work(Sheets):
     def go_on(self):
         """Closing the program stops the work on the features. The next start goes on with it."""
         self.clear_parts()
+        missing = []
         for v in self.store.videos():
-            if "gaps" not in v["facts"] and self.proxy_file(v["id"]).exists():
+            if not self.proxy_file(v["id"]).exists() and not self.complete(v["id"]):
+                continue
+            if "gaps" not in v["facts"]:
                 with suppress(ValueError):      # the features say what is wrong with the file
                     self.store.found(v["id"], gaps=holes(frame_times(self.proxy_file(v["id"]))))
             if v["id"] not in self.errors and not self.feature_file(v["id"]).exists():
-                self.try_features(v["id"])
+                missing.append(v["id"])
+        self.work_off(*missing)
+
+    def prepare(self, video: int):
+        """Everything that a new video still needs: the viewing copy, then the features."""
+        self.errors.pop(video, None)
+        if self.proxy_file(video).exists() or self.complete(video):
+            self.work_off(video)
+
+    def work_off(self, *videos: int):
+        """Features of these videos, one after the other. When somebody works through the queue
+        already, the videos only join it."""
+        with self.line:
+            self.queue += [v for v in videos if v not in self.queue and v != self.now]
+            if self.now is not None:
+                return
+            self.now = self.queue.pop(0) if self.queue else None
+        while self.now is not None:
+            self.try_features(self.now)
+            with self.line:
+                self.now = self.queue.pop(0) if self.queue else None
+
+    def first(self, video: int):
+        """This one next. The one that runs now is finished first."""
+        with self.line:
+            if video not in self.queue:
+                raise ValueError(say("video {video} does not wait", video=video))
+            self.queue.remove(video)
+            self.queue.insert(0, video)
+
+    def stop(self, what: int | str):
+        """Stop the features of a video, or learning. Finished parts of the features stay."""
+        with self.line:
+            if what in self.queue:
+                self.queue.remove(int(what))
+                self.errors[int(what)] = say("You stopped this.")
+                return
+            running = self.long.locked() if what == "learn" else what == self.now
+        if not running:
+            raise ValueError(say("nothing runs here that can be stopped"))
+        self.stopping.add(what)
 
     def try_features(self, video: int):
         self.errors.pop(video, None)
         try:
             self.make_features(video)
+        except Stopped as e:
+            self.errors[video] = why(e)
         except Exception as e:                  # shown on the page, next to the video
             diary.error(e, "features")
             self.errors[video] = explain(e) or why(e)
+        finally:
+            self.stopping.discard(video)
 
     def computer(self) -> list[tuple[str, bool, str]]:
         from ..features.bench import doctor
@@ -215,193 +257,6 @@ class Work(Sheets):
             diary.error(e, f"get {what}")
             row.update(state="failed", tell=why(e))
 
-    # ---- from anywhere on this computer into the data folder ----
-    def expect(self, name: str, hide=True, size=0) -> str:
-        """Check everything before the first byte arrives. Returns the name it will get."""
-        given = Path(PureWindowsPath(name).name)        # without any folder, in either spelling
-        stem = re.sub(r"[^A-Za-z0-9._-]+", "_", given.stem).strip("._")
-        if given.suffix.lower() not in KINDS:
-            raise ValueError(say("choose a video file: {kinds}", kinds=", ".join(KINDS)))
-        if not re.search(r"[A-Za-z0-9]", stem):     # a name in Nepali or Chinese letters
-            stem = f"video-{datetime.now():%Y-%m-%d-%H%M%S}"
-        end = ".blurred.mp4" if hide else given.suffix.lower()
-        target, n = stem + end, 1
-        while (self.raw / target).exists() or self.arriving.get(target, ("",))[0] in BUSY:
-            if self.origins().get(target, {}).get("name", target.removesuffix(end)
-                                                  + given.suffix) == given.name:
-                raise ValueError(say("{target} is in the data folder already", target=target))
-            n += 1                      # "Line 1.mp4" and "Line_1.mp4" are two videos
-            target = f"{stem}-{n}{end}"
-        if hide:
-            blur.detector(DETECTOR)
-        # The copy and its blurred version are there together for a while.
-        # What the others announced is not on the disk yet, or only a part of it.
-        if shutil.disk_usage(self.root).free < 2 * (size + sum(self.announced.values())) + 1e9:
-            raise ValueError(say("there is not enough free space on this disk"))
-        self.arriving[target], self.announced[target] = ("arriving", say("copying")), size
-        self._origin(target, {"name": given.name, "whole": False})
-        return target
-
-    def origins(self) -> dict[str, dict]:
-        """What each copy in the folder was called before, and whether it arrived whole."""
-        try:
-            return json.loads((self.root / "arrivals.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-
-    def _origin(self, target: str, what: dict | None):
-        with self.naming:
-            all_ = self.origins()
-            all_.pop(target, None)
-            if what:
-                all_[target] = what
-            part = self.new_copy()
-            part.write_text(json.dumps(all_, ensure_ascii=False), encoding="utf-8")
-            os.replace(part, self.root / "arrivals.json")
-
-    def give_up(self, target: str):
-        """It will not come. The name and the space are free for the next try."""
-        self.arriving.pop(target, None)
-        self.announced.pop(target, None)
-        self._origin(target, None)
-
-    def bring_in(self, temporary: Path, target: str, hide=True):
-        """Blur the copy, or only take out the sound and everything that the file says about the
-        phone and the place. The copy that came in is deleted in every case."""
-        self.arriving[target] = ("blurring", say("copying"))
-        blurred = self.new_copy()       # half a video must never have a good name
-        try:
-            if hide:
-                p = probe(temporary)
-                self.far[target] = [0, max(1, round(p.seconds * p.fps))]
-                pictures, faces = blur.blur_video(temporary, blurred, DETECTOR,
-                                                  tell=functools.partial(self._far, target))
-                os.replace(blurred, self.raw / target)
-                self.arriving[target] = ("ready", say("faces in {faces} of {pictures} pictures",
-                                                      faces=faces, pictures=pictures))
-            else:
-                probe(temporary)
-                only_pictures(temporary, blurred, Path(target).suffix)
-                os.replace(blurred, self.raw / target)
-                self.arriving[target] = ("ready", say("not blurred"))
-        except Exception as e:                  # shown on the page, next to the file
-            diary.error(e, "bringing in")
-            self.arriving[target] = ("failed", why(e))
-            self._origin(target, None)
-        else:
-            self._origin(target, self.origins().get(target, {"name": target}) | {"whole": True})
-        finally:
-            self.far.pop(target, None)
-            self.announced.pop(target, None)
-            temporary.unlink(missing_ok=True)
-            blurred.unlink(missing_ok=True)
-
-    def _far(self, target: str, pictures: int):
-        self.far[target][0] = min(pictures, self.far[target][1])
-
-    def discard(self, name: str):
-        """A copy that never went into the study."""
-        row = next((r for r in self.waiting() if r["name"] == name), None)
-        if not row or row["state"] in BUSY:
-            raise KeyError(say("no file {name}", name=name))
-        try:
-            (self.raw / name).unlink(missing_ok=True)
-        except PermissionError as e:
-            raise ValueError(say("{name} is open somewhere, perhaps in the player. Close it and "
-                                 "try again", name=name)) from e
-        self.arriving.pop(name, None)
-        self._origin(name, None)
-
-    def new_copy(self) -> Path:
-        return self.incoming / f"{uuid4().hex}.part"
-
-    def clear_incoming(self):
-        """A crash can leave a copy that still shows faces. It must not stay."""
-        for f in self.incoming.glob("*.part"):
-            with suppress(PermissionError):     # Windows: another Stepclock is writing it now
-                f.unlink(missing_ok=True)
-        for target, o in self.origins().items():
-            if not o["whole"]:
-                self.arriving[target] = ("failed", say(
-                    "The program was closed while {name} arrived. Bring it in again",
-                    name=o["name"]))
-                self._origin(target, None)
-
-    def waiting(self) -> list[dict]:
-        """Files that are here but do not belong to the study yet."""
-        known = {v["path"] for v in self.store.videos()}
-        here = {f.name for f in self.raw.iterdir() if f.suffix.lower() in KINDS}
-        rows = []
-        for name in sorted(here | self.arriving.keys()):
-            state, tell = self.arriving.get(name, ("ready", ""))
-            if f"raw/{name}" not in known and (name in here or state != "ready"):
-                done, total = self.far.get(name, (0, 0))
-                rows.append({"name": name, "state": state, "tell": tell, "path": f"raw/{name}",
-                             "done": done, "total": total})
-        return rows
-
-    # ---- from a file to features ----
-    def doubts(self, path, *, worker="", delete_after=None, **_) -> list[tuple[str, Said]]:
-        """What a person has to look at before this video goes in. See ask.py."""
-        full, out = self.raw_path(path), []
-        p = probe(full)
-        if not blur.made_by(full):
-            out.append(("faces", say("Stepclock did not blur this copy, so faces may show. Add it "
-                                     "all the same?")))
-        name = str(worker).strip()
-        if name and (not re.search(r"\d", name) or len(re.findall(r"[^\W\d_]{2,}", name)) > 1):
-            out.append(("name", say("\"{name}\" looks like a name. A code such as W07 protects the "
-                                    "worker. Keep it all the same?", name=name)))
-        with suppress(ValueError):
-            if delete_after and date.fromisoformat(delete_after) > date.today() + FAR:
-                out.append(("far", say("The deletion date {day} is more than two years away. Is "
-                                       "that right?", day=delete_after)))
-        if p.fps < 20:
-            out.append(("rate", say("This video has {fps:.0f} pictures a second. An edge cannot be "
-                                    "found better than {off:.2f} seconds. 25 or more are better. "
-                                    "Add it all the same?", fps=p.fps, off=1 / max(p.fps, 1))))
-        if min(p.width, p.height) < 480:
-            out.append(("small", say("This picture is small, {width} by {height} points. Hands are "
-                                     "hard to see. 720 lines or more are better. Add it all the "
-                                     "same?", width=p.width, height=p.height)))
-        return out
-
-    def add(self, path, *, consent, camera, factory, worker, delete_after=None, facts=None) -> int:
-        """The copy comes first. If that fails, nothing is in the study, and one can try again."""
-        full = self.raw_path(path)
-        p = probe(full)
-        self.store.new_to_study(p.sha256)
-        copy = self.proxy / f"{uuid4().hex}.mp4"
-        try:
-            self.viewing_copy(full, copy)
-            facts = {**(facts or {}), "width": p.width, "height": p.height,
-                     "gaps": holes(frame_times(copy)), "blur": blur.made_by(full),
-                     "ffmpeg": ffmpeg_version()}
-            called = self.origins().get(full.name, {}).get("name")
-            if called and called != full.name:
-                facts["called"] = called
-            id_ = self.store.add_video(
-                path=full.relative_to(self.root).as_posix(), sha256=p.sha256, fps=p.fps,
-                seconds=p.seconds, camera=camera, factory=factory, worker=worker,
-                consent=consent, delete_after=delete_after, facts=facts)
-            os.replace(copy, self.proxy_file(id_))
-        finally:
-            copy.unlink(missing_ok=True)
-        return id_
-
-    @staticmethod
-    def viewing_copy(source: Path, copy: Path):
-        try:
-            make_proxy(source, copy)
-        except ValueError as e:
-            raise ValueError(say("the viewing copy of {name} could not be made: {why}",
-                                 name=source.name, why=why(e))) from e
-        there, all_ = len(frame_times(copy)), len(frame_times(source))
-        # Where pictures are missing, the last good one would stand still, and that gets timed.
-        if there < .99 * all_:
-            raise ValueError(say("{n} of {all} pictures of {name} are damaged. Copy the "
-                                 "video again", n=all_ - there, all=all_, name=source.name))
-
     def held(self, consent: str) -> str:
         """What a worker may ask for: everything here that came from this consent number."""
         videos = [v for v in self.store.videos() if v["consent"] == consent]
@@ -440,6 +295,8 @@ class Work(Sheets):
                                  pace=functools.partial(self._pace, video))
 
     def _pace(self, video, done, total, spent):
+        if video in self.stopping:
+            raise Stopped(say("You stopped this."))
         if done:
             self.pace[video] = spent / done * max(0., total - done) / 60
 
@@ -473,7 +330,11 @@ class Work(Sheets):
     def state(self, video: int) -> str:
         if video in self.errors:
             return "failed"
-        return "ready" if self.feature_file(video).exists() else "working"
+        if self.feature_file(video).exists():
+            return "ready"
+        if not self.proxy_file(video).exists():
+            return "copying"
+        return "waiting" if video in self.queue else "working"
 
     def x(self, video: int) -> np.ndarray:
         f = self.feature_file(video)
@@ -500,7 +361,7 @@ class Work(Sheets):
 
     def at_work(self) -> bool:
         """Would closing the program now lose something?"""
-        return (self.long.locked() or self.busy.locked()
+        return (self.long.locked() or self.busy.locked() or self.now is not None
                 or any(g["state"] == "working" for g in self.getting.values())
                 or any(state in BUSY for state, _ in self.arriving.values()))
 
@@ -564,7 +425,8 @@ class Work(Sheets):
                 return [(x, to_path(rs, len(x), PAUSE)) for v, rs in part.items()
                         for x in [self.x(v)]]
             model = StepModel.train(paths(learn), len(sheet.steps), sheet.required, paths(tune),
-                                    rounds, dev=self.dev, tries=exams.TRIES, sizes=SIZES)
+                                    rounds, dev=self.dev, tries=exams.TRIES, sizes=SIZES,
+                                    tell=self._learned)
         ids = [i for s in ("learn", "work", "tune")
                for i, _ in self.store.repeats(None, job, split=s, approved=1)]
         if videos is not None:
@@ -610,6 +472,12 @@ class Work(Sheets):
                 "known_model": made_of in {r["scores"].get("made_of") for r in self.store.runs(job)
                                            if r["id"] != run},
                 "one_step": len(sheet.steps) == 1}
+
+    def _learned(self, share: float):
+        """Hears how much of the learning is done. Nothing is kept of a learning that is stopped."""
+        self.learnt = share
+        if "learn" in self.stopping:
+            raise Stopped(say("You stopped the learning. Nothing was changed."))
 
     def _made_of(self, sheet, method, rounds, learn, tune) -> str:
         """The same letters whenever the same labels, features and settings would teach a model."""

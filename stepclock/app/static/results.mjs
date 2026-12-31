@@ -179,13 +179,15 @@ async function loadSettings() {
   const s = await ask("/settings"), form = $("settings-form").elements;
   form.company.value = s.company;
   form.paper.value = s.paper;
+  form.lines.value = s.lines;
   $("set-pin").textContent = s.pin ? t("Change the PIN") : t("Ask for a PIN before approving");
   $("drop-pin").hidden = !s.pin;
   $("own-said").textContent = [s.logo ? t("A logo is there.") : "", s.form ? t("A form is there. Review offers it filled in, under Other files.") : ""].filter(Boolean).join(" ");
 }
 $("settings-form").onsubmit = safely(async (e) => {
   e.preventDefault();
-  await ask("/settings", "PUT", { ...Object.fromEntries(new FormData(e.target)), who: who() });
+  const given = Object.fromEntries(new FormData(e.target));
+  await ask("/settings", "PUT", { ...given, lines: Number(given.lines), who: who() });
   say(t("Saved."));
 });
 $("set-pin").onclick = safely(async () => {

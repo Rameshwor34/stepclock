@@ -10,7 +10,8 @@ from pathlib import Path
 from ..ingest import blur
 from ..ingest.probe import fingerprint, frame_times
 from ..words import say
-from .work import DETECTOR, Work
+from .arrivals import DETECTOR
+from .work import Work
 
 
 def old_copies(work: Work) -> list[Path]:
