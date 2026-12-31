@@ -1,12 +1,11 @@
 """Make a silent, face-blurred copy before adding any footage to the study."""
-from fractions import Fraction
+from itertools import chain
 from pathlib import Path
 
-import av
 import cv2
 import numpy as np
 
-from . import download
+from . import download, pictures
 from .probe import fingerprint
 
 # Raise VERSION when a change finds or hides faces differently. Each copy carries the number, so
@@ -70,8 +69,7 @@ def obscure(image, boxes, margin=.35):
 
 def made_by(path) -> int:
     """Which version blurred this copy. 0: before the copies carried a number."""
-    with av.open(str(path)) as f:
-        said = f.metadata.get("comment", "")
+    said = pictures.comment(path)
     return int(said.removeprefix(MARK)) if said.startswith(MARK) else 0
 
 
@@ -96,56 +94,35 @@ def blur_video(src, dst, model, areas=()):
     detect = detector(model)
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    with av.open(src) as source:
-        if not source.streams.video:
-            raise ValueError("no video stream")
-        video = source.streams.video[0]
-        handle = dst.open("xb")
-        try:
-            with handle, av.open(handle, "w", format="mp4") as output:
-                output.metadata["comment"] = f"{MARK}{VERSION}"
-                return _encode(source.decode(video), output, video.average_rate, detect, areas)
-        except BaseException:
-            dst.unlink(missing_ok=True)
-            raise
+    dst.open("xb").close()              # never over a file that is there
+    try:
+        with pictures.reading(src) as frames:
+            return _copy(frames, dst, detect, areas)
+    except BaseException:
+        dst.unlink(missing_ok=True)
+        raise
 
 
-def _encode(frames, output, rate, detect, areas):
-    target = output.add_stream("libx264", rate=rate or 30, options={"preset": "veryfast"})
-    codec = target.codec_context
-    codec.pix_fmt = "yuv420p"
-    clock = codec.time_base = Fraction(1, 90000)
-    first, previous = None, -1
-    count = hits = 0
-    for frame in frames:
-        if frame.pts is None:
-            raise ValueError("video frame lacks a timestamp")
-        stamp = frame.pts * frame.time_base
-        image = frame.to_ndarray(format="bgr24")
-        if frame.rotation:
-            # Phone display transforms are lost when stripping metadata.
-            image = np.ascontiguousarray(np.rot90(image, frame.rotation // 90))
-        height, width = image.shape[:2]
-        if first is None:
-            first = stamp
-            codec.width, codec.height = width, height
-        if (width, height) != (codec.width, codec.height) or width % 2 or height % 2:
-            raise ValueError("expected fixed, even frame dimensions")
-        boxes = detect(image)
-        hits += int(len(boxes) > 0)
-        obscure(image, boxes)
-        obscure(image, [(x * width, y * height, w * width, h * height)
-                        for start, end, (x, y, w, h) in areas
-                        if start <= stamp - first <= end], margin=0)
-        clean = av.VideoFrame.from_ndarray(image, format="bgr24")
-        clean.time_base = clock
-        clean.pts = round((stamp - first) / clock)
-        if clean.pts <= previous:
-            raise ValueError("frame timestamps must increase")
-        previous = clean.pts
-        output.mux(target.encode(clean))
-        count += 1
-    if not count:
+def _copy(frames, dst, detect, areas):
+    start = next(frames, None)
+    if start is None:
         raise ValueError("no frames decoded")
-    output.mux(target.encode())
+    begin, (height, width) = start[0], start[1].shape[:2]
+    if width % 2 or height % 2:
+        raise ValueError("expected fixed, even frame dimensions")
+    count, hits, previous = 0, 0, -1
+    with pictures.writing(dst, width, height, f"{MARK}{VERSION}") as write:
+        for stamp, image, lasts in chain([start], frames):
+            now = stamp - begin
+            if image.shape[:2] != (height, width):
+                raise ValueError("expected fixed, even frame dimensions")
+            if now <= previous:
+                raise ValueError("frame timestamps must increase")
+            boxes = detect(image)
+            hits += int(len(boxes) > 0)
+            obscure(image, boxes)
+            obscure(image, [(x * width, y * height, w * width, h * height)
+                            for since, end, (x, y, w, h) in areas if since <= now <= end], margin=0)
+            write(now, image, lasts)
+            count, previous = count + 1, now
     return count, hits

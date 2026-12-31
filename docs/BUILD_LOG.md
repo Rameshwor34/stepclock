@@ -561,3 +561,17 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Limits.** It is still an estimate, so look at it again when more repeats are in.
 
 **Word to know: Student's t.** A factor that makes a range wider when few measurements stand behind it.
+
+## 51. No GPL library inside the program
+
+**What.** The blur no longer uses the package `av`. Pictures come from the ffmpeg program and go back to it.
+
+**Why.** The package says BSD, but it brings the encoder x264 along, which is under the GPL. Linking to it could reach the whole program when it is sold. Starting a separate program that the user installed is a much weaker tie. Whether it is enough is a question for a lawyer.
+
+**How it works.** Raw pictures in a pipe carry no time, and a time study is worthless without it. On the way in, ffmpeg writes each time next to its picture. On the way out, the pictures go into a Matroska stream, in which every picture has its own time and length. Any damage stops the blur, because a missing picture would make the one before it stand still.
+
+**What went wrong.** The first version lost how long the last picture stays, and the features came out one row short. Then ffmpeg stated a length of 0.6 seconds for a video of 3.35, because pictures were stored out of order. They are stored in order now.
+
+**A test that failed 2 times in 120.** The page shows the table first and the progress line after it. The test read the line too early. The page itself checks that an answer still belongs to the newest question.
+
+**Word to know: container.** The file around the pictures. It says when each one is shown.

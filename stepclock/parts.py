@@ -96,8 +96,7 @@ def to_settle(encoder="vitl") -> list[str]:
     for p in _brought():
         if p["inside"]:
             out.append(f"{p['name']} brings {' and '.join(p['inside'])} along, under the GPL or a "
-                       "paid licence. Blurring uses it inside this program. Replace it or ask a "
-                       "lawyer.")
+                       "paid licence. Replace the package or ask a lawyer.")
         if "nvidia" in p["licence"].lower() or p["name"] == "cuda-toolkit":
             nvidia.append(p["name"])
         elif p["licence"] == "not stated":

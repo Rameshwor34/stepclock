@@ -1,10 +1,12 @@
-import av
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
 from stepclock import cli
-from stepclock.ingest import blur
-from stepclock.ingest.probe import frame_times
+from stepclock.ingest import blur, pictures
+from stepclock.ingest.probe import frame_times, probe
 
 
 def test_blur_keeps_the_clock_and_hides_the_marked_region(changing_rate, tmp_path, monkeypatch):
@@ -13,13 +15,65 @@ def test_blur_keeps_the_clock_and_hides_the_marked_region(changing_rate, tmp_pat
     times = frame_times(changing_rate)
     assert blur.blur_video(changing_rate, dst, None) == (len(times), len(times))
     assert frame_times(dst) == pytest.approx(times, abs=.002)
-    with av.open(str(dst)) as video:
-        assert len(video.streams) == 1
-        image = next(video.decode(video=0)).to_ndarray(format="gray")
-        assert image.std() < 40
+    assert probed(dst, "stream=codec_type") == ["video"]
+    with pictures.reading(dst) as frames:
+        assert next(frames)[1].std() < 40
     with pytest.raises(FileExistsError):
         blur.blur_video(changing_rate, dst, None)
     assert frame_times(dst) == pytest.approx(times, abs=.002)
+
+
+def probed(file, what):
+    return subprocess.run(["ffprobe", "-v", "error", "-show_entries", what, "-of", "csv=p=0",
+                           str(file)], capture_output=True, text=True, check=True).stdout.split()
+
+
+def test_no_video_library_runs_inside_the_program():
+    """The library that did this brought x264 along, which is under the GPL."""
+    code = "import sys, stepclock.ingest.blur; print('av' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False"
+
+
+def test_a_picture_goes_through_the_pipe_unchanged(tmp_path):
+    """Times that no fixed rate can hold, and a colour in one corner."""
+    stamps, image = [0, .0337, .5, 3.25], np.full((180, 320, 3), 128, np.uint8)
+    image[:60, :80] = (0, 0, 255)                           # blue, green, red
+    file = tmp_path / "a.mp4"
+    with pictures.writing(file, 320, 180, "a note") as write:
+        for t in stamps:
+            write(t, image, .1)
+    assert frame_times(file) == pytest.approx(stamps, abs=1e-4)
+    assert pictures.comment(file) == "a note"
+    assert probe(file).seconds == pytest.approx(3.35, abs=.002)     # the last one stays too
+    with pictures.reading(file) as frames:
+        back = list(frames)
+    assert [float(t) for t, _, _ in back] == pytest.approx(stamps, abs=1e-4)
+    for _, seen, _ in back:
+        assert np.allclose(seen[10:50, 10:70].mean((0, 1)), (0, 0, 255), atol=6)
+        assert np.allclose(seen[100:170, 100:300].mean((0, 1)), 128, atol=3)
+
+
+def test_a_phone_that_was_turned_gives_an_upright_copy(changing_rate, tmp_path, monkeypatch):
+    monkeypatch.setattr(blur, "detector", lambda _: lambda image: [])
+    turned = tmp_path / "turned.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-display_rotation", "90", "-i", str(changing_rate),
+                    "-c", "copy", str(turned)], check=True)
+    blur.blur_video(turned, tmp_path / "copy.mp4", None)
+    assert probed(tmp_path / "copy.mp4", "stream=width,height") == ["180,320"]
+
+
+def test_a_damaged_video_gives_no_copy(changing_rate, tmp_path, monkeypatch):
+    """Missing pictures would make the one before them stand still, and that gets timed."""
+    monkeypatch.setattr(blur, "detector", lambda _: lambda image: [])
+    data = bytearray(changing_rate.read_bytes())
+    start = data.index(b"mdat") + 4000
+    data[start:start + 6000] = bytes(6000)
+    broken = tmp_path / "broken.mp4"
+    broken.write_bytes(data)
+    with pytest.raises(ValueError):
+        blur.blur_video(broken, tmp_path / "copy.mp4", None)
+    assert not (tmp_path / "copy.mp4").exists()
 
 
 def test_blur_requires_known_weights(tmp_path, changing_rate, capsys):

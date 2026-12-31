@@ -1,6 +1,7 @@
 """What Stepclock is made of, for a buyer who asks and before a sale."""
 import json
 from importlib import metadata
+from pathlib import PurePosixPath
 
 import pytest
 
@@ -9,7 +10,7 @@ from stepclock import __version__, cli, parts
 
 def test_every_package_the_program_needs_is_in_the_list():
     names = {p["name"].lower() for p in parts.packages()}
-    assert {"numpy", "torch", "fastapi", "starlette", "openpyxl", "av", "cryptography"} <= names
+    assert {"numpy", "torch", "fastapi", "starlette", "openpyxl", "cryptography"} <= names
     assert not {"pytest", "ruff", "mypy"} & names      # tools of the author
     by = {p["name"].lower(): p for p in parts.packages()}
     assert by["numpy"]["version"] == metadata.version("numpy") and by["numpy"]["licence"]
@@ -20,13 +21,20 @@ def test_what_a_package_needs_for_an_extra_counts_too():
     assert parts.wanted("a[y] ; extra == 'x'", {"", "x"}) == ("a", {"", "y"})
 
 
-def test_a_library_hidden_in_a_package_is_found():
+def test_a_library_hidden_in_a_package_is_found(monkeypatch):
     """The package says BSD. The video encoder that is packed with it is under the GPL."""
-    av = next(p for p in parts.packages() if p["name"] == "av")
-    assert "BSD" in av["licence"]
-    assert "x264" in av["inside"]
+    class Package:
+        files = [PurePosixPath("av.libs/libx264-1f2e.so.165"), PurePosixPath("av/__init__.py")]
+    assert parts._inside(Package()) == ["x264"]
+    monkeypatch.setattr(parts, "_brought", lambda: [
+        {"name": "av", "licence": "BSD-3-Clause", "inside": ["x264"]}])
     told = " ".join(parts.to_settle())
     assert "av" in told and "GPL" in told
+
+
+def test_no_package_brings_a_library_under_the_gpl_along():
+    assert not [p["name"] for p in parts.packages() if p["inside"]]
+    assert "GPL" not in " ".join(parts.to_settle())
 
 
 def test_the_models_are_in_the_list_with_their_terms():

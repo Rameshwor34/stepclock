@@ -98,7 +98,8 @@ test("a second person sees none of the first person's times", async () => {
 
 test("the exam stays locked, and Learn warns while exam labels are missing", async () => {
   assert.ok($("open-exam").disabled);
-  assert.match($("progress").textContent, /learning 1 of 10/);
+  // The table comes first and this line after it, with the next answer of the server.
+  await until("the progress", () => /learning 1 of 10/.test($("progress").textContent));
   const before = seen.length;
   answer = false;
   $("learn").click();

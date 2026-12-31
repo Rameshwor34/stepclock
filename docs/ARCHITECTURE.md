@@ -5,7 +5,7 @@ Four parts that only talk through files and one small database. Each can be test
 ```
 stepclock/              the repository
   stepclock/            the Python package
-    ingest/   cut.py  probe.py  blur.py  download.py
+    ingest/   cut.py  probe.py  blur.py  pictures.py  download.py
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
     steps/    model.py  decode.py  dtw.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py

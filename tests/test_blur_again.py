@@ -12,7 +12,7 @@ from stepclock.app import again
 from stepclock.app import work as works
 from stepclock.app.api import make_app
 from stepclock.app.work import Work
-from stepclock.ingest import blur
+from stepclock.ingest import blur, pictures
 from stepclock.ingest.probe import fingerprint, frame_times
 from stepclock.repeats import Repeat
 from stepclock.sheet import parse
@@ -44,9 +44,8 @@ def study(tmp_path, changing_rate, monkeypatch):
 
 
 def picture(path):
-    import av
-    with av.open(str(path)) as f:
-        return next(f.decode(video=0)).to_ndarray(format="gray").astype(float)
+    with pictures.reading(path) as frames:
+        return next(frames)[1].mean(2)
 
 
 def test_a_change_of_the_blur_needs_a_new_version():

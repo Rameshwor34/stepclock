@@ -1,12 +1,11 @@
 """What the face detector misses, a person covers by hand. No label and no time may move."""
-import av
 import numpy as np
 import pytest
 
 from stepclock import cli
 from stepclock.app import again
 from stepclock.app.work import Work
-from stepclock.ingest import blur
+from stepclock.ingest import blur, pictures
 from stepclock.ingest.probe import frame_times
 from stepclock.repeats import Repeat
 from stepclock.sheet import parse
@@ -32,12 +31,12 @@ def study(tmp_path, changing_rate, monkeypatch):
 def detail(path):
     """[(second, detail in the left half, detail in the right half)] of every picture."""
     out = []
-    with av.open(str(path)) as f:
-        for p in f.decode(video=0):
-            x = p.to_ndarray(format="gray").astype(float)
+    with pictures.reading(path) as frames:
+        for t, image, _ in frames:
+            x = image.mean(2)
             half = x.shape[1] // 2
             left, right = (np.abs(np.diff(s, axis=1)).mean() for s in (x[:, :half], x[:, half:]))
-            out.append((float(p.pts * p.time_base), left, right))
+            out.append((float(t), left, right))
     return out
 
 
