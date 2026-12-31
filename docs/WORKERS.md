@@ -15,9 +15,9 @@ If someone uses the times to judge a person, that is another purpose. In the EU 
 | What | Where | Until |
 |---|---|---|
 | The video you added, with faces blurred if you left that on | Data folder on this computer | The agreed date. `stepclock retention` lists what is due |
-| A small viewing copy, contact sheets and features (numbers made from the pictures) | The same folder | `stepclock forget` with the number of the consent or notice |
+| A small viewing copy, contact sheets and features (numbers made from the pictures) | The same folder | `stepclock forget` with the number of the consent or notice, or **This video** on the page |
 | A worker code, never a name | The database there | The same |
-| Labels, corrections, ratings, and the initials of whoever made them | The database there | You delete the study |
+| Labels, corrections, ratings, and the initials of whoever made them | The database there, with the day and the account name of the computer | You delete the study |
 | Excel and PDF sheets | Where you save them | You delete them. The program cannot reach copies |
 
 Nothing is uploaded. The program uses the internet only to get the video model, its code, the face detector and public clips, and only when you ask for them.

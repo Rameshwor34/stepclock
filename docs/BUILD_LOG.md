@@ -665,3 +665,35 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** Playwright opens a small made-up study, walks through the page with the Tab key and presses buttons. After a click with the mouse, Space and Enter still belong to the video, as the labels on the buttons say.
 
 **Word to know: focus.** The one place on a page that gets what you type.
+
+## 60. A study that can grow old
+
+**What.** The file of a study now says which layout it has, and `app/schema.py` holds the steps from each layout to the next.
+
+**Why.** New functions need new tables. Without a number, an old study would fail somewhere in the middle, and an older program could spoil a newer study.
+
+**How it works.** SQLite keeps a number for this, `user_version`. An older study is copied first. Then all steps run inside one transaction, so either everything happens or nothing. A study from a newer program is refused before a single byte changes. `tests/studies` holds a study from each older version, written by that very version, and a test opens them all.
+
+**Word to know: migration.** Moving data from an old layout to a new one without losing any.
+
+## 61. Who decided what, and when
+
+**What.** Approvals have their own table with a date and the numbers of that day. A second table records every other decision.
+
+**Why.** An approval used to be one name that the next change wiped out. Nobody could say later what had been approved, or why it ended.
+
+**How it works.** Nothing in these tables is ever changed, and a database rule refuses it. A later correction adds a row that says why the approval ended. The Excel file and the PDF of an approval are kept as they were. If a video is deleted, they go too, because they hold its times. One line stays: the day, the consent number and how many files went.
+
+**Limits.** Initials are typed, and the account name of the computer stands beside them. That is a record and no signature.
+
+**Word to know: audit trail.** A list of who did what and when, which nobody can quietly change.
+
+## 62. The page in parts
+
+**What.** The script of the page is split by topic, and the video got a bar, a line of the whole recording, zoom and borders that can be pulled.
+
+**Why.** One script of 750 lines did everything. In a one-hour recording there was no way to jump, and a mistake in an accepted repeat could only be mended by deleting it.
+
+**How it works.** `core.mjs` talks to the server and asks questions, `watch.mjs` has the video, `label.mjs`, `review.mjs`, `jobs.mjs` and `files.mjs` have one topic each, and `app.mjs` joins them. The strip is built once and then only moved, which costs an old laptop far less than building it sixty times a second.
+
+**Word to know: module.** A file that says which of its parts others may use.

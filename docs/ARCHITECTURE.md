@@ -9,11 +9,11 @@ stepclock/              the repository
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
     steps/    model.py  decode.py  dtw.py  familiar.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
-    app/      api.py  work.py  again.py  db.py  export.py  pdf.py  guard.py  phone.py
+    app/      api.py  work.py  again.py  db.py  schema.py  export.py  pdf.py  guard.py  phone.py
               opening.py  launch.py  window.py  desktop.py  static/
     a study   sheet.py  practice.py  line.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
     factories factories.py  two_people.py  selection.py  paper.py  paper_figures.py
-    the rest  cli.py  demo.py  synthetic.py  licences.py  parts.py  words.py  languages/  fonts/
+    the rest  cli.py  ask.py  demo.py  synthetic.py  licences.py  parts.py  words.py  languages/  fonts/
   packaging/windows/    the installer
   configs/jobs/         the step sheets
   splits/               who is in the exam, from phase 4 on
@@ -71,12 +71,19 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **`tiny`, a stand-in.** Colours and motion on an 8 by 8 grid. It makes the tests fast and lets the program run without the 5 GB download. Its name is in every feature file and in every exam report, so its results cannot be mistaken for those of the real model.
 
+**Some orders ask back.** When only a person can know, the server answers with a question (code 409) and a name for it. The page shows it with Yes and No, and sends the order again with that name. See `ask.py`.
+
 ## The tables
+
+The file carries the number of its layout. `schema.py` holds the steps from each layout to the next. An older study is copied into `labels/backup` first, and then all steps happen or none. A study of a newer program is refused. `tests/studies` holds one study of each older layout.
 
 | Table | Holds |
 |---|---|
-| `video` | file, fingerprint, frame rate, seconds, camera, factory code, worker code, consent number, delete-after date |
-| `job` | step sheet with its version, and who approved the times |
+| `video` | file, fingerprint, frame rate, seconds, camera, factory code, worker code, consent number, delete-after date, and facts such as holes in the recording |
+| `job` | step sheet with its version, and whether it is hidden from the list |
+| `approval` | who approved which version, when, and the numbers of that day. A later change adds a row that says why the approval ended. **Rows are never changed** |
+| `log` | every other decision: a repeat accepted or removed, a corrected consent number, a deleted video, a changed setting. **Rows are never changed** |
+| `setting`, `shows`, `number` | settings of the study, which videos show which job, and the highest number given out |
 | `repeat` | video, job, version, kind (normal, odd, unfinished), use (learn, tune, exam, work), first or second labelling, made by a person or a model |
 | `edge` | repeat, step, second, doubt, who, when, which run. **Rows are never changed**, a database rule refuses it |
 | `practice` | rating, allowance and the other entries of an engineer, who and when. **Rows are never changed** |
@@ -99,25 +106,42 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /files` | Videos that are here and not in the study yet |
 | `POST /files` | Copies a video in and blurs faces |
 | `GET /files/{name}` | Plays such a copy, to look for missed faces |
+| `DELETE /files/{name}` | Deletes such a copy |
+| `GET /study` | Version, folder, and which videos have to be deleted soon |
+| `PUT /study/keep_days` | How many days a video may stay |
 | `GET /videos` | All videos of the study |
-| `POST /videos` | Adds a file from the data folder, checks for a consent number, makes the features |
+| `POST /videos` | Adds a file from the data folder, checks for a consent number, makes the features. Asks first when faces may show, the picture is small or the code looks like a name |
 | `GET /videos/{id}` | One video and whether its features are ready |
+| `PATCH /videos/{id}` | Corrects the consent number, the codes, the camera or the deletion date |
+| `DELETE /videos/{id}` | Deletes one video with everything that came from it |
+| `GET /videos/{id}/likely` | Where the next repeat may start. Refused for a video with exam labels |
+| `POST /videos/{id}/accept-rest` | Accepts guesses unseen, after a sample was checked |
 | `GET /videos/{id}/file` | The small copy for the player |
 | `GET /videos/{id}/repeats` | Repeats, steps, times, doubts. With `blind=true`, only what people labelled |
 | `POST /videos/{id}/repeats` | Adds a labelled repeat |
 | `GET /videos/{id}/look-again` | Where two people are far apart, without their answers |
+| `GET /edges/{id}/history` | Every earlier value of this edge |
 | `PATCH /edges/{id}` | Adds a correction and keeps the old value |
 | `PATCH /repeats/{id}` | Approves a repeat, or marks it odd |
-| `DELETE /repeats/{id}` | Removes a label made by mistake. Refused for labels of an opened exam |
+| `DELETE /repeats/{id}` | Takes a label out of every count. Refused for labels of an opened exam |
+| `POST /repeats/{id}/restore` | Brings it back |
+| `POST /repeats/{id}/edges` | Adds the end of a step that was missed |
+| `POST /repeats/{id}/join` | Makes one guess of this one and the next |
 | `POST /repeats/{id}/revise` | Splits a pending guess at a supplied second or dismisses it when `at` is explicitly null |
 | `GET /jobs` | The step sheets |
 | `PUT /jobs/{id}` | Saves the step sheet as a new version |
+| `PATCH /jobs/{id}` | Better words for the same steps. The labels stay |
+| `DELETE /jobs/{id}` | Takes the job off the list. Its labels stay |
+| `GET /jobs/{id}/videos` | Which videos show this job |
 | `POST /jobs/{id}/learn` | Trains on the approved repeats and times the rest, with the method that the exam tested |
 | `GET /jobs/{id}/ready` | What is missing before the exam |
+| `GET /jobs/{id}/exam` | The report of the last exam |
 | `POST /jobs/{id}/exam` | Opens the exam. Once, and only when nothing is missing |
 | `GET /jobs/{id}/practice` | Rating, allowance and the rest, and who entered them |
 | `PUT /jobs/{id}/practice` | Enters them. The sheet is a draft again |
 | `POST /jobs/{id}/approve` | An engineer approves the times. Refused without a rating |
+| `GET /jobs/{id}/approvals` | Every approval and what ended it |
+| `GET /jobs/{id}/approvals/{number}.{kind}` | The sheet as it was approved, as pdf or xlsx |
 | `GET /jobs/{id}/summary` | The reviewed counts and per-step statistics shown beside the video |
 | `GET /jobs/{id}/sheet.xlsx` | Standard times with live formulas, their ranges, every repeat, the errors in the exam, and how they were made |
 | `GET /jobs/{id}/sheet.pdf` | Printable summary of the same approved repeats, with the same rating and allowance |

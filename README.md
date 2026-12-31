@@ -140,7 +140,7 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 
 - Read [Before you film people at work](docs/WORKERS.md): what the program is for, what it keeps, a notice for workers and what to settle first.
 - Follow the [one-page pilot checklist](docs/PILOT.md). Use `stepclock pilot your_job 1 data/watch.csv` for a paired stopwatch comparison.
-- `stepclock retention` lists the earlier of the agreed deletion date and 30 days from registration. It makes no changes. Check originals and exports separately. Deleting a registered video makes affected sheets drafts again.
+- `stepclock retention` lists the earlier of the agreed deletion date and 30 days from registration. `--days 14 --who RP` sets another limit. Without it the command makes no changes. Check originals and exports separately. Deleting a registered video makes affected sheets drafts again.
 - `stepclock labels your_job --dataset Voxel51/Egocentric_10K_subset` prepares a local JSON file under the study's runs folder. It includes the current step sheet, public clip names, split, label source, seconds, reasons and both rounds where available. Use the exact dataset identifier as the consent field when registering public clips. Check free text, data terms and permissions before sharing. This command never publishes a file.
 - `stepclock selection --noise 2.25` compares simulated label requests. This experiment is separate from the review queue.
 
@@ -152,10 +152,10 @@ All labels are in `data/labels/stepclock.sqlite`. Each start of the page puts a 
 
 - **It times the job, not the person.** No names, no ranking, no speed for one worker. A sheet from one person says so and warns against using it as a target.
 - **It says what it does not know.** Each standard time comes with a range. It holds the constant error that the program made in the exam. If no exam tested the program that made the times, the sheet says "not tested" and gives no range.
-- **An engineer decides.** The program never guesses the rating, and every sheet is a draft until a person approves it. A later correction makes it a draft again.
+- **An engineer decides.** The program never guesses the rating, and every sheet is a draft until a person approves it. A later correction makes it a draft again, and the earlier approval stays on record with its date and its sheet.
 - **Corrections add, they do not replace.** The old value of an edge always stays. You can remove a whole label that you made by mistake, but none that belongs to an opened exam.
 - **The exam is honest.** Exam labels must be made before a model runs, and the exam opens once. The command line can be told to go on anyway, and then the report says so.
-- **People are told first.** No video goes in without the number of a consent or a notice, and `stepclock forget C-001` removes its registered videos with their labels, features, contact sheets and every model that learned from them. It reaches only the data folder.
+- **People are told first.** No video goes in without the number of a consent or a notice, and `stepclock forget C-001` removes its registered videos with their labels, features, contact sheets and every model that learned from them. It reaches only the data folder. `stepclock about C-001` prints everything the study holds under that number, for a worker who asks.
 - **It stays on the laptop.** The server only answers the same computer, and nothing is uploaded. The one exception is off until you switch it on: a phone on the same Wi-Fi may send a video to the laptop. See [SECURITY.md](SECURITY.md).
 
 ## Tests

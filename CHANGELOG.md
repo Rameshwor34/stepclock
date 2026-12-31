@@ -5,6 +5,18 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ## 0.2.0, not released yet
 
 ### New
+- **Every decision has a name and a date.** An approval is kept with its day, its numbers and its sheet, also after a later correction ends it. The study also records who accepted, removed or changed a repeat.
+- Studies of older versions are copied and brought to the new layout when they open. A study of a newer version is refused with a clear sentence.
+- **This video** on the page: correct what was typed, or delete one video with everything that came from it. The page says at the top which videos have to be deleted soon. `stepclock retention --days` sets another limit than 30 days, and `stepclock about C-001` prints everything held under a consent number.
+- The page asks first when a video was not blurred, when a worker code looks like a name, when the picture is small or slow, and when a step lasts less than a tenth of a second.
+- Holes in a recording are found and shown, and no repeat across one counts.
+- A bar to move through the video, a line with all its repeats, zoom, full screen, and speeds up to 16. Arrow keys move by one picture of that very video.
+- Edges of accepted repeats can be corrected on the page or pulled on the strip, with their earlier values beside them. A missed step can be added, two halves can be joined, and Backspace opens the repeat that was saved last.
+- **Next likely start** jumps to where a repeat may begin. It stays off for videos with exam labels.
+- After a sample of 20 was checked, the other guesses of a video can be accepted together. The sheet says so.
+- Better words for the same steps keep all labels. Jobs can be copied and taken off the list.
+- Several videos at once, by choosing or dropping them, with a bar for copying and for blurring.
+- The page remembers the video, the moment and an unfinished repeat.
 - Each start opens the page with its own key. Other programs and other accounts on the computer cannot open your study any more. Use the address that `stepclock app` prints, or let it open the page.
 - With two or more people filmed, each time also gets a range for any worker, judged by how far the people differ. With two people it is very wide, because two say little about a third.
 - **Learn** says when a video seems to show another job and adds nothing there. A single guess that does not look like your repeats is marked for review.
@@ -43,6 +55,10 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Step names in Bengali, Nepali or Hindi print correctly in the PDF.
 
 ### Changed
+- Learning asks which videos show the job and leaves the others alone.
+- The doubt of an edge shows as low, middle or high. The number behind it was two to four times too small on made-up jobs.
+- `stepclock sheet` does not replace a file without `--force`.
+- Labels of an opened exam cannot be moved or marked odd any more.
 - Nobody can approve a sheet before someone has entered the rating and the allowance.
 
 ### Repaired
