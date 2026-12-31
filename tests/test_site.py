@@ -12,7 +12,7 @@ from stepclock.synthetic import made_up_times
 ROOT = Path(__file__).parent.parent
 DOCS = ROOT / "docs"
 INSTALL = ["index.html", "guide.html"]
-SPOKEN = ["de", "es", "tr", "bn"]
+SPOKEN = ["de", "es", "tr", "bn", "ne", "hi"]
 PAGES = [*INSTALL, "answers.html", "limits.html", "compare.html", "privacy.html",
          *(f"{la}/index.html" for la in SPOKEN)]
 HOME = "https://rameshwor34.github.io/stepclock/"

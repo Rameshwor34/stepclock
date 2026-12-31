@@ -3,7 +3,7 @@ import pytest
 
 from stepclock import HZ
 from stepclock.repeats import Repeat
-from stepclock.steps.dtw import Warp, accumulate, average, dtw_edges, find
+from stepclock.steps.dtw import Warp, _without, accumulate, average, dtw_edges, find
 from stepclock.steps.period import period
 from stepclock.synthetic import made_up_features
 
@@ -85,3 +85,62 @@ def test_noisy_repeats_are_found_from_three_labels(blend):
     x, truth = made_up_features(repeats=20, steps=5, noise=1.5, seed=2)
     got = Warp.train([(x, truth[:3])], blend=blend).repeats(x)
     assert 19 <= len(got) <= 21
+
+
+def plain_find(tmpl, x, alike):
+    """The rule of find, one cell after the other and with nothing clever in it."""
+    far = np.array([[1 - a @ b / np.linalg.norm(a) / np.linalg.norm(b) for b in x] for a in tmpl])
+    n, m = far.shape
+    zero = (alike + far.mean()) / 2
+    toll = n * (far.mean() - alike) / 2
+    best, came = [0.], [None]                   # lowest total for the first j rows, and its match
+    score = {(0, 0): (0., 0)}                   # (rows of tmpl, rows of x): total, start
+    for j in range(1, m + 1):
+        for i in range(1, n + 1):
+            w = far[i - 1, j - 1] - zero
+            ways = [(i - 1, j - 1, 2), (i, j - 1, 1), (i - 1, j, 1)]
+            score[i, j] = min(((score[a, b][0] + times * w, score[a, b][1])
+                               for a, b, times in ways if (a, b) in score), default=(np.inf, 0))
+        ends, start = score[n, j]
+        took = ends + toll < best[-1]
+        best.append(ends + toll if took else best[-1])
+        came.append((start, j) if took else None)
+        score[0, j] = (best[-1], j)
+    out, j = [], m
+    while j > 0:
+        if came[j]:
+            out.append(came[j])
+        j = came[j][0] if came[j] else j - 1
+    return out[::-1]
+
+
+def test_find_gives_what_the_plain_rule_gives():
+    several = 0
+    for seed in range(60):
+        rng, look = np.random.default_rng(seed), np.eye(6)
+        n, noise = int(rng.integers(3, 9)), float(rng.choice([.1, .3, .5]))
+        tmpl = look[np.sort(rng.integers(0, 4, n))] + rng.normal(0, .15, (n, 6))
+        parts = [look[4:][rng.integers(0, 2, int(rng.integers(1, 5)))]]
+        for _ in range(4):                      # some moments last longer, some are left out
+            parts += [np.repeat(tmpl, rng.integers(0, 4, n), axis=0),
+                      look[4:][rng.integers(0, 2, int(rng.integers(0, 6)))]]
+        x = np.concatenate(parts)
+        x = x + rng.normal(0, noise, x.shape)
+        alike = float(rng.uniform(.02, .3))
+        dropped = []
+        got = find(tmpl, x, alike, dropped)
+        want = plain_find(tmpl, x, alike)
+        assert got == [(a, b) for a, b in want if .5 < (b - a) / n < 2], seed
+        assert dropped[::-1] == [(a, b) for a, b in want
+                                 if not .5 < (b - a) / n < 2 and b - a > 1], seed
+        several += len(got) > 1
+    assert several > 20
+
+
+def test_an_example_without_one_step_keeps_the_other_edges():
+    x, edges = np.arange(10.)[:, None], {1: 3, 2: 5, 3: 10}
+    for step, rows, left in ((1, [3, 4, 5, 6, 7, 8, 9], {2: 2, 3: 7}),
+                             (2, [0, 1, 2, 5, 6, 7, 8, 9], {1: 3, 3: 8}),
+                             (3, [0, 1, 2, 3, 4], {1: 3, 2: 5})):
+        got, have = _without(x, edges, step)
+        assert got[:, 0].tolist() == rows and have == left

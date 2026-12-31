@@ -943,3 +943,23 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Why.** Whoever sees the result first finds a reason why it is good enough.
 
 **How it works.** The limits stand there with empty results. Two scripts prepare what a computer can do: a long night with hours of video, and public clips that must give the same numbers on another computer.
+
+## 88. Nepali and Hindi
+
+**What.** The page, the sheets, the PDF, every message and the first page of the website speak Nepali and Hindi too.
+
+**Why.** Stepclock is made in Nepal. The people who are filmed there, and their supervisors, should be able to read what it says about their work.
+
+**How it works.** Two more files in `stepclock/languages`. The tests compare each gap in each of the 1,334 texts with the English one, so no number can get lost. The fonts for the PDF were there already.
+
+**Limits.** A machine wrote both, and the program says so on each page and sheet. Whoever reads them every day will find words that nobody uses in a workshop.
+
+## 89. A film that a script makes, and a second look at the matching
+
+**What.** `scripts/film.py` records the program for a minute and a half with the made-up study, and writes subtitles beside it. The search for repeats is now compared with a slow and plain version of its own rule.
+
+**Why.** A film ages like a picture. And wrong lines put into the matching on purpose were not all noticed by the tests.
+
+**How it works.** The browser is photographed ten times a second, and ffmpeg joins the pictures. For the matching, eight small random recordings go through both versions, and the answers have to be the same. An example with one step taken out is checked row by row.
+
+**Limits.** The film is not on the website. Its words wait for the person who made the program.

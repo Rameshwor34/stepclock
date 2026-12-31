@@ -12,7 +12,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - The made-up video tells you how close your labels are to the truth.
 - The page counts the minutes you work on a job and shows them beside the length of the repeats. The number stays on your computer.
 - The terms of a video model stand beside its download.
-- The website answers fifteen common questions, names the known limits and when a stopwatch is better, looks at other tools, says what is stored about you, and has a first page in four more languages.
+- The website answers fifteen common questions, names the known limits and when a stopwatch is better, looks at other tools, says what is stored about you, and has a first page in six more languages.
 - The guide shows the program in eight pictures, knows the newer functions, helps when a phone cannot connect, and comes as a PDF to print. Two example files show what you get.
 - For firms: [two pages for the IT department](docs/IT.md), [ten addresses that other programs can use](docs/API.md), and [what happens if somebody else has to take over](docs/MAINTAIN.md).
 - [What still has to be proven](docs/EVIDENCE.md) lists twelve open questions, how each is tested, and has room for the results.
@@ -97,7 +97,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - `stepclock cover` hides a face that the blur missed: you name the seconds and the area. All labels and times stay.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
-- The page, the Excel sheets, the PDF and all messages in German, Spanish, Turkish and Bengali. A machine translated them, and the program says so until a native speaker has checked them.
+- The page, the Excel sheets, the PDF and all messages in German, Spanish, Turkish, Bengali, Nepali and Hindi. A machine translated them, and the program says so until a native speaker has checked them.
 - Step names in Bengali, Nepali or Hindi print correctly in the PDF.
 - **This computer** shows how much space the study uses and what an hour of video needs, gets ffmpeg with one click, copies the study to another folder, looks for a newer version when you ask, and saves a report without names for a question.
 - A PIN can be asked before a time is approved and before the exam opens.
