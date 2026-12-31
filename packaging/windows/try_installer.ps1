@@ -35,7 +35,11 @@ try {
         try { $about = Invoke-RestMethod "http://127.0.0.1:8399/about"; break } catch { Start-Sleep 1 }
     }
     Must ($about.program -eq "Stepclock") "the page answers"
-    Must ((Invoke-WebRequest "http://127.0.0.1:8399/" -UseBasicParsing).Content -match "First test") "the page is complete"
+    $refused = $false
+    try { Invoke-WebRequest "http://127.0.0.1:8399/" -UseBasicParsing | Out-Null } catch { $refused = [int]$_.Exception.Response.StatusCode -eq 403 }
+    Must $refused "without the key of this start the page stays closed"
+    $key = (Get-Content "$home_\data-demo\open-8399.key" -Raw).Trim()
+    Must ((Invoke-WebRequest "http://127.0.0.1:8399/" -Headers @{ "x-key" = $key } -UseBasicParsing).Content -match "First test") "the page is complete"
 } finally {
     Get-Process stepclock, python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$home_*" } | Stop-Process -Force
 }
@@ -71,6 +75,7 @@ try {
     $free = $false
     try { Invoke-RestMethod "http://127.0.0.1:8398/about" -TimeoutSec 3 | Out-Null } catch { $free = $true }
     Must $free "nothing goes on unseen"
+    Must (-not (Test-Path "$home_\data-demo\open-8398.key")) "the key is gone after closing"
 } finally {
     if (Test-Path "$home_\stepclock.log") { Get-Content "$home_\stepclock.log" }
     Get-Process stepclock, python, pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$home_*" } | Stop-Process -Force

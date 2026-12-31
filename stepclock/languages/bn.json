@@ -498,6 +498,7 @@
   "Reasons to exclude a repeat, one per line {0}": "সাইকেল বাদ দেওয়ার কারণ, প্রতি লাইনে একটি {0}",
   "Save and label": "সংরক্ষণ করে লেবেল করুন",
   "Cancel": "বাতিল",
+  "Close": "বন্ধ করুন",
   "You decide these, not the program. 100% is the normal pace of a trained person. A machine sets its own pace and gets no rating. Never write a worker's name here.": "এগুলো আপনি ঠিক করেন, প্রোগ্রাম নয়। 100% মানে প্রশিক্ষিত মানুষের স্বাভাবিক গতি। মেশিন নিজের গতি নিজে ঠিক করে, তাই তার রেটিং হয় না। এখানে কখনো কোনো কর্মীর নাম লিখবেন না।",
   "Pieces finished in one repeat {0}": "এক সাইকেলে শেষ হওয়া পিস {0}",
   "About the study, if you like": "চাইলে স্টাডি সম্পর্কে লিখুন",

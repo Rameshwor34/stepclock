@@ -1,4 +1,5 @@
 """Bringing a video in from the page: copied, blurred, checked by a person, then added."""
+import subprocess
 import time
 
 import pytest
@@ -6,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from stepclock.app.api import make_app
 from stepclock.app.work import Work
-from stepclock.ingest import blur
+from stepclock.ingest import blur, pictures
 from stepclock.ingest.probe import _ffprobe, frame_times
 
 
@@ -90,6 +91,17 @@ def test_also_without_blurring_no_sound_no_place_and_no_name_stays(web, tmp_path
     assert b"27.7" not in copy.read_bytes()
     a, b = frame_times(clip), frame_times(copy)
     assert [round(t - a[0], 3) for t in a] == [round(t - b[0], 3) for t in b]
+
+
+def test_a_phone_that_was_turned_stays_upright_without_blurring(web, tmp_path, ffmpeg_video):
+    """The turn stands beside the pictures. It must not go out together with the place."""
+    flat, turned = ffmpeg_video("flat.mp4", seconds=1), tmp_path / "turned.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-display_rotation", "90", "-i", str(flat),
+                    "-c", "copy", str(turned)], check=True)
+    web.post("/files", params={"name": "turned.mp4", "blur": False}, content=turned.read_bytes())
+    assert wait(web, "turned.mp4")["state"] == "ready"
+    with pictures.reading(tmp_path / "raw" / "turned.mp4") as frames:
+        assert next(frames)[1].shape == (320, 180, 3)
 
 
 @pytest.mark.parametrize("kind", [".mov", ".m4v", ".mkv", ".avi"])

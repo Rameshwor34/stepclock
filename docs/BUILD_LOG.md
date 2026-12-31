@@ -622,6 +622,8 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 
 **How it works.** The first visit turns the key into a cookie that no script can read, and the key leaves the address. A second start reads the key from the data folder. Whoever may read that folder can read the study anyway.
 
+**What the laptop found.** Stepclock's own window hands a link with a new window over to the normal browser. That browser has no key, so nobody could watch a blurred copy before adding it. The copy now plays inside the page.
+
 **Word to know: loopback.** The address with which a computer talks to itself. It keeps other computers out, not other people at the same one.
 
 ## 56. What an upload that broke off left behind

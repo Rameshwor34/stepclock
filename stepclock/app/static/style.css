@@ -84,7 +84,8 @@ dialog::backdrop { background: #0c211c70; }
   .job-step { grid-template-columns: 1fr auto; }
   .job-step > input { grid-column: 1 / -1; }
 }
-#rate-dialog { width: min(980px, 96vw); }
+#rate-dialog, #copy-dialog { width: min(980px, 96vw); }
+#copy-video { width: 100%; max-height: 65vh; }
 #rate-form { display: grid; gap: 14px; min-width: 0; }
 #rate-form h2, #rate-form p { margin: 0; }
 #rate-form fieldset { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }

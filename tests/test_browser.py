@@ -175,6 +175,7 @@ def test_a_guess_is_split_dismissed_accepted_rated_and_approved(page, study, tmp
         expect(page.locator("#queue tbody tr")).to_have_count(12)
         page.click("#dismiss")
         expect(page.locator("#queue tbody tr")).to_have_count(6)
+        expect(page.locator("#dismiss")).to_be_enabled()        # the other half is chosen now
     page.click("#accept")
     expect(page.locator("#totals")).to_contain_text("5 normal")
     page.click("#rate")
@@ -190,6 +191,21 @@ def test_a_guess_is_split_dismissed_accepted_rated_and_approved(page, study, tmp
     expect(page.locator("#totals")).to_contain_text("Approved by QA")
     if folder := os.environ.get("STEPCLOCK_PICTURES"):
         page.screenshot(path=Path(folder) / "review.png", full_page=True)
+
+
+def test_a_copy_is_watched_inside_the_page(page, study):
+    """A link to a new window opens the normal browser on Windows. That one has no key."""
+    draw(study[0].root / "raw" / "new.mp4", repeats=2)
+    page.click("#add summary")
+    page.get_by_role("button", name="Watch").or_(page.get_by_role("link", name="Watch")).click()
+    expect(page.locator("#copy-dialog")).to_be_visible(timeout=2000)
+    assert page.locator("#copy-video").get_attribute("src") == "/files/new.mp4"
+    assert page.evaluate("async () => (await fetch(document.querySelector('#copy-video').src))"
+                         ".status") == 200
+    page.click("#copy-close")
+    expect(page.locator("#copy-dialog")).to_be_hidden()
+    expect(page.locator("#copy-video[src]")).to_have_count(0)      # it does not go on playing
+    assert len(page.context.pages) == 1
 
 
 def test_a_new_job_is_made_on_a_narrow_screen(page):

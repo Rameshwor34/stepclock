@@ -588,6 +588,15 @@ player.ontimeupdate = player.onseeked = drawStrip;
 player.onloadeddata = () => { player.playbackRate = Number($("speed").value); };
 
 // ---- bring a video in ----
+// Here and not in a new window: that one opens in the normal browser, which does not have the key.
+function watch(name) {
+  $("copy-name").textContent = name;
+  $("copy-video").src = `/files/${encodeURIComponent(name)}`;
+  $("copy-dialog").showModal();
+}
+$("copy-close").onclick = () => $("copy-dialog").close();
+$("copy-dialog").onclose = () => { $("copy-video").removeAttribute("src"); $("copy-video").load(); };
+
 async function drawWaiting() {
   const files = await ask("/files");
   $("waiting").replaceChildren(...files.map((f) => {
@@ -596,7 +605,9 @@ async function drawWaiting() {
     if (f.state === "ready") {
       const use = make("button", t("Use this one"), { type: "button" });
       use.onclick = () => { $("add-form").elements.path.value = f.path; $("add-form").elements.consent.focus(); };
-      li.append(make("a", t("Watch"), { href: `/files/${encodeURIComponent(f.name)}`, target: "_blank", className: "button" }), use);
+      const look = make("button", t("Watch"), { type: "button" });
+      look.onclick = () => watch(f.name);
+      li.append(look, use);
     }
     const tell = f.state === "arriving" ? t("Arriving.") : f.state === "blurring" ? t("Blurring. This can take several minutes.") : f.tell;
     if (tell) li.append(make("small", tell, { className: f.state === "failed" ? "question" : "hint" }));

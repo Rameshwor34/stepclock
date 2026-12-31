@@ -115,8 +115,8 @@ test("a video from this computer is copied in and offered for adding", async () 
   $("hide").checked = false;                // the drawn video shows nobody
   $("bring-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
   await until("the file", () => $("waiting").textContent.includes("my_film.mp4") && $("waiting").querySelector("button"));
-  assert.equal($("waiting").querySelector("a").getAttribute("href"), "/files/my_film.mp4");
-  $("waiting").querySelector("button").click();
+  assert.equal($("waiting").querySelector("a"), null, "a new window has no key on Windows");
+  [...$("waiting").querySelectorAll("button")].find((b) => b.textContent === "Use this one").click();
   assert.equal($("add-form").elements.path.value, "raw/my_film.mp4");
   Object.defineProperty($("pick"), "files", { value: [new File(["x"], "notes.txt")], configurable: true });
   $("bring-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
