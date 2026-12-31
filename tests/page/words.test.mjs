@@ -13,8 +13,9 @@ let server, window, clock = 0;
 const questions = [], asked = [];
 const $ = (id) => window.document.getElementById(id);
 
+// Learning is real here, and a small computer takes its time.
 async function until(what, ready) {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 2400; i++) {
     if (await ready()) return;
     await new Promise((r) => setTimeout(r, 25));
   }

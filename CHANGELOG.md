@@ -43,6 +43,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 
 ### Repaired
 - Learning could wait for ever on Windows when another program had started Stepclock.
+- Blurring could wait for ever when ffmpeg came from Chocolatey.
 - Faces of more than about 700 pixels, as in a close 4K video, could stay unblurred. **Blur such videos again and check them.**
 - An optional step was added to the standard time as if it happened in every repeat. It now counts for its share.
 - Blurring uses the separate ffmpeg program only. The package `av`, which brought a video encoder under the GPL along, is gone.

@@ -78,10 +78,12 @@ def reading(path):
     try:
         yield frames()
     finally:
+        # What we started can be a small program in front of ffmpeg, as with Chocolatey. Then only
+        # a closed pipe ends ffmpeg itself.
         program.kill()
+        pipe.close()
         program.wait()
         listener.join()
-        pipe.close()
         tells.close()
 
 
@@ -141,7 +143,10 @@ def writing(path, width: int, height: int, note: str):
             if program.wait():
                 raise failed()
         finally:
-            program.kill()
-            program.wait()
             with suppress(OSError):
-                pipe.close()
+                pipe.close()            # ends ffmpeg, also behind another program
+            try:
+                program.wait(60)
+            except subprocess.TimeoutExpired:
+                program.kill()
+                program.wait()

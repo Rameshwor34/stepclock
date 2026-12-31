@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -52,6 +53,49 @@ def test_a_picture_goes_through_the_pipe_unchanged(tmp_path):
     for _, seen, _ in back:
         assert np.allclose(seen[10:50, 10:70].mean((0, 1)), (0, 0, 255), atol=6)
         assert np.allclose(seen[100:170, 100:300].mean((0, 1)), 128, atol=3)
+
+
+@pytest.fixture
+def through_a_starter(monkeypatch):
+    """Chocolatey puts a small program in front of ffmpeg. Stopping that one leaves ffmpeg."""
+    real = subprocess.Popen
+    middle = "import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))"
+    monkeypatch.setattr(pictures.subprocess, "Popen", lambda command, **more: real(
+        [sys.executable, "-c", middle, *command] if command[0] == "ffmpeg" else command, **more))
+
+
+def in_time(work, seconds=40):
+    """Fails instead of waiting for ever."""
+    done = []
+    thread = threading.Thread(target=lambda: done.append(work()), daemon=True)
+    thread.start()
+    thread.join(seconds)
+    assert done, "it still waits"
+
+
+def test_reading_can_stop_early_when_another_program_starts_ffmpeg(ffmpeg_video,
+                                                                   through_a_starter):
+    long = ffmpeg_video("long.mp4", 20, size="640x360")
+
+    def first():
+        with pictures.reading(long) as frames:
+            return next(frames)
+    in_time(first)
+
+
+def test_a_broken_off_copy_can_be_removed_when_another_program_starts_ffmpeg(
+        tmp_path, through_a_starter):
+    file = tmp_path / "a.mp4"
+
+    def broken():
+        try:
+            with pictures.writing(file, 320, 180, "") as write:
+                write(0, np.zeros((180, 320, 3), np.uint8), .1)
+                raise KeyError
+        except KeyError:
+            file.unlink()
+            return True
+    in_time(broken)
 
 
 def test_a_phone_that_was_turned_gives_an_upright_copy(changing_rate, tmp_path, monkeypatch):

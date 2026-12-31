@@ -608,6 +608,8 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 
 **How we found it.** Waiting longer did not help, so it was not slow. A list of what each thread was doing showed `git` at once.
 
-**What GitHub found.** The installer check asked for a window on a computer without WebView2. The program opened the browser there, as it should. The check now installs WebView2 first and says so if it is missing.
+**A second one, also found by GitHub.** Chocolatey installs a small program that starts the real ffmpeg. When Stepclock stopped early, it stopped only the small one and then waited for the other for ever. Now it closes the pipe between them, and that ends both. A test puts a program in between.
+
+**The window on GitHub.** The installer check asked for a window on a computer without WebView2. The program opened the browser there, as it should. The check now installs WebView2 first and says so if it is missing.
 
 **Word to know: deadlock.** Two parts wait for each other, and neither can go on.
