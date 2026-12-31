@@ -1055,15 +1055,6 @@
   "Colours {0}": "রং {0}",
   "Send a video to Stepclock": "Stepclock-এ ভিডিও পাঠান",
   "Film only people who agreed to it. The video goes straight to the laptop over this Wi-Fi and to nobody else.": "শুধু যাঁরা রাজি হয়েছেন তাঁদের ভিডিও করুন। ভিডিও এই Wi-Fi দিয়ে সরাসরি ল্যাপটপে যায়, আর কারও কাছে নয়।",
-  "Film now, or choose a video {0}": "এখন ভিডিও করুন, বা একটি বেছে নিন {0}",
-  "The spread between the repeats, more where slow ones come in runs, the constant error of the program in the exam, and how well the exam knows that error. Not in it: other people, another camera, another day, your rating, and the person who made the labels. The range for any worker counts each person once, so it needs several people": "সাইকেলগুলোর মধ্যে পার্থক্য (ধীর সাইকেল পরপর এলে আরও বেশি), পরীক্ষায় প্রোগ্রামের স্থায়ী ভুল, এবং পরীক্ষা সেই ভুল কতটা ভালোভাবে জানে। এতে নেই: অন্য মানুষ, অন্য ক্যামেরা, অন্য দিন, আপনার রেটিং এবং যিনি লেবেল করেছেন। যেকোনো কর্মীর জন্য সীমা প্রতিজনকে একবার গোনে, তাই কয়েকজন মানুষ দরকার",
-  "Try others in the blue cells. They stay in this file. Amber means too few repeats for a mean within 5%.": "নীল ঘরে অন্য মান দিয়ে দেখুন। সেগুলো এই ফাইলেই থাকে। হলুদ মানে 5% এর মধ্যে গড় পাওয়ার জন্য সাইকেল খুব কম।",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if your rating is right. It is wider when slow repeats come in runs, which \"Like the one before\" shows, from 0 to {most:.1f}.": "সীমার মধ্যে: আপনার রেটিং ঠিক হলে, যাদের ভিডিও করা হয়েছে তাদের আসল স্ট্যান্ডার্ড টাইম 95% নিশ্চয়তায় এই সীমার মধ্যে থাকে। ধীর সাইকেল পরপর এলে সীমা বড় হয়। “আগের সাইকেলের সঙ্গে মিল” সেটা 0 থেকে {most:.1f} পর্যন্ত দেখায়।",
-  "Amber means too few repeats to estimate the mean within 5% at 95% confidence. A dash means unavailable.": "হলুদ মানে 95% নিশ্চয়তায় 5% এর মধ্যে গড় বের করার জন্য সাইকেল খুব কম। ড্যাশ মানে মান পাওয়া যায়নি।",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if the rating is right.": "সীমার মধ্যে: রেটিং ঠিক হলে, যাদের ভিডিও করা হয়েছে তাদের আসল স্ট্যান্ডার্ড টাইম 95% নিশ্চয়তায় এই সীমার মধ্যে থাকে।",
-  "{job}: how many people do this job side by side? Write 1 or more": "{job}: কতজন পাশাপাশি এই কাজ করেন? 1 বা তার বেশি লিখুন",
-  "{what}it is done by hand or machine": "{what}by-এ hand বা machine লিখতে হয়",
-  "{what}a machine sets the pace here, so the rating stays 1.00": "{what}এখানে মেশিন গতি ঠিক করে, তাই রেটিং 1.00 থাকে",
-  "pieces must be a whole number: how many one repeat finishes": "pieces পূর্ণ সংখ্যা হতে হবে: এক সাইকেলে কত পিস শেষ হয়"
+  "Film now, or choose a video {0}": "এখন ভিডিও করুন, বা একটি বেছে নিন {0}"
  }
 }

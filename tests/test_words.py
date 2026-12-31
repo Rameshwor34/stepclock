@@ -180,7 +180,7 @@ def test_every_message_that_the_page_can_show_is_offered_for_translation():
 # Codes that go to the server or into the study. The page never shows them like this.
 CODES = {"something else", "marked in review", "adds value", "not said", "face detector",
          "blurred copies", "(prefers-reduced-motion: reduce)", "light dark",
-         "input, select, textarea", "tbody tr", "button, a, summary",
+         "input, select, textarea", "tbody tr", "button, a, summary", "bar one-job", "cannot say",
          "Does not look like your labelled repeats"}
 
 
@@ -323,7 +323,8 @@ def test_the_downloads_come_in_the_language_of_the_page(web):
     for language in words.languages():
         web.cookies.set("language", language)
         names = openpyxl.load_workbook(BytesIO(web.get("/jobs/a1/sheet.xlsx").content)).sheetnames
-        assert names == [tell(n, language) for n in export.SHEETS]
+        assert names == [tell(n, language) for n in export.SHEETS][:len(names)]
+        assert len(names) == 5, "no step has a time yet, so there is no combination table"
         text = PdfReader(BytesIO(web.get("/jobs/a1/sheet.pdf").content)).pages[0].extract_text()
         machine = "not yet checked by a native speaker" in " ".join(text.split())
         assert machine == bool(words.note(language))
@@ -378,8 +379,9 @@ def test_the_formulas_give_the_same_in_every_language(tmp_path):
         assert values == pytest.approx(found["en"]), language
 
 
-def test_the_pdf_can_draw_the_scripts_it_offers():
+def test_the_pdf_can_draw_the_scripts_it_offers(monkeypatch):
     """Every letter needs a shape in the fonts, or a box is printed in its place."""
+    monkeypatch.setattr(pdf, "FACES", ["Vera", "Bengali", "Devanagari"])     # what comes along
     for language in words.languages():
         for text in words.texts(language).values():
             assert not pdf.without_shape(text), (language, text)

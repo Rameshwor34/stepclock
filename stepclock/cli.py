@@ -235,27 +235,88 @@ def retire_exam(a):
 
 def sheet(a):
     out, work = _new_file(a.out or f"{a.job}.xlsx", a.force), _work(a)
-    if out.suffix.lower() == ".pdf":
+    kind = out.suffix.lower()
+    if a.form:
+        work.fill_form(a.job, a.form).save(out)
+    elif kind == ".pdf":
         out.write_bytes(work.pdf(a.job, a.language))
+    elif kind == ".csv":
+        out.write_text(work.as_csv(a.job), encoding="utf-8-sig", newline="")
+    elif kind == ".json":
+        out.write_text(json.dumps(work.as_data(a.job), ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+    elif kind == ".html":
+        out.write_text(work.readable(a.job, a.language), encoding="utf-8")
     else:
         work.workbook(a.job, a.language).save(out)
-    work.store.note("export", a.job, None, new={"file": str(out.resolve())})
+    work.store.note("export", a.job, None, new={"file": str(out.resolve()),
+                                                "mark": work.mark(a.job)})
     print(out)
 
 
+def find(a):
+    found = _work(a).find(a.mark)
+    print("\n".join(found) or f"no state of this study has the mark {a.mark}")
+    return 0 if found else 1
+
+
+def compare(a):
+    c = _work(a).compare(a.before, a.after)
+    def number(x, form=".2f"):
+        return "-" if x is None else format(x, form)
+    print(f"{'step':30} {'before':>8} {'after':>8} {'change':>8} {'± s':>6}")
+    for r in [*c["steps"], {"name": "whole repeat", **c["whole"]}]:
+        print(f"{r['name'][:30]:30} {number(r['before']):>8} {number(r['after']):>8} "
+              f"{number(r['difference'], '+.2f'):>8} {number(r['range']):>6}")
+    print("The change is larger than its uncertainty." if c["certain"] else
+          "The change may be chance. More repeats would tell.")
+
+
+def stopwatch(a):
+    work = _work(a)
+    if a.file:
+        work.add_stopwatch(a.job, a.name or Path(a.file).stem,
+                           Path(a.file).read_text(encoding="utf-8-sig"), a.who)
+    for w in work.stopwatches(a.job):
+        print(f"{a.job}~{w['name']}: {len(w['times'])} repeats, by {w['who']}")
+
+
 def line(a):
-    from .line import balance, book, station, tell
-    work, found = _work(a), []
+    from .line import book, lines, of_content, save, tell
+    work, stations = _work(a), []
+    saved = next((r for r in lines(work) if r["name"] == a.name), None)
     for text in a.stations:
-        job, _, people = text.partition(":")
-        if people and not people.isdigit():
-            raise ValueError(f"write {job}:2 if two people do this job side by side")
-        found.append(station(work, job, int(people or 1)))
-    b = balance(found, a.takt)
+        label, _, rest = text.rpartition("=")
+        jobs, _, people = rest.partition(":")
+        try:
+            stations.append({"label": label, "people": float(people or 1), "jobs": [
+                {"job": job, "share": float(share or 100) / 100}
+                for job, _, share in (j.partition("@") for j in jobs.split("+"))]})
+        except ValueError:
+            raise ValueError(f"write {jobs}:2 if two people do this job side by side, and "
+                             "cut@70+trim@30 for two jobs at one station") from None
+    content = {"stations": stations, "takt": a.takt, "demand": a.demand, "shift": a.shift,
+               "breaks": a.breaks, "available": a.available / 100, "good": a.good / 100
+               } if stations else saved and saved["content"]
+    if not content:
+        raise ValueError("name the stations, or a line that was saved before")
+    b = of_content(work, content) | {"name": a.name, "approved_by": saved and not stations
+                                     and saved["approved_by"]}
     print(tell(b))
+    if a.name and stations and a.who:
+        save(work, a.name, content, a.who)
+        print(f"saved as {a.name}")
     if a.out:
-        book(b, a.language).save(a.out)
-        print(a.out)
+        out = _new_file(a.out, a.force)
+        if out.suffix.lower() == ".pdf":
+            from .app.pdf import line_report
+            from .app.sheets import usual_paper
+            out.write_bytes(line_report(b, a.language,
+                                        work.store.setting("paper") or usual_paper(),
+                                        work.store.setting("company")))
+        else:
+            book(b, a.language).save(out)
+        print(out)
 
 
 def cameras(a):
@@ -606,13 +667,36 @@ def parser():
     command(ready, "ready", "What is still missing before the exam").add_argument("job")
     command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
     c = command(line, "line", "Compare several jobs as the stations of one line")
-    c.add_argument("stations", nargs="+", help="job, or job:2 for two people side by side")
+    c.add_argument("stations", nargs="*", help="job, or job:2 for two people side by side, or "
+                   "name=cut@70+trim@30:1.5 for a station with a name and two jobs")
     c.add_argument("--takt", type=float, help="seconds that may pass between two pieces")
-    c.add_argument("--out", help="an Excel file with a chart")
+    c.add_argument("--demand", type=float, help="good pieces needed in a shift, in place of --takt")
+    c.add_argument("--shift", type=float, help="minutes of a shift")
+    c.add_argument("--breaks", type=float, default=0, help="minutes of breaks in it")
+    c.add_argument("--available", type=float, default=100, help="percent of the time without "
+                   "faults")
+    c.add_argument("--good", type=float, default=100, help="percent of pieces without rejects")
+    c.add_argument("--name", help="show this saved line, or save the stations with --who")
+    c.add_argument("--who", default="", help="your initials, to save the line")
+    c.add_argument("--out", help="an Excel file with a chart, or a PDF")
+    c.add_argument("--force", action="store_true", help="replace a file of this name")
     in_language(c)
-    c = command(sheet, "sheet", "Write the Excel sheet or use --out study.pdf for PDF")
+    c = command(find, "find", "Tell which state of the study a printed sheet stands for")
+    c.add_argument("mark", help="the letters at the foot of the sheet, such as 1A2B3-C4D5E")
+    c = command(compare, "compare", "Two studies side by side, with the range of the difference")
+    for name in ("before", "after"):
+        c.add_argument(name, help="job, job@1 for version 1, job~name for a stopwatch study, or "
+                       "job#shift=early for the videos of one shift")
+    c = command(stopwatch, "stopwatch", "Bring in times that were taken with a stopwatch")
+    c.add_argument("job")
+    c.add_argument("file", nargs="?", help="a CSV with a row for each repeat and a column with "
+                   "seconds for each step")
+    c.add_argument("--name")
+    c.add_argument("--who", default="", help="your initials")
+    c = command(sheet, "sheet", "Write the sheet as .xlsx, .pdf, .html, .csv or .json")
     c.add_argument("job")
     c.add_argument("--out")
+    c.add_argument("--form", help="an Excel form of your firm, with marks such as {mean_1}")
     c.add_argument("--force", action="store_true", help="replace a file of this name")
     in_language(c)
     c = command(retention, "retention", "List deletion dates, and what was deleted before")

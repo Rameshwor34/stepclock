@@ -13,13 +13,16 @@
     <nav>
       <button id="mode-label" aria-pressed="true">Label</button>
       <button id="mode-review" aria-pressed="false">Review</button>
+      <button id="mode-results" aria-pressed="false">Results</button>
     </nav>
+    <label id="find-label" hidden>Find <input id="find" type="search" size="10" title="Worker, day, file or job"></label>
     <label>Video <select id="video"></select></label>
     <label>Job <select id="job"></select></label>
     <button id="new-job">New job</button>
     <button id="edit-job">Change steps</button>
     <label>Your initials <input id="who" size="4" maxlength="12" autocomplete="off"></label>
     <label>Language <select id="language"></select></label>
+    <button id="help">Help</button>
   </header>
   <p id="translated" class="hint" hidden></p>
   <p id="due" class="notice" hidden></p>
@@ -41,6 +44,47 @@
       </div>
     </form>
   </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <h2 id="help-title">What the words mean</h2>
+    <dl id="terms">
+      <dt>Repeat</dt><dd>One round of the job, from the start cue to the end of its last step.</dd>
+      <dt>Edge</dt><dd>The moment where one step ends and the next one begins.</dd>
+      <dt>Odd</dt><dd>A repeat with something unusual, such as a dropped part. It stays in the list and out of the times.</dd>
+      <dt>Learning</dt><dd>Repeats that you label so that the program can find the others.</dd>
+      <dt>Tuning</dt><dd>Labelled repeats that help to choose the method. The program does not learn from them.</dd>
+      <dt>Exam</dt><dd>Repeats that you label before the program has seen them. They show once how wrong it is.</dd>
+      <dt>Second labelling</dt><dd>The same repeats once more, without seeing the first answer. The difference shows how exact a person is.</dd>
+      <dt>Doubt</dt><dd>How unsure the program is of an edge. Look at the high ones first.</dd>
+      <dt>Rating</dt><dd>The pace you saw, against the normal pace of a trained person. 110% is a tenth faster.</dd>
+      <dt>Allowance</dt><dd>Time added for personal needs, fatigue and delays.</dd>
+      <dt>Standard time</dt><dd>The mean of the repeats, times the rating, plus the allowance.</dd>
+      <dt>Within</dt><dd>The true standard time lies between the time minus and plus this number.</dd>
+      <dt>Need</dt><dd>How many repeats it takes until the mean is exact enough.</dd>
+      <dt>Takt</dt><dd>The seconds that may pass between two pieces if the customer is to get enough.</dd>
+      <dt>Lane</dt><dd>Work that runs at the same time: a machine, the other hand or a second person.</dd>
+      <dt>Variant</dt><dd>The same steps in another usual order.</dd>
+    </dl>
+    <h2>The order of work</h2>
+    <ol>
+      <li>Film the job, with the consent of the person. Bring the video in under Add a video.</li>
+      <li>Write the steps down under New job. Each needs an end that everybody can see.</li>
+      <li>Label a few repeats: <kbd>S</kbd> at the start, then the number of each step where it ends.</li>
+      <li>Open Review and press Learn. Check the edges, the most doubtful first.</li>
+      <li>Enter rating and allowance, look at the sheet, and approve it.</li>
+    </ol>
+    <div class="bar"><button type="button" id="help-close">Close</button></div>
+  </dialog>
+  <section id="tour" class="notice" aria-labelledby="tour-title" hidden>
+    <strong id="tour-title">First steps</strong>
+    <ol id="tour-steps" class="checks"></ol>
+    <div class="bar"><button type="button" id="tour-try">Try it with a made-up video</button>
+      <button type="button" id="tour-close">I know my way</button></div>
+  </section>
+  <dialog id="preview-dialog" aria-labelledby="preview-title">
+    <h2 id="preview-title">The sheet as it is now</h2>
+    <iframe id="preview" title="The sheet as it is now"></iframe>
+    <div class="bar"><button type="button" id="preview-close">Close</button></div>
+  </dialog>
   <dialog id="job-dialog" aria-labelledby="job-title">
     <form id="job-form">
       <h2 id="job-title">Create a step sheet</h2>
@@ -59,6 +103,14 @@
         <div id="job-steps"></div>
         <button type="button" id="append-step">Add step</button>
       </fieldset>
+      <details>
+        <summary>Work at the same time, or the same steps in another order</summary>
+        <label>This is <select name="relation"><option value="">a job of its own</option>
+          <option value="beside">a lane that runs beside another job</option>
+          <option value="variant_of">a variant of another job, with the same step names</option></select></label>
+        <label>Other job <select name="other"></select></label>
+        <label>Who or what does this lane <input name="lane" maxlength="60" placeholder="machine, left hand, second person"></label>
+      </details>
       <label>Reasons to exclude a repeat, one per line
         <textarea name="reasons" rows="2" placeholder="Dropped item"></textarea>
       </label>
@@ -83,14 +135,58 @@
       <p class="hint">You decide these, not the program. 100% is the normal pace of a trained person. A machine sets
         its own pace and gets no rating. Never write a worker's name here.</p>
       <div class="scroll"><table id="rate-steps"></table></div>
-      <label>Pieces finished in one repeat <input name="pieces" type="number" min="1" step="1" required></label>
+      <div class="bar">
+        <label>Pieces finished in one repeat <input name="pieces" type="number" min="0.000001" step="any" required></label>
+        <label>Counted in, if not pieces <input name="unit" maxlength="40" placeholder="metres"></label>
+        <label>Takt in seconds, if there is one <input name="takt" type="number" min="0.01" step="any"></label>
+      </div>
+      <details id="rate-videos">
+        <summary>Rate each video apart</summary>
+        <p class="hint">Use this when a fast and a slow person were filmed. An empty field takes the rating of the step.</p>
+        <div class="scroll"><table id="rate-by-video"></table></div>
+      </details>
+      <details>
+        <summary>What the allowance is made of</summary>
+        <p class="hint">In percent. The sum stands for every step where you leave the allowance empty.</p>
+        <div class="bar">
+          <label>Personal needs <input name="personal" type="number" min="0" max="100" step="any"></label>
+          <label>Fatigue <input name="fatigue" type="number" min="0" max="100" step="any"></label>
+          <label>Delays <input name="delay" type="number" min="0" max="100" step="any"></label>
+          <label>Anything else <input name="other" type="number" min="0" max="100" step="any"></label>
+        </div>
+      </details>
+      <details>
+        <summary>Work that comes once in many pieces</summary>
+        <p class="hint">Such as a new box after 50 pieces. Time it as a job of its own first.</p>
+        <div id="rate-extra"></div>
+        <button type="button" id="add-extra">Add such work</button>
+      </details>
+      <details>
+        <summary>How to count</summary>
+        <div class="bar">
+          <label>Ranges hold the truth in <select name="confidence"><option value="0.9">90%</option>
+            <option value="0.95">95%</option><option value="0.99">99%</option></select></label>
+          <label>The mean has to be within, % <input name="within" type="number" min="0.5" max="50" step="any"></label>
+          <label>The rating may be off by, % <input name="unsure" type="number" min="0" max="50" step="any"></label>
+          <label>Which middle of the times <select name="middle"><option value="mean">mean</option>
+            <option value="median">median</option>
+            <option value="trimmed">mean without the slowest and fastest tenth</option></select></label>
+          <label>Also show the times in <select name="time_unit"><option value="s">seconds only</option>
+            <option value="min">minutes</option><option value="min/100">hundredths of a minute</option>
+            <option value="TMU">TMU</option></select></label>
+        </div>
+      </details>
       <fieldset>
         <legend>About the study, if you like</legend>
+        <label>Study number <input name="number" maxlength="300"></label>
+        <label>Department <input name="department" maxlength="300"></label>
+        <label>Part number <input name="part" maxlength="300"></label>
         <label>Operation or part <input name="operation" maxlength="300"></label>
         <label>Workplace and machine <input name="workplace" maxlength="300"></label>
         <label>Conditions and tools <input name="conditions" maxlength="300"></label>
         <label>Filmed on <input name="filmed" maxlength="300"></label>
         <label>Where the allowance comes from <input name="allowance_from" maxlength="300"></label>
+        <label>What happens between the repeats <input name="between" maxlength="300"></label>
       </fieldset>
       <p id="rate-error" role="alert"></p>
       <div class="bar">
@@ -129,6 +225,17 @@
           <label>Camera <select name="camera"><option value="fixed">fixed</option>
             <option value="head">on the head</option></select></label>
           <label>Agreed deletion date <input name="delete_after" type="date"></label>
+          <fieldset id="conditions">
+            <legend>What may change the times, if you like</legend>
+            <label>Filmed on <input name="day" type="date"></label>
+            <label>Shift <input name="shift" maxlength="80"></label>
+            <label>Tool <input name="tool" maxlength="80"></label>
+            <label>Light <input name="light" maxlength="80"></label>
+            <label>Batch or material <input name="batch" maxlength="80"></label>
+            <label>How long the person has done this job <select name="experience"><option value="">not said</option>
+              <option value="month">less than a month</option><option value="year">up to a year</option>
+              <option value="more">longer than a year</option></select></label>
+          </fieldset>
           <div class="bar">
             <button>Save</button>
             <button type="button" id="delete-video">Delete this video</button>
@@ -225,13 +332,24 @@
         <button id="rate">Rating and allowance</button>
         <a id="sheet" class="button" download>Excel sheet</a>
         <a id="pdf" class="button" download>PDF sheet</a>
+        <button id="look-at">Look at the sheet</button>
         <button id="approve">Approve the sheet</button>
+        <button id="check">Checked by a second person</button>
       </div>
+      <details>
+        <summary>Other files</summary>
+        <div class="bar" id="other-files"></div>
+        <label class="check"><input type="checkbox" id="cue-pictures"> Print a picture of each step end in the PDF, from
+          blurred copies only</label>
+      </details>
       <details open>
         <summary id="totals">Study totals</summary>
         <div class="scroll"><table id="stats"></table></div>
         <p id="untested" class="hint" hidden></p>
         <p id="planning"></p>
+        <p id="advice"></p>
+        <ul id="hints"></ul>
+        <div id="curves"></div>
         <small class="hint">Amber rows need more repeats. <span id="rated"></span></small>
       </details>
       <details id="history" hidden>
@@ -267,7 +385,81 @@
       <h2 id="open-title"></h2>
       <div class="scroll"><table id="open-edges"></table></div>
       <label>Remark <input id="open-note" maxlength="300"></label>
+      <label class="check"><input type="checkbox" id="open-setup"> One of the first pieces after a change. It leaves the
+        means and is listed apart</label>
+      <div class="bar">
+        <button id="pause-from">Nobody works from here</button>
+        <button id="pause-to">Work goes on here</button>
+        <span id="open-pauses"></span>
+      </div>
       <div class="bar"><button id="open-close">Close</button></div>
+    </section>
+
+    <section id="results-side" hidden>
+      <details id="compare" open>
+        <summary>Compare two studies</summary>
+        <form id="compare-form">
+          <label>Before <select name="before"></select></label>
+          <label>After <select name="after"></select></label>
+          <button>Compare</button>
+        </form>
+        <p id="compare-said"></p>
+        <div class="scroll"><table id="compared"></table></div>
+        <form id="watch-form">
+          <p class="hint">Times from a stopwatch can stand on one side. Use a CSV file with a row for each repeat, and a
+            column with the seconds of each step.</p>
+          <label>File <input name="file" type="file" accept=".csv,text/csv" required></label>
+          <label>Name <input name="name" maxlength="60" required></label>
+          <button>Bring in stopwatch times</button>
+        </form>
+      </details>
+      <details id="lanes">
+        <summary>Work at the same time</summary>
+        <p id="lanes-said" class="hint"></p>
+        <div id="lanes-chart"></div>
+      </details>
+      <details id="line">
+        <summary>Line</summary>
+        <form id="line-form">
+          <div class="bar">
+            <label>Saved line <select id="line-saved"></select></label>
+            <label>Name <input name="name" maxlength="80"></label>
+          </div>
+          <div class="scroll"><table id="line-stations"></table></div>
+          <button type="button" id="add-station">Add a station</button>
+          <div class="bar">
+            <label>Takt, s <input name="takt" type="number" min="0.01" step="any"></label>
+            <span class="hint">or from the demand:</span>
+            <label>Good pieces in a shift <input name="demand" type="number" min="0" step="any"></label>
+            <label>Shift, minutes <input name="shift" type="number" min="0" step="any"></label>
+            <label>Breaks, minutes <input name="breaks" type="number" min="0" step="any"></label>
+            <label>Time without faults, % <input name="available" type="number" min="1" max="100" step="any" value="100"></label>
+            <label>Pieces without rejects, % <input name="good" type="number" min="1" max="100" step="any" value="100"></label>
+          </div>
+          <div class="bar">
+            <button>Work it out</button>
+            <button type="button" id="save-line">Save the line</button>
+            <button type="button" id="approve-line">Approve the line</button>
+            <a id="line-xlsx" class="button" download hidden>Excel sheet</a>
+            <a id="line-pdf" class="button" download hidden>PDF sheet</a>
+          </div>
+        </form>
+        <p id="line-said"></p>
+        <div id="line-chart"></div>
+        <p class="hint">Move a step to another station to try it. Nobody measured it there, so film it once it is real.</p>
+      </details>
+      <details id="settings">
+        <summary>Settings</summary>
+        <form id="settings-form">
+          <label>Company name for the sheets <input name="company" maxlength="80"></label>
+          <label>Paper <select name="paper"><option value="">as usual here</option><option value="a4">A4</option>
+            <option value="letter">Letter</option></select></label>
+          <button>Save</button>
+        </form>
+        <label>Logo for the sheets, PNG or JPG <input id="own-logo" type="file" accept="image/png,image/jpeg"></label>
+        <label>Your own Excel form, with marks such as {mean_1} <input id="own-form" type="file" accept=".xlsx"></label>
+        <p id="own-said" class="hint"></p>
+      </details>
     </section>
   </main>
   <footer>

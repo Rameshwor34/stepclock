@@ -121,7 +121,7 @@ def test_the_sheet_is_a_draft_until_a_person_approves_it(made, tmp_path):
     def pdf():
         response = web.get("/jobs/made_up_box/sheet.pdf")
         assert response.headers["content-type"] == "application/pdf"
-        assert "made_up_box.pdf" in response.headers["content-disposition"]
+        assert "made_up_box_v1_" in response.headers["content-disposition"]
         return PdfReader(BytesIO(response.content)).pages[0].extract_text()
 
     assert "DRAFT" in pdf()

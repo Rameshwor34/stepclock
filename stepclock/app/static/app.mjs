@@ -8,6 +8,8 @@ const label = await import("./label.mjs");
 const review = await import("./review.mjs");
 const { loadJobs, rate } = await import("./jobs.mjs");
 const { drawAbout, drawStudy, loadVideos } = await import("./files.mjs");
+const { showResults } = await import("./results.mjs");
+const { drawTour } = await import("./start.mjs");
 const { player } = watch;
 
 // ---- loading ----
@@ -16,12 +18,15 @@ let revision = 0;
     plan of the first test, and the plan is the slow question. */
 on.refresh = async (changed) => {
   const request = ++revision;
+  drawTour();
   if (!S.job || !video()) { drawAll(); return; }
   const { job } = S.job, blind = S.mode === "label", round = blind ? $("round").value : 1;
   // A second person must not see the first person's times, not even for a moment.
   const list = blind && !round ? [] : await ask(`/videos/${video()}/repeats?job=${job}&blind=${blind}&round=${round}`);
   if (request !== revision) return;
   S.repeats = list;
+  drawTour();
+  if (S.mode === "results") return showResults();
   review.fillQueue();
   drawAll();
   const needed = [];
@@ -61,13 +66,14 @@ on.job = async () => {
   S.open = S.sample = S.current = null;
   S.job = S.jobs.find((j) => j.job === $("job").value) ?? null;
   label.newLabeller();
-  for (const id of ["learn", "rate", "approve"]) $(id).disabled = !S.job;
+  for (const id of ["learn", "rate", "approve", "check", "look-at"]) $(id).disabled = !S.job;
   if (!S.job) return;
   const { job } = S.job;
   $("starts").textContent = t("A repeat starts: {cue}", { cue: S.job.repeat_starts });
   options($("reason"), [...S.job.odd_when.map((x) => [x, x]), ["setup", t("setup or first piece")], ["something else", t("something else")]]);
   $("pdf").href = `/jobs/${job}/sheet.pdf`;
   $("sheet").href = `/jobs/${job}/sheet.xlsx`;
+  review.drawFiles(job);
   await on.refresh();
   const { report } = await ask(`/jobs/${job}/exam`);
   label.drawReport(report);
@@ -76,21 +82,23 @@ on.job = async () => {
 on.mode = safely(async (mode) => {
   S.mode = mode;
   S.open = S.sample = null;
-  for (const k of ["label", "review"]) {
+  for (const k of ["label", "review", "results"]) {
     $(`mode-${k}`).setAttribute("aria-pressed", k === mode);
     $(`${k}-side`).hidden = k !== mode;
   }
+  $("watch").hidden = mode === "results";          // these are about the study and not about one video
   await on.refresh();
 }, true);
 
 // ---- buttons ----
 const clicks = { play: watch.play, begin: label.begin, odd: label.odd, undo: label.undo, likely: label.likely,
-  learn: review.learn, rate, approve: review.approve, around: review.around, here: review.here, accept: review.accept,
+  learn: review.learn, rate, approve: review.approve, check: review.check, "look-at": review.lookAt, around: review.around, here: review.here, accept: review.accept,
   next: review.next, strange: review.strange, divide: review.divide, dismiss: review.dismiss, join: review.join,
   "open-exam": label.openExam };
 for (const [id, f] of Object.entries(clicks)) $(id).onclick = () => f();
 $("mode-label").onclick = () => { say(""); on.mode("label"); };
 $("mode-review").onclick = () => { say(""); on.mode("review"); };
+$("mode-results").onclick = () => { say(""); on.mode("results"); };
 $("video").onchange = safely(on.video);
 $("job").onchange = safely(on.job);
 $("split").onchange = safely(() => on.refresh());
@@ -122,7 +130,7 @@ document.addEventListener("keydown", (e) => {
   // On a keyboard with other letters, such as a Bengali one, the place of the key counts.
   const other = /^(?:Key|Digit)(.)$/.exec(e.code ?? "")?.[1].toLowerCase();
   const key = e.key.length === 1 && e.key > "~" && other ? other : e.key;
-  let f = keys[S.mode][key] ?? keys[S.mode][key.toLowerCase()];
+  let f = keys[S.mode]?.[key] ?? keys[S.mode]?.[key.toLowerCase()];
   if (S.mode === "label" && /^[1-9]$/.test(key)) f = () => label.mark(Number(key));
   // Speech input types letters. Whoever uses it can switch those keys off.
   if (key.length === 1 && !$("keys").checked) f = undefined;
@@ -162,12 +170,17 @@ setInterval(keepPlace, 1000).unref?.();
 async function goTo(where) {
   if (S.jobs.some((j) => j.job === where.get("job"))) $("job").value = where.get("job");
   if (S.videos.some((v) => String(v.id) === where.get("video"))) $("video").value = where.get("video");
-  if (where.get("view") === "review") await on.mode("review");
+  if (["review", "results"].includes(where.get("view"))) await on.mode(where.get("view"));
   await on.job();
   await on.video();
   const at = Number(where.get("at"));
   if (at > 0) watch.jump(at);
 }
+on.start = async (id) => {                  // after the made-up video was drawn
+  await loadJobs();
+  await loadVideos();
+  await goTo(new URLSearchParams({ video: id, job: "made_up_box", view: "label" }));
+};
 addEventListener("hashchange", safely(async () => goTo(place())));
 
 await safely(async () => {

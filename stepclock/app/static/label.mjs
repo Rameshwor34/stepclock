@@ -120,7 +120,30 @@ export function drawOpen() {
     })), ""])));
   table($("open-edges"), [t("Edge"), t("At"), "", ""], rows);
   if (document.activeElement !== $("open-note")) $("open-note").value = r.note ?? "";
+  $("open-setup").checked = Boolean(r.setup);
+  $("pause-to").disabled = pausing === null;
+  $("open-pauses").replaceChildren(...(r.pauses ?? []).map(([a, b]) => button(t("Pause {a} to {b}. Take it out", { a: clock(a), b: clock(b) }),
+    () => setPauses(r, r.pauses.filter(([x]) => x !== a)))));
 }
+let pausing = null;             // where a pause began that has no end yet
+const setPauses = safely(async (r, pauses) => {
+  pausing = null;
+  await ask(`/repeats/${r.id}/pauses`, "PUT", { pauses, who: who() });
+  await on.refresh(r.split);
+});
+$("pause-from").onclick = () => {
+  pausing = now();
+  $("pause-to").disabled = false;
+  say(t("The pause begins at {at}. Go to its end, then press Work goes on here.", { at: clock(pausing) }));
+};
+$("pause-to").onclick = () => {
+  const r = S.repeats.find((x) => x.id === S.open);
+  if (r && pausing !== null) setPauses(r, [...(r.pauses ?? []), [pausing, now()]]);
+};
+$("open-setup").onchange = safely(async () => {
+  await ask(`/repeats/${S.open}`, "PATCH", { setup: $("open-setup").checked, who: who() });
+  await on.refresh(S.repeats.find((x) => x.id === S.open)?.split);
+});
 $("open-close").onclick = () => { S.open = null; drawOpen(); drawLabels(); };
 $("open-note").onchange = safely(async () => {
   await ask(`/repeats/${S.open}`, "PATCH", { note: $("open-note").value.trim(), who: who() });

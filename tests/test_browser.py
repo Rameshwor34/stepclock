@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from stepclock.demo import draw
 from stepclock.sheet import load
 from stepclock.words import languages
 
@@ -151,6 +152,112 @@ def test_a_copy_is_watched_inside_the_page(page, study):
     expect(page.locator("#copy-dialog")).to_be_hidden()
     expect(page.locator("#copy-video[src]")).to_have_count(0)      # it does not go on playing
     assert len(page.context.pages) == 1
+
+
+def rate(page):
+    page.click("#rate")
+    expect(page.locator("#rate-steps [name=rating]")).to_have_count(5)
+    for field in page.locator("#rate-steps [name=rating]").all():
+        field.fill("100")
+    for field in page.locator("#rate-steps [name=allowance]").all():
+        field.fill("12")
+    page.click("#save-rate")
+    expect(page.locator("#rated")).to_contain_text("QA on")
+
+
+def test_the_sheet_can_be_looked_at_before_it_is_approved(page):
+    review(page)
+    page.click("#look-at")
+    expect(page.locator("#preview-dialog")).to_be_visible()
+    assert "/preview.pdf" in page.locator("#preview").get_attribute("src")
+    page.click("#preview-close")
+    expect(page.locator("#preview-dialog")).to_be_hidden()
+
+
+def test_a_line_is_made_changed_saved_and_approved(page, study):
+    review(page)
+    rate(page)
+    page.click("#mode-results")
+    expect(page.locator("#results-side")).to_be_visible()
+    page.click("#line > summary")
+    rows = page.locator("#line-stations tbody tr")
+    expect(rows).to_have_count(2)
+    rows.nth(0).locator("[name=label]").fill("Left")
+    rows.nth(1).locator("[name=label]").fill("Right")
+    page.fill("#line-form [name=takt]", "8")
+    page.click("text=Work it out")
+    expect(page.locator("#line-chart svg")).to_be_visible()
+    expect(page.locator("#line-said")).to_contain_text("Takt 8.0 s")
+    page.locator("#line-chart select").first.select_option("1")     # a step to the other station
+    expect(page.locator("text=Put all steps back")).to_be_visible()
+    page.fill("#line-form [name=name]", "Hall 2")
+    page.click("#save-line")
+    expect(page.locator("#line-saved")).to_have_value("Hall 2")
+    page.click("#approve-line")
+    page.click("#ask-yes")
+    expect(page.locator("#line-saved")).to_contain_text("approved by QA")
+    [line] = study[0].store.lines()
+    assert line["content"]["moves"] == [{"job": SHEET.job, "step": 1, "to": 1}]
+    if folder := os.environ.get("STEPCLOCK_PICTURES"):
+        page.screenshot(path=Path(folder) / "line.png", full_page=True)
+
+
+def test_somebody_new_is_led_through_the_first_steps(browser, tmp_path):
+    import threading
+
+    from stepclock.app import launch
+    from stepclock.app.work import Work
+    work, up = Work(tmp_path / "study", encoder="tiny"), threading.Event()
+    server = launch.server(work, 0)
+    server.config.port = 0
+    thread = threading.Thread(target=launch.run, args=(server, lambda _: up.set()), daemon=True)
+    thread.start()
+    assert up.wait(20)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    context = browser.new_context(viewport={"width": 1366, "height": 820}, locale="en-US")
+    page = context.new_page()
+    page.goto(f"http://127.0.0.1:{port}/?key={server.key}")
+    expect(page.locator("#tour")).to_be_visible()
+    page.click("#tour-try")
+    expect(page.locator("#video option")).to_have_count(1, timeout=30_000)
+    expect(page.locator("#tour-steps li.ok")).to_have_count(2)
+    page.click("#help")
+    expect(page.locator("#help-dialog")).to_contain_text("The order of work")
+    page.click("#help-close")
+    page.click("#tour-close")
+    page.reload()
+    expect(page.locator("#video option")).to_have_count(1)
+    expect(page.locator("#tour")).to_be_hidden()
+    context.close()
+    server.should_exit = True
+    thread.join(20)
+    work.store.close()
+
+
+def test_a_pause_is_marked_and_taken_out_again(page, study):
+    work = study[0]
+    if not page.evaluate("document.querySelector('video').readyState > 0"):
+        pytest.skip("this browser has no codec for the video")
+    review(page)
+    page.click("#done summary")
+    page.locator("#accepted").get_by_role("button", name="Edges").first.click()
+    expect(page.locator("#open-repeat")).to_be_visible()
+    r = next(r for r in work.store.repeats(1, SHEET.job, approved=1) if r[1].kind == "normal")[1]
+
+    def go(t):
+        page.evaluate("(t) => { document.querySelector('video').currentTime = t; }", t)
+        page.wait_for_function("(t) => Math.abs(document.querySelector('video').currentTime - t) "
+                               "< .1 && !document.querySelector('video').seeking", arg=t)
+    expect(page.locator("#pause-to")).to_be_disabled()
+    go(r.start + .4)
+    page.click("#pause-from")
+    go(r.start + .9)
+    page.click("#pause-to")
+    expect(page.locator("#open-pauses button")).to_have_count(1)
+    [(a, b)] = [p for _, r in work.store.repeats(1, SHEET.job, approved=1) for p in r.pauses]
+    assert b - a == pytest.approx(.5, abs=.15)
+    page.click("#open-pauses button")
+    expect(page.locator("#open-pauses button")).to_have_count(0)
 
 
 def test_a_new_job_is_made_on_a_narrow_screen(page):

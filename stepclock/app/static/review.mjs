@@ -1,6 +1,7 @@
 // Checking what the program found, learning, and the totals of the study.
 import { $, S, agree, ask, button, decide, make, on, row, safely, say, table, video, who } from "./core.mjs";
-import { correct, edgeName, signed, stepName } from "./label.mjs";
+import { curve } from "./charts.mjs";
+import { correct, edgeName, openRepeat, signed, stepName } from "./label.mjs";
 import { clock, nearest, reviewQueue } from "./labels.mjs";
 import { around as playAround, jump, now, player } from "./watch.mjs";
 import { brief, num, t } from "./words.mjs";
@@ -152,12 +153,57 @@ export const approve = safely(async () => {
   say(t("The sheet now says: approved by {approved_by}.", r));
 });
 
+export const check = safely(async () => {
+  const r = await ask(`/jobs/${S.job.job}/check`, "POST", { who: who() });
+  await on.refresh();
+  say(t("The sheet now says: checked by {checked_by}.", r));
+});
+export const lookAt = safely(async () => {
+  $("preview").src = `/jobs/${S.job.job}/preview.pdf?${Date.now()}`;
+  $("preview-dialog").showModal();
+});
+$("preview-close").onclick = () => $("preview-dialog").close();
+$("preview-dialog").onclose = () => $("preview").removeAttribute("src");
+
+export function drawFiles(job) {
+  const files = [["sheet.html", t("Sheet for a screen reader")], ["times.csv", t("Times as CSV")], ["times.json", t("Times as JSON")], ["form.xlsx", t("Your own Excel form")]];
+  $("other-files").replaceChildren(...files.map(([name, words]) =>
+    make("a", words, { className: "button", href: `/jobs/${job}/${name}`, download: "" })));
+}
+$("cue-pictures").onchange = safely(async (e) => {
+  await ask(`/jobs/${S.job.job}/pictures`, "PUT", { value: e.target.checked, who: who() });
+  say(t("Saved."));
+});
+
 // ---- totals ----
 export const VALUES = [["adds value", t("Adds value")], ["needed", t("Needed, adds no value")], ["waste", t("Waste")],
   ["", t("Not said")]];
 
-export function drawSummary({ approved_by, normal, excluded, steps, total, error_unknown, practice }) {
-  const status = approved_by ? t("Approved by {who}", { who: approved_by }) : t("Draft");
+function drawCurves({ steps, times, unusual, hints }) {
+  $("curves").replaceChildren(...steps.filter((s) => s.n > 2).map((s) => {
+    const box = make("figure"), far = unusual.filter((u) => u.step === s.name);
+    const said = t("{step}: {low} to {high} s", { step: s.name, low: num(s.low, 2), high: num(s.high, 2) });
+    box.append(curve(times[s.id], said, s.unusual), make("figcaption", said));
+    if (far.length) box.append(make("small", t("Far from the rest:"), { className: "question" }), ...far.map((u) =>
+      button(t("repeat {id}", { id: u.repeat }), safely(async () => {
+        if (String(u.video) !== video()) { $("video").value = u.video; await on.video(); }
+        openRepeat(u.repeat);
+      }))));
+    return box;
+  }));
+  $("hints").replaceChildren(...hints.map((h) => make("li", `${h}.`, { className: "question" })));
+}
+
+export function drawSummary(all) {
+  const { approved_by, checked_by, normal, excluded, setup, steps, total, error_unknown, practice, pictures } = all;
+  drawCurves(all);
+  $("cue-pictures").checked = Boolean(pictures);
+  $("check").disabled = !approved_by;
+  $("advice").textContent = !total.needed ? "" : total.needed <= normal
+    ? t("For the whole job, {n} repeats are enough.", { n: normal })
+    : t("For the whole job, {need} repeats are needed. There are {n}.", { need: total.needed, n: normal });
+  const status = [approved_by ? t("Approved by {who}", { who: approved_by }) : t("Draft"),
+    checked_by ? t("Checked by {who}", { who: checked_by }) : "", setup ? t("{n} setup", { n: setup }) : ""].filter(Boolean).join(" · ");
   $("totals").textContent = [status, t("{n} normal repeats", { n: normal }), t("{n} excluded", { n: excluded })].join(" · ");
   const seconds = (v) => v == null ? "–" : num(v, 2);
   const range = (v) => v == null ? "–" : `±${num(v, 2)}`;
@@ -167,7 +213,7 @@ export function drawSummary({ approved_by, normal, excluded, steps, total, error
     const tr = row([heading(s.name), seconds(s.standard), range(s.range), range(s.anyone),
       short ? t("{n}, too few", { n: s.n }) : s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
       s.spread_pct == null ? "–" : num(s.spread_pct, 1), s.n && s.per < 1 ? num(s.per, 2) : "1",
-      s.by === "machine" ? t("machine") : num(s.rating, 2), `${brief(100 * s.allowance, 1)}%`].map((c) => typeof c === "number" ? String(c) : c));
+      BY[s.by] ?? num(s.rating, 2), `${brief(100 * s.allowance, 1)}%`].map((c) => typeof c === "number" ? String(c) : c));
     tr.classList.toggle("short", short);
     return tr;
   });
@@ -180,10 +226,15 @@ export function drawSummary({ approved_by, normal, excluded, steps, total, error
   $("rated").classList.toggle("question", !practice.who);
   const split = VALUES.map(([key, name]) => [name, total.value[key || "not said"]]).filter(([, share]) => share);
   $("planning").textContent = total.pieces_per_hour ? [
-    t("{n} standard minutes per piece", { n: num(total.minutes_per_piece, 3) }),
-    t("{n} pieces per hour", { n: num(total.pieces_per_hour, 0) }),
-    ...split.map(([name, share]) => `${name} ${Math.round(100 * share)}%`)].join(" · ") : "";
+    ...(total.unit ? [t("{n} standard minutes for one, in {unit}", { n: num(total.minutes_per_piece, 3), unit: total.unit }),
+      t("{n} in one hour, in {unit}", { n: num(total.pieces_per_hour, 1), unit: total.unit })]
+      : [t("{n} standard minutes per piece", { n: num(total.minutes_per_piece, 3) }),
+        t("{n} pieces per hour", { n: num(total.pieces_per_hour, 0) })]),
+    total.added ? t("with {n} s of added work", { n: num(total.added, 2) }) : "",
+    ...split.map(([name, share]) => `${name} ${Math.round(100 * share)}%`)].filter(Boolean).join(" · ") : "";
 }
+
+const BY = { machine: t("machine"), waiting: t("waiting") };          // nobody rates these
 
 export function drawApprovals(list) {
   $("approvals").replaceChildren(...list.map((a) => {

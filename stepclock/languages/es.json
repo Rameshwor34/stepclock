@@ -1055,15 +1055,6 @@
   "Colours {0}": "Colores {0}",
   "Send a video to Stepclock": "Enviar un vídeo a Stepclock",
   "Film only people who agreed to it. The video goes straight to the laptop over this Wi-Fi and to nobody else.": "Filme solo a personas que lo hayan aceptado. El vídeo va directo al portátil por esta wifi y a nadie más.",
-  "Film now, or choose a video {0}": "Filme ahora o elija un vídeo {0}",
-  "The spread between the repeats, more where slow ones come in runs, the constant error of the program in the exam, and how well the exam knows that error. Not in it: other people, another camera, another day, your rating, and the person who made the labels. The range for any worker counts each person once, so it needs several people": "La dispersión entre los ciclos, mayor cuando los lentos vienen seguidos, el error constante del programa en el examen y lo bien que el examen conoce ese error. No incluye: otras personas, otra cámara, otro día, su valoración ni a la persona que puso las etiquetas. El margen para cualquier trabajador cuenta a cada persona una vez, por eso necesita varias personas",
-  "Try others in the blue cells. They stay in this file. Amber means too few repeats for a mean within 5%.": "Pruebe otros valores en las celdas azules. Se quedan en este archivo. El amarillo indica que hay muy pocos ciclos para una media con un 5 % de error.",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if your rating is right. It is wider when slow repeats come in runs, which \"Like the one before\" shows, from 0 to {most:.1f}.": "Margen: el tiempo estándar verdadero de las personas filmadas está en este intervalo con un 95 % de confianza, si su valoración es correcta. Es más ancho cuando los ciclos lentos vienen seguidos, y eso lo muestra «Parecido al ciclo anterior», de 0 a {most:.1f}.",
-  "Amber means too few repeats to estimate the mean within 5% at 95% confidence. A dash means unavailable.": "El amarillo indica que hay muy pocos ciclos para estimar la media con un 5 % de error y un 95 % de confianza. Un guion significa que no está disponible.",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if the rating is right.": "Margen: el tiempo estándar verdadero de las personas filmadas está en este intervalo con un 95 % de confianza, si la valoración es correcta.",
-  "{job}: how many people do this job side by side? Write 1 or more": "{job}: ¿cuántas personas hacen este trabajo en paralelo? Escriba 1 o más",
-  "{what}it is done by hand or machine": "{what}en by se escribe hand o machine",
-  "{what}a machine sets the pace here, so the rating stays 1.00": "{what}aquí el ritmo lo marca una máquina, así que la valoración queda en 1.00",
-  "pieces must be a whole number: how many one repeat finishes": "pieces debe ser un número entero: cuántas piezas termina un ciclo"
+  "Film now, or choose a video {0}": "Filme ahora o elija un vídeo {0}"
  }
 }

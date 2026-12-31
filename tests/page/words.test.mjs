@@ -8,7 +8,7 @@ import { start } from "./server.mjs";
 
 const STATIC = new URL("../../stepclock/app/static/", import.meta.url);
 // Names, codes and units. Everything a person typed is in Greek letters, or made up in serve.py.
-const SAME = /raw\/\S+|\b(Stepclock|box|mp4|blurred|made|up|tiny|GB|AA|CC|English|none|w1|http\S*|pack_shirt|fixed|python|torch|gpu|ffmpeg|root|PDF|Excel)\b/g;
+const SAME = /{mean_1}|\bcu\d+|raw\/\S+|\b(Stepclock|box|mp4|blurred|made|up|tiny|GB|AA|CC|English|none|w1|http\S*|pack_shirt|fixed|python|torch|gpu|ffmpeg|root|PDF|Excel)\b/g;
 let server, window, clock = 0;
 const questions = [], asked = [];
 let answer = false;                 // what the person says to a question
@@ -167,6 +167,25 @@ test("no text is left out of the review, the learning and the list of this compu
   // Versions, and the name of a graphics card.
   const rows = [...$("computer-rows").children].filter((li) => !/^\S+: ([\d.+a-z]+|NVIDIA .+)$/.test(li.textContent));
   assert.deepEqual(left(rows.map((li) => li.textContent).join(" ")), []);
+});
+
+test("no text is left out of the results, the help and the first steps", async () => {
+  $("mode-results").onclick();
+  for (const id of ["compare", "lanes", "line", "settings"]) {
+    $(id).open = true;
+    await $(id).ontoggle();
+  }
+  await until("the stations", () => $("line-stations").querySelectorAll("tbody tr").length === 2);
+  assert.deepEqual(english(), []);
+  $("compare-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await until("the comparison", () => $("compared").querySelectorAll("tbody tr").length === 6);
+  $("line-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await until("the line", () => $("line-chart").querySelector("svg"));
+  assert.match($("line-said").textContent, /•/);
+  assert.deepEqual(english(), []);
+  await $("save-line").onclick();                        // no name yet
+  assert.match($("message").textContent, /•/);
+  assert.deepEqual(english(), []);
 });
 
 test("the page and the phone page have the same texts as the list for translators", async () => {

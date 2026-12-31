@@ -1,5 +1,6 @@
 """The web server for one person on one laptop. It only answers this computer."""
 import io
+import json
 import mimetypes
 import tempfile
 from collections import Counter
@@ -18,13 +19,19 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .. import __version__
 from ..ask import Question, settle
 from ..ingest.cut import clip
+from ..line import approve as approve_the_line
+from ..line import book, of_content, save
+from ..line import lines as saved_lines
+from ..recordings import described
 from ..repeats import Repeat
 from ..sheet import parse
 from ..two_people import look_again
 from ..words import SPOKEN, Listed, Said, about, day, known, languages, say, tell, texts, why
 from .db import ENDED, as_repeat
 from .guard import HEADERS, detail, from_elsewhere, is_key
+from .pdf import line_report
 from .phone import Phone, qr
+from .sheets import usual_paper
 from .work import Work
 
 STATIC = Path(__file__).parent / "static"
@@ -32,6 +39,16 @@ NO_STORE = {"cache-control": "no-store"}     # no picture of a worker outside th
 # Some Windows machines say that .js is plain text, and then the browser refuses to run it.
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
+
+
+MEDIA = {"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+         "pdf": "application/pdf", "csv": "text/csv; charset=utf-8", "json": "application/json",
+         "html": "text/html; charset=utf-8"}
+
+
+def _download(made: bytes, name: str, kind: str) -> Response:
+    return Response(made, media_type=MEDIA[kind], headers={
+        "content-disposition": f'attachment; filename="{name}"', **NO_STORE})
 
 
 class Told(JSONResponse):
@@ -93,6 +110,7 @@ class Review(BaseModel):
     kind: Literal["normal", "odd", "unfinished"] | None = None
     reason: str | None = None
     note: str | None = Field(None, max_length=300)
+    setup: bool | None = None               # one of the first pieces after a change
     who: str = Field(min_length=1)
 
 
@@ -106,6 +124,24 @@ class Setting(Approval):
 
 class Rated(Approval):
     entered: dict
+
+
+class Watched(Approval):
+    name: str = Field(max_length=80)
+    text: str = Field(max_length=2_000_000)     # the CSV with the times
+
+
+class NewLine(Approval):
+    content: dict
+
+
+class Paused(Approval):
+    pauses: list[tuple[float, float]]
+
+
+class Settings(Approval):
+    company: str | None = Field(None, max_length=80)
+    paper: Literal["", "a4", "letter"] | None = None
 
 
 class Revision(Approval):
@@ -179,7 +215,8 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
                          media_type="application/json")
         else:
             r = await answer(request)
-        r.headers.update(HEADERS)
+        for name, value in HEADERS.items():
+            r.headers.setdefault(name, value)      # the preview says itself who may frame it
         page = request.headers.get("x-page", "")
         if request.method not in ("GET", "HEAD") and r.status_code < 300:
             changes[page] += 1
@@ -299,6 +336,7 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
     @app.post("/videos")
     def add_video(v: NewVideo, later: BackgroundTasks):
         given = v.model_dump(exclude={"path", "sure", "who"})
+        given["facts"] = described(v.facts)
         settle(work.doubts(v.path, **given), v.sure)
         if v.sure:                      # somebody answered, and the study says who
             if not v.who.strip():
@@ -318,7 +356,10 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
 
     @app.patch("/videos/{id_}")
     def change_video(id_: int, b: ChangedVideo):
-        return store.change_video(id_, b.who, **b.model_dump(exclude={"who"}, exclude_none=True))
+        new = b.model_dump(exclude={"who"}, exclude_none=True)
+        if b.facts is not None:         # an emptied field has to go, so it is named as well
+            new["facts"] = {k: "" for k in b.facts} | described(b.facts)
+        return store.change_video(id_, b.who, **new)
 
     @app.delete("/videos/{id_}")
     def delete_video(id_: int, who: str, number: int):
@@ -340,6 +381,38 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
             raise ValueError(say("write a number of days from 1 to 3650"))
         store.change_setting("keep_days", b.value, b.who)
         return {"keep_days": b.value}
+
+    @app.post("/tour")
+    def tour(later: BackgroundTasks):
+        id_ = work.tour()
+        later.add_task(work.try_features, id_)
+        return {"video": id_}
+
+    @app.get("/settings")
+    def settings():
+        own = work.root / "settings"
+        return {"company": store.setting("company") or "", "paper": store.setting("paper") or "",
+                "usual_paper": usual_paper(), "logo": (own / "logo.png").exists(),
+                "form": (own / "form.xlsx").exists(),
+                "keep_days": store.setting("keep_days", 30)}
+
+    @app.put("/settings")
+    def change_settings(b: Settings):
+        for name in ("company", "paper"):
+            if (value := getattr(b, name)) is not None:
+                store.change_setting(name, value.strip(), b.who)
+        return settings()
+
+    @app.put("/settings/{what}")
+    async def own_file(request: Request, what: Literal["logo", "form"], who: str):
+        """The logo for the sheets, or an Excel form of the firm. An empty file removes it."""
+        data = b""
+        async for part in request.stream():
+            data += part
+            if len(data) > 5_000_000:
+                raise ValueError(say("this file is larger than 5 MB"))
+        work.keep_own(what, data, who)
+        return settings()
 
     @app.get("/videos/{id_}/file")
     def file(id_: int):
@@ -412,6 +485,76 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
         work.rate(job, body.entered, body.who)
         return practice(job)
 
+    @app.post("/jobs/{job}/check")
+    def check(job: str, body: Approval):
+        return {"checked_by": work.check(job, body.who)}
+
+    @app.put("/jobs/{job}/pictures")
+    def pictures(job: str, b: Setting):
+        work.show_cues(job, bool(b.value), b.who)
+        return {"pictures": bool(b.value)}
+
+    @app.get("/jobs/{job}/lanes")
+    def lanes(job: str):
+        """What runs at the same time as this job, in one chart."""
+        return work.side_by_side(job)
+
+    @app.get("/compare")
+    def compare(before: str, after: str):
+        return work.compare(before, after)
+
+    @app.get("/jobs/{job}/stopwatch")
+    def stopwatches(job: str):
+        return [{k: w[k] for k in ("name", "who")} | {
+            "day": day(w["made"]), "repeats": len(w["times"])} for w in work.stopwatches(job)]
+
+    @app.post("/jobs/{job}/stopwatch")
+    def add_stopwatch(job: str, b: Watched):
+        return {"id": work.add_stopwatch(job, b.name, b.text, b.who)}
+
+    @app.get("/find/{mark}")
+    def find(mark: str):
+        """Which state of the study a printed sheet stands for."""
+        return work.find(mark)
+
+    @app.get("/lines")
+    def lines():
+        return [{k: r[k] for k in ("id", "name", "who", "approved_by")}
+                | {"day": day(r["made"]), "content": r["content"]} for r in saved_lines(work)]
+
+    @app.post("/lines/try")
+    def try_line(content: dict):
+        """The numbers of a line that nobody has saved yet."""
+        return of_content(work, content)
+
+    @app.put("/lines/{name}")
+    def save_line(name: str, b: NewLine):
+        return {"id": save(work, name, b.content, b.who)}
+
+    @app.post("/lines/{name}/approve")
+    def approve_line(name: str, b: Approval):
+        approve_the_line(work, name, b.who)
+        return {"approved_by": b.who}
+
+    def _line(name: str) -> dict:
+        found = next((r for r in saved_lines(work) if r["name"] == name), None)
+        if not found:
+            raise KeyError(say("no line {name}", name=name))
+        return found
+
+    @app.get("/lines/{name}.{kind}")
+    def line_file(name: str, kind: Literal["xlsx", "pdf"]):
+        r = _line(name)
+        b = of_content(work, r["content"]) | {"name": name, "approved_by": r["approved_by"]}
+        if kind == "pdf":
+            made = line_report(b, SPOKEN.get(), store.setting("paper") or usual_paper(),
+                               store.setting("company"))
+        else:
+            f = io.BytesIO()
+            book(b, SPOKEN.get()).save(f)
+            made = f.getvalue()
+        return _download(made, f"line.{kind}", kind)
+
     @app.get("/videos/{id_}/repeats")
     def repeats(id_: int, job: str, blind: bool = False, round: int = 1):
         """blind hides everything that a model guessed. The labelling page always asks for that."""
@@ -421,7 +564,7 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
             out.append({"id": n, "start": r.start, "end": r.end, "kind": r.kind,
                         "reason": row["reason"], "split": row["split"], "source": row["source"],
                         "approved": bool(row["approved"]), "asks": row["asks"],
-                        "note": row["note"],
+                        "note": row["note"], "setup": bool(row["setup"]), "pauses": r.pauses,
                         "edges": [{k: e[k] for k in ("id", "step", "seconds", "doubt", "source")}
                                   for e in row["edges"]]})
         return out
@@ -451,7 +594,14 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
     def review(id_: int, b: Review):
         store.review(id_, approved=None if b.approved is None else int(b.approved), kind=b.kind,
                      reason=b.reason, note=b.note, who=b.who)
+        if b.setup is not None:
+            store.set_setup(id_, b.setup, b.who)
         return store.repeat_row(id_)
+
+    @app.put("/repeats/{id_}/pauses")
+    def pauses(id_: int, b: Paused):
+        store.set_pauses(id_, b.pauses, b.who)
+        return {"pauses": b.pauses}
 
     @app.delete("/repeats/{id_}")
     def remove(id_: int, who: str = ""):
@@ -519,18 +669,45 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
     def sheet(job: str):
         f = io.BytesIO()
         work.workbook(job, SPOKEN.get()).save(f)
-        store.note("export", job, None, new={"file": f"{job}.xlsx"})
-        return Response(f.getvalue(), media_type="application/vnd.openxmlformats-officedocument."
-                        "spreadsheetml.sheet",
-                        headers={"content-disposition": f'attachment; filename="{job}.xlsx"'})
+        return _gone_out(job, f.getvalue(), "xlsx")
+
+    @app.get("/jobs/{job}/form.xlsx")
+    def form(job: str):
+        """The Excel form of the firm, filled with the times of this job."""
+        file = work.root / "settings" / "form.xlsx"
+        if not file.exists():
+            raise KeyError(say("there is no form of your own yet. Bring one in under Settings"))
+        f = io.BytesIO()
+        work.fill_form(job, file).save(f)
+        return _gone_out(job, f.getvalue(), "xlsx")
+
+    @app.get("/jobs/{job}/times.{kind}")
+    def data(job: str, kind: Literal["csv", "json"]):
+        """For planning and ERP programs. docs/FILES.md describes both files."""
+        made = (work.as_csv(job) if kind == "csv"
+                else json.dumps(work.as_data(job), ensure_ascii=False, indent=1))
+        return _gone_out(job, made.encode("utf-8-sig" if kind == "csv" else "utf-8"), kind)
+
+    def _gone_out(job: str, made: bytes, kind: str):
+        name = work.file_name(job, kind)
+        store.note("export", job, None, new={"file": name, "mark": work.mark(job)})
+        return _download(made, name, kind)
 
     @app.get("/jobs/{job}/sheet.pdf")
     def pdf(job: str):
-        made = work.pdf(job, SPOKEN.get())
-        store.note("export", job, None, new={"file": f"{job}.pdf"})
-        return Response(made, media_type="application/pdf",
-                        headers={"content-disposition": f'attachment; filename="{job}.pdf"',
-                                 "cache-control": "no-store"})
+        return _gone_out(job, work.pdf(job, SPOKEN.get()), "pdf")
+
+    @app.get("/jobs/{job}/sheet.html")
+    def readable(job: str):
+        """The same sheet for a screen reader."""
+        return _gone_out(job, work.readable(job, SPOKEN.get()).encode(), "html")
+
+    @app.get("/jobs/{job}/preview.pdf")
+    def preview(job: str):
+        """To look at before the approval. It opens inside the page and saves no file."""
+        return Response(work.pdf(job, SPOKEN.get()), media_type="application/pdf", headers={
+            "content-disposition": "inline", **NO_STORE,
+            "content-security-policy": "default-src 'self'; frame-ancestors 'self'"})
 
     @app.get("/")
     def page():

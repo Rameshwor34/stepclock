@@ -1055,15 +1055,6 @@
   "Colours {0}": "Farben {0}",
   "Send a video to Stepclock": "Video an Stepclock senden",
   "Film only people who agreed to it. The video goes straight to the laptop over this Wi-Fi and to nobody else.": "Filmen Sie nur Personen, die zugestimmt haben. Das Video geht über dieses WLAN direkt an den Laptop und an niemanden sonst.",
-  "Film now, or choose a video {0}": "Jetzt filmen oder ein Video wählen {0}",
-  "The spread between the repeats, more where slow ones come in runs, the constant error of the program in the exam, and how well the exam knows that error. Not in it: other people, another camera, another day, your rating, and the person who made the labels. The range for any worker counts each person once, so it needs several people": "Die Streuung zwischen den Zyklen, größer wenn langsame Zyklen gehäuft auftreten, den konstanten Fehler des Programms in der Prüfung und wie genau die Prüfung diesen Fehler kennt. Nicht enthalten: andere Personen, eine andere Kamera, ein anderer Tag, Ihr Leistungsgrad und die Person, die markiert hat. Der Bereich für jede Arbeitskraft zählt jede Person einmal, darum braucht er mehrere Personen",
-  "Try others in the blue cells. They stay in this file. Amber means too few repeats for a mean within 5%.": "Probieren Sie in den blauen Zellen andere Werte aus. Sie bleiben in dieser Datei. Gelb bedeutet: zu wenige Zyklen für einen Mittelwert auf 5 % genau.",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if your rating is right. It is wider when slow repeats come in runs, which \"Like the one before\" shows, from 0 to {most:.1f}.": "Genauigkeit: Die wahre Vorgabezeit der gefilmten Personen liegt mit 95 % Sicherheit in diesem Bereich, wenn Ihr Leistungsgrad stimmt. Der Bereich ist größer, wenn langsame Zyklen gehäuft auftreten. Das zeigt „Ähnlich wie der Zyklus davor“, von 0 bis {most:.1f}.",
-  "Amber means too few repeats to estimate the mean within 5% at 95% confidence. A dash means unavailable.": "Gelb bedeutet: zu wenige Zyklen, um den Mittelwert mit 95 % Sicherheit auf 5 % genau zu schätzen. Ein Strich bedeutet: nicht verfügbar.",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if the rating is right.": "Genauigkeit: Die wahre Vorgabezeit der gefilmten Personen liegt mit 95 % Sicherheit in diesem Bereich, wenn der Leistungsgrad stimmt.",
-  "{job}: how many people do this job side by side? Write 1 or more": "{job}: Wie viele Personen führen diese Tätigkeit nebeneinander aus? Schreiben Sie 1 oder mehr",
-  "{what}it is done by hand or machine": "{what}bei by steht entweder hand oder machine",
-  "{what}a machine sets the pace here, so the rating stays 1.00": "{what}hier gibt eine Maschine das Tempo vor, der Leistungsgrad bleibt also 1.00",
-  "pieces must be a whole number: how many one repeat finishes": "pieces muss eine ganze Zahl sein: wie viele Stück ein Zyklus fertigstellt"
+  "Film now, or choose a video {0}": "Jetzt filmen oder ein Video wählen {0}"
  }
 }

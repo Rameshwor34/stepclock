@@ -1055,15 +1055,6 @@
   "Colours {0}": "Renkler {0}",
   "Send a video to Stepclock": "Stepclock'a video gönder",
   "Film only people who agreed to it. The video goes straight to the laptop over this Wi-Fi and to nobody else.": "Yalnızca kabul etmiş kişileri filme alın. Video bu Wi-Fi üzerinden doğrudan dizüstü bilgisayara gider, başka kimseye gitmez.",
-  "Film now, or choose a video {0}": "Şimdi film çekin ya da bir video seçin {0}",
-  "The spread between the repeats, more where slow ones come in runs, the constant error of the program in the exam, and how well the exam knows that error. Not in it: other people, another camera, another day, your rating, and the person who made the labels. The range for any worker counts each person once, so it needs several people": "Çevrimler arasındaki dağılım (yavaş çevrimler art arda gelirse daha büyük), programın sınavdaki sabit hatası ve sınavın bu hatayı ne kadar iyi bildiği. Dahil olmayanlar: başka kişiler, başka bir kamera, başka bir gün, sizin tempo değerlendirmeniz ve etiketleri koyan kişi. Herhangi bir çalışan için pay her kişiyi bir kez sayar, bu yüzden birkaç kişi gerekir",
-  "Try others in the blue cells. They stay in this file. Amber means too few repeats for a mean within 5%.": "Mavi hücrelerde başka değerler deneyin. Değerler bu dosyada kalır. Sarı, %5 hatayla bir ortalama için çevrimlerin çok az olduğunu gösterir.",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if your rating is right. It is wider when slow repeats come in runs, which \"Like the one before\" shows, from 0 to {most:.1f}.": "Pay: tempo değerlendirmeniz doğruysa, filme alınan kişilerin gerçek standart süresi %95 güvenle bu aralıktadır. Yavaş çevrimler art arda gelirse aralık genişler. Bunu 0 ile {most:.1f} arasında “Bir önceki çevrime benzerlik” gösterir.",
-  "Amber means too few repeats to estimate the mean within 5% at 95% confidence. A dash means unavailable.": "Sarı, ortalamayı %95 güvenle %5 hata içinde tahmin etmek için çevrimlerin çok az olduğunu gösterir. Çizgi, değerin bulunmadığı anlamına gelir.",
-  "Within: the true standard time of the people filmed lies in this range with 95% confidence, if the rating is right.": "Pay: tempo doğruysa, filme alınan kişilerin gerçek standart süresi %95 güvenle bu aralıktadır.",
-  "{job}: how many people do this job side by side? Write 1 or more": "{job}: bu işi yan yana kaç kişi yapıyor? 1 ya da daha fazlasını yazın",
-  "{what}it is done by hand or machine": "{what}by için hand ya da machine yazılır",
-  "{what}a machine sets the pace here, so the rating stays 1.00": "{what}burada hızı makine belirler, bu yüzden tempo 1.00 kalır",
-  "pieces must be a whole number: how many one repeat finishes": "pieces tam sayı olmalı: bir çevrimde biten parça sayısı"
+  "Film now, or choose a video {0}": "Şimdi film çekin ya da bir video seçin {0}"
  }
 }

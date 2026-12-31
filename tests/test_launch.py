@@ -4,6 +4,7 @@ import socket
 import threading
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -95,7 +96,9 @@ def test_another_program_on_this_port_is_not_mistaken_for_ours(port, capsys, tmp
     try:
         assert launch.running(port) is None
         args = ["app", "--data", str(tmp_path), "--encoder", "tiny", "--port", str(port)]
-        assert cli.main(args) == 2
+        # In a thread of its own, because the browser tests leave an event loop in this one.
+        with ThreadPoolExecutor(1) as one:
+            assert one.submit(cli.main, args).result(60) == 2
         assert "--port" in capsys.readouterr().err
     finally:
         other.shutdown()

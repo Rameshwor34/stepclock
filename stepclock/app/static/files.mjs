@@ -7,11 +7,26 @@ const STATE = { failed: t("failed"), working: t("working") };
 
 export async function loadVideos() {
   S.videos = await ask("/videos");
-  options($("video"), S.videos.map((v) => [v.id, [`${v.id}`, v.worker, v.added.slice(0, 10), minutes(v), STATE[v.state]].filter(Boolean).join(" · ")]));
-  [...$("video").options].forEach((o, i) => { o.title = S.videos[i].path; });
+  listVideos();
+  $("find-label").hidden = S.videos.length < 8 && S.jobs.length < 8;
   if (!S.videos.length) await firstStart();
   return S.videos;
 }
+
+/** The video that is open stays in the list, whatever somebody looks for. */
+function listVideos(words = "") {
+  const now = video(), fits = (v) => words.toLowerCase().split(/\s+/).every((w) =>
+    [v.id, v.worker, v.factory, v.added.slice(0, 10), v.path, ...Object.values(v.facts ?? {})].join(" ").toLowerCase().includes(w));
+  const shown = S.videos.filter((v) => !words || String(v.id) === now || fits(v));
+  options($("video"), shown.map((v) => [v.id, [`${v.id}`, v.worker, v.added.slice(0, 10), minutes(v), STATE[v.state]].filter(Boolean).join(" · ")]));
+  [...$("video").options].forEach((o, i) => { o.title = shown[i].path; });
+}
+$("find").oninput = () => {
+  const words = $("find").value.trim();
+  listVideos(words);
+  const jobs = S.jobs.filter((j) => j.job === S.job?.job || !words || j.job.replaceAll("_", " ").includes(words.toLowerCase()));
+  options($("job"), jobs.map((j) => [j.job, j.job.replaceAll("_", " ")]));
+};
 
 async function firstStart() {
   const missing = (await ask("/computer")).filter((r) => !r.ok && (GET[r.id] || r.id === "ffmpeg"));
@@ -25,11 +40,13 @@ async function firstStart() {
 
 // ---- what the study says about this video ----
 const ABOUT = ["consent", "factory", "worker", "camera", "delete_after"];
+const CONDITIONS = ["day", "shift", "tool", "light", "batch", "experience"];
 export function drawAbout() {
   const v = film(), form = $("about-form");
   $("about").hidden = !v;
   if (!v) return;
   for (const name of ABOUT) form.elements[name].value = v[name] ?? "";
+  for (const name of CONDITIONS) form.elements[name].value = v.facts[name] ?? "";
   const holes = v.facts.gaps?.length ?? 0;
   $("about-facts").textContent = [v.facts.called ?? "", v.path, minutes(v), t("{n} pictures a second", { n: num(v.fps ?? 0, 1) }),
     v.facts.width ? `${v.facts.width} × ${v.facts.height}` : "",
@@ -40,6 +57,7 @@ $("about-form").onsubmit = safely(async (e) => {
   e.preventDefault();
   const v = film(), given = Object.fromEntries(new FormData(e.target)), id = v.id;
   const body = Object.fromEntries(ABOUT.filter((k) => given[k].trim() !== (v[k] ?? "")).map((k) => [k, given[k]]));
+  if (CONDITIONS.some((k) => given[k].trim() !== (v.facts[k] ?? ""))) body.facts = Object.fromEntries(CONDITIONS.map((k) => [k, given[k].trim()]));
   if (!Object.keys(body).length) return say(t("Nothing was changed."));
   await ask(`/videos/${id}`, "PATCH", { ...body, who: who() });
   await loadVideos();
