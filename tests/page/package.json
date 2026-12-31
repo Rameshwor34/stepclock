@@ -3,6 +3,13 @@
   "private": true,
   "description": "Only for the tests. The program itself needs no Node and no packages.",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "devDependencies": { "jsdom": "31.3.0" }
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "axe-core": "4.14.1",
+    "eslint": "10.17.0",
+    "jsdom": "31.3.0"
+  }
 }

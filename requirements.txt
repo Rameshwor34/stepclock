@@ -18,6 +18,8 @@ pytest-cov==7.1.0
 mypy==2.5.0
 types-PyYAML==6.0.12.20261223
 httpx==0.29.0
+truststore==0.10.5
+hypothesis==6.179.0
 cryptography==51.0.1
 ruff==0.17.8
 pywebview==6.2.1 ; sys_platform == 'win32'

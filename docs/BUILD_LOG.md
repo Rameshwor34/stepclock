@@ -825,3 +825,33 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Why.** `may_skp` was ignored silently, and an optional step became a required one. The standard time was then wrong without a sign.
 
 **How it works.** The rules sit in `new()`, which the page and the YAML file both use. A sheet that is already in a study is read by the older `parse()`, because a new rule must never lock somebody out of last year's work.
+
+## 76. An installer for a firm
+
+**What.** The first start is a Python program now, not a PowerShell script. A complete package brings Python and all wheels along. The folder can be chosen, a silent installation is written down, and uninstalling asks about the studies.
+
+**Why.** Many firms forbid PowerShell scripts, close the internet or look into the traffic. A buyer there would have seen a red line and nothing else. And videos of workers stayed on a laptop that somebody passed on.
+
+**How it works.** `uv.exe` gets a Python, and that Python runs `first_start.py`. It can be tested on any system with programs that only write down what they were asked. The large package is cut into parts, because GitHub allows 2 GB for one file. GitHub installs it with a proxy that leads nowhere, so a hidden download fails the test.
+
+**Limits.** No real firm network has seen it yet, and there is no paid certificate, so Windows warns.
+
+## 77. Every file has a checksum
+
+**What.** `requirements.lock` holds a checksum for each file of each package. The Docker image, uv and the actions are fixed in the same way, and a release carries a signed record of its origin.
+
+**Why.** A version number says which file you want. It does not say that you got it.
+
+**How it works.** `scripts/lock.py` writes the list with uv. `--no-deps` keeps pip from adding anything that is not on it, and a test follows the needs of every package to see that nothing is missing. PyTorch keeps its files on its own address, so its checksums are written on a computer that may reach it.
+
+**Word to know: supply chain.** Everybody whose work ends up in yours. An attack on one of them is an attack on you.
+
+## 78. Tests that look for what nobody thought of
+
+**What.** Hypothesis makes up step sheets, repeats and broken transfers. axe looks at the page for faults that shut out people with a screen reader. A study with 2,000 repeats has to answer in time. `scripts/mutate.py` puts mistakes into the program and counts how many the tests notice.
+
+**Why.** All tests so far came from faults that somebody had already found.
+
+**How it works.** axe found a table that nobody could move with the keyboard, on its first run. The mutation test changes one sign or number at a time in the modules that make the times. Coverage says that a line ran. Only this says that a wrong line would be seen.
+
+**Word to know: mutation test.** A test of the tests.

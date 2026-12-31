@@ -82,8 +82,13 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - On Windows, the program warns when the disk with the study is not encrypted.
 - Ten common errors come with their cause and what to do next. `data/logs/diary.txt` keeps what happened, without names or paths.
 - `stepclock list` shows jobs, videos and runs. `--json` gives the lists to other programs, `--version` says which build it is, and `--in de` answers in another language.
+- An installer that needs no PowerShell, takes the proxy and the certificates of Windows, lets you choose the folder, and can run silently. A second one brings everything along for computers without internet. See [docs/WINDOWS.md](docs/WINDOWS.md#in-a-firm).
+- Uninstalling asks whether the studies should go too.
+- Every package is checked against a checksum before it is installed. A release comes with checksums, the list of parts and a signed record of its origin.
+- One command installs Stepclock on a Mac or on Linux.
 
 ### Changed
+- Stepclock runs with Python 3.12, 3.13 and 3.14, and says so if another one tries.
 - A step sheet with an unknown word such as `may_skp` is refused, with the word it may have meant. So are two steps with the same name, names that Windows keeps for itself, very long names, and an optional last step. Sheets that are saved already stay as they are.
 - A command that is started in another folder uses the last study and says so. It no longer begins an empty one.
 - `stepclock --help` lists the commands in three groups, and each shows only the options that change something.
@@ -97,6 +102,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ### Repaired
 - Initials such as `=1+1` could become a formula in the Excel file of a line. All typed text is now kept as text, also when it begins with `+`, `-` or `@`.
 - ffmpeg could wait for ever on a damaged file, and an error did not say which file or why.
+- Tables that are wider than the screen can be moved with the keyboard.
+- Downloads work behind a firewall that looks into the traffic, if Windows trusts its certificate.
 - "1 repeats" is now "1 repeat", also in German and Spanish.
 - Parts of features that no video needs any more are deleted at the start, and a study is closed properly, so that Windows can move its files.
 - A video whose name has letters such as বাক্স could not be brought in on Windows.

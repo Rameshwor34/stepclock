@@ -1,9 +1,11 @@
 """Get a large file over a connection that drops. It goes on where it stopped."""
 import os
+import ssl
 import time
 from pathlib import Path
 
 import httpx
+import truststore
 
 from ..words import say
 from .probe import fingerprint
@@ -12,7 +14,10 @@ AGAIN = {408, 425, 429, 500, 502, 503, 504}     # the server says: try later
 
 
 def client() -> httpx.Client:
-    return httpx.Client(timeout=60, follow_redirects=True)
+    """With the certificates of the computer. A firm that looks into its traffic puts its own
+    certificate there, and the list that comes with Python packages does not know it."""
+    return httpx.Client(timeout=60, follow_redirects=True,
+                        verify=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
 
 
 def fetch(web, url, out, tell=lambda done, total: None, tries=8) -> list:

@@ -27,11 +27,11 @@ A browser test exercises Review on a temporary local study. First-time usability
 
 ## Try it without a graphics card
 
-You need Python 3.12 or 3.13 and ffmpeg.
+You need Python 3.12, 3.13 or 3.14 and ffmpeg.
 
 ```
-pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt -c constraints.txt
+pip install --no-deps torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+pip install --no-deps --require-hashes -r requirements.lock
 pip install --no-deps -e .
 stepclock demo
 stepclock app --data data-demo --encoder tiny

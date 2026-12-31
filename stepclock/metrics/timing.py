@@ -37,19 +37,15 @@ def _t(times, level=.95) -> float:
     return t_for(len(times) - 1, level)
 
 
-def precision(times) -> float:
-    """How far the mean may be off, as a share of it, at 95% confidence."""
-    return float(_t(times) * np.std(times, ddof=1) / np.sqrt(len(times)) / np.mean(times))
+def precision(times, level=.95) -> float:
+    """How far the mean may be off, as a share of it."""
+    return float(_t(times, level) * np.std(times, ddof=1) / np.sqrt(len(times)) / np.mean(times))
 
 
 def cycles_needed(times, within=.05, level=.95) -> int:
     """Repeats you need for a mean that is within 5% at 95% confidence."""
     share = np.std(times, ddof=1) / np.mean(times)
     return int(np.ceil(round(float((_t(times, level) * share / within) ** 2), 6)))
-
-
-def standard_time(observed: float, rating=1.0, allowance=.12) -> float:
-    return observed * rating * (1 + allowance)
 
 
 def like_before(times, videos=None) -> float:
@@ -148,7 +144,7 @@ def summary(times, within=.05, level=.95) -> dict:
     many = len(x) > 1
     return {"n": len(x), "mean": float(x.mean()), "median": float(np.median(x)),
             "spread_pct": float(100 * x.std(ddof=1) / x.mean()) if many else None,
-            "within_pct": 100 * precision(x) if many else None,
+            "within_pct": 100 * precision(x, level) if many else None,
             "needed": cycles_needed(x, within, level) if many else None}
 
 

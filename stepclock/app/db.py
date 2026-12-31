@@ -8,7 +8,7 @@ import json
 import os
 import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -111,6 +111,10 @@ class Store:
 
     def close(self):
         with self.lock:
+            self.db.close()
+
+    def __del__(self):                  # a store that nobody closed lets go of its file too
+        with suppress(AttributeError, sqlite3.Error):
             self.db.close()
 
     @contextmanager

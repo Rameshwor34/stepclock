@@ -1,0 +1,23 @@
+# Asks for newer packages in pull requests. The tests decide, and nothing merges by itself.
+# requirements.lock belongs to requirements.txt: run python scripts/lock.py in such a pull request.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 3
+    groups:
+      packages: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - dependency-name: torch        # has to fit the video model and the drivers, so by hand
+  - package-ecosystem: npm
+    directory: /tests/page
+    schedule: { interval: monthly }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }

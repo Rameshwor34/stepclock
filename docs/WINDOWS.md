@@ -1,5 +1,7 @@
 # Set up on a Windows laptop
 
+Two ways lead to the program. The **installer** is for people who use it: see [In a firm](#in-a-firm) for proxies, computers without internet and silent installation. The **script** below is for people who work on the code. For [Mac and Linux](#mac-and-linux), see the end.
+
 For a laptop with an NVIDIA card. You need about 15 GB of free disk to start, and 100 GB to work comfortably. WSL and Docker are not needed.
 
 ## 1. What must be there
@@ -67,3 +69,50 @@ The full data set, Egocentric-10K, asks you to log in and accept its conditions.
 - **"running scripts is disabled":** start the script with the full line from step 2.
 - **Weights refuse to load:** delete `weights\vitl.small.pt` and `weights\vitl.pt`, then run step 3 again.
 - **A long run at night:** plug the laptop in and set Windows to never sleep. Finished parts are kept, so after a stop you run `stepclock features` again.
+
+## In a firm
+
+**What the installer does.** It needs no administrator. The program goes to `%LOCALAPPDATA%\Programs\Stepclock`, and the private Python, the packages and the studies into a folder that you choose. The first start gets about 3 GB with a graphics card and about 1 GB without. No PowerShell runs, only `start.cmd`, `uv.exe` and Python.
+
+**Check the file first.** Each release comes with `SHA256SUMS.txt`. `Get-FileHash Stepclock-0.2.0-setup.exe` has to print the same number. `THIRD_PARTY.txt` and `stepclock.cdx.json` list what is inside.
+
+**A proxy.** The first start takes the proxy of Windows, and `HTTPS_PROXY` if you set one. It trusts the certificates that Windows trusts, so a network that looks into its traffic works once your own certificate is in Windows. These addresses have to be reachable:
+
+| Address | For |
+|---|---|
+| `github.com`, `release-assets.githubusercontent.com`, `releases.astral.sh` | the private Python, and the code of the video model |
+| `pypi.org`, `files.pythonhosted.org` | the packages, each with a checksum |
+| `download.pytorch.org` | PyTorch |
+| `dl.fbaipublicfiles.com` or `huggingface.co` | the trained video model, if you order it |
+
+**Without internet.** The files `Stepclock-0.2.0-offline-setup*` bring Python and every package along. Keep all parts in one folder and start the `.exe`. Put a zip of ffmpeg for Windows, for example `ffmpeg-release-essentials.zip` from gyan.dev, next to it, and it is set up too. The trained video model is a file as well: put `vitl.small.pt` from a computer that has it into the folder `weights` of the studies.
+
+**On many computers.** Run this for each user, because everything belongs to the user:
+
+```
+Stepclock-0.2.0-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /HOME="D:\Stepclock" /PREPARE
+```
+
+| Option | Does |
+|---|---|
+| `/HOME="D:\Stepclock"` | the folder for the packages and the studies |
+| `/PREPARE` | gets everything ready now, and not at the first start. Nothing is asked. ffmpeg has to be there already or lie beside the installer |
+| `/TASKS=desktop` | an icon on the desktop |
+| `/LOG="install.log"` | writes down what happened |
+
+`unins000.exe /VERYSILENT` in the folder of the program removes it and keeps the studies. With `/DELETESTUDIES` the videos, labels and times go too. When a person uninstalls it, Windows asks about them, and No is the usual answer.
+
+**ARM.** The installer also starts on Windows laptops with an ARM chip, through the emulation of Windows. A weekly check on GitHub tries that. Nobody has used it for real work yet, and there is no graphics card for the video model.
+
+Nobody has tried the installer in a real firm network yet. If something stops it, please [tell us](https://github.com/Rameshwor34/stepclock/issues) what the black window said.
+
+## Mac and Linux
+
+There is no installer. With [uv](https://docs.astral.sh/uv) one command sets up a private copy:
+
+```
+uv tool install --python 3.13 git+https://github.com/Rameshwor34/stepclock
+stepclock demo
+```
+
+ffmpeg comes from `brew install ffmpeg` or `sudo apt install ffmpeg`. Everything runs in the browser there: `stepclock app --open`. Mac needs version 15 or newer. GitHub runs the tests on a Mac with an Apple chip. Nobody has timed a real job on one yet.

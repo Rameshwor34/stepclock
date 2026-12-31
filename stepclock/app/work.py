@@ -23,6 +23,7 @@ from ..features.extract import encoder, extract_video, made_with
 from ..ingest import blur
 from ..ingest.cut import make_proxy, only_pictures
 from ..ingest.probe import frame_times, holes, probe
+from ..ingest.program import version as ffmpeg_version
 from ..metrics.edges import match
 from ..ready import NEED, needs
 from ..repeats import PAUSE, Repeat, to_path
@@ -374,7 +375,8 @@ class Work(Sheets):
         try:
             self.viewing_copy(full, copy)
             facts = {**(facts or {}), "width": p.width, "height": p.height,
-                     "gaps": holes(frame_times(copy)), "blur": blur.made_by(full)}
+                     "gaps": holes(frame_times(copy)), "blur": blur.made_by(full),
+                     "ffmpeg": ffmpeg_version()}
             called = self.origins().get(full.name, {}).get("name")
             if called and called != full.name:
                 facts["called"] = called

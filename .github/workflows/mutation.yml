@@ -1,0 +1,22 @@
+name: mutation
+# Coverage says that a line ran. This says whether a wrong line would be noticed. Once a month.
+on:
+  schedule:
+    - cron: "11 1 3 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mistakes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: pip install --no-deps torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install --no-deps --require-hashes -r requirements.lock && pip install --no-deps -e .
+      # The number of the month as the seed, so that each month looks at other lines.
+      - run: python scripts/mutate.py --many 120 --seed "$(date +%Y%m)" --least 0.7

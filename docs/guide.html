@@ -61,11 +61,11 @@
   <main id="main"><article>
     <section id="demo">
       <h2>Run the demo</h2>
-      <p>You need Python 3.12 or 3.13, git and ffmpeg. The demo draws a video of a block that is moved, lifted and painted 40 times, so the true times are known. Then it runs every part of the program on it.</p>
+      <p>You need Python 3.12, 3.13 or 3.14, git and ffmpeg. The demo draws a video of a block that is moved, lifted and painted 40 times, so the true times are known. Then it runs every part of the program on it.</p>
       <div class="code"><pre tabindex="0"><code>git clone https://github.com/Rameshwor34/stepclock
 cd stepclock
-pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt -c constraints.txt
+pip install --no-deps torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+pip install --no-deps --require-hashes -r requirements.lock
 pip install --no-deps -e .
 stepclock demo
 stepclock app --data data-demo --encoder tiny</code></pre></div>

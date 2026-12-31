@@ -287,7 +287,7 @@ export function drawReport(text) {
       const rows = [];
       while (lines[i]?.trim().startsWith("|")) rows.push(lines[i++]);
       i--;
-      const box = make("div", undefined, { className: "scroll" }), one = make("table");
+      const box = make("div", undefined, { className: "scroll", tabIndex: 0, role: "region", ariaLabel: t("Table") }), one = make("table");
       table(one, cells(rows[0]), rows.slice(2).map((r) => row(cells(r))));
       box.append(one);
       out.push(box);

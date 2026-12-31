@@ -9,9 +9,11 @@ from stepclock.metrics.timing import (
     cycles_needed,
     like_before,
     precision,
-    standard_time,
     summary,
+    t_for,
     time_error,
+    trend,
+    unusual,
 )
 
 
@@ -35,9 +37,53 @@ def test_a_few_repeats_do_not_promise_that_a_few_are_enough():
     assert np.mean([cycles_needed(x) < truly for x in drawn]) < .25
 
 
-def test_standard_time_by_hand():
-    # 20 s observed, worked at 110%, 12% allowance: 20 x 1.1 x 1.12
-    assert standard_time(20, rating=1.1, allowance=.12) == pytest.approx(24.64)
+def test_students_t_is_the_one_of_the_printed_tables():
+    """The tables name the share on both sides: 90% here is the column 0.05."""
+    for df, level, t in [(1, .9, 6.314), (1, .99, 63.657), (2, .9, 2.920), (3, .99, 5.841),
+                         (4, .8, 1.533), (5, .99, 4.032), (10, .9, 1.812), (30, .99, 2.750),
+                         (2, .99, 9.925), (9, .8, 1.383)]:
+        assert t_for(df, level) == pytest.approx(t, abs=6e-4), (df, level)
+        assert t_for(df, level + 1e-12) == pytest.approx(t, abs=6e-4)
+    assert t_for(9) == pytest.approx(2.262, abs=6e-4) == t_for(9, .95 + 1e-9)
+
+
+def test_the_summary_follows_the_wish_for_exactness():
+    x = [9., 10, 11, 10, 10]                    # spread 0.7071, so 7.07% of the mean
+    s, loose = summary(x), summary(x, within=.1, level=.9)
+    assert s["spread_pct"] == pytest.approx(7.0711, abs=1e-3)
+    assert s["within_pct"] == pytest.approx(2.7764 * 7.0711 / 5**.5, abs=1e-3)
+    assert s["needed"] == math.ceil((2.7764 * .070711 / .05) ** 2) == 16
+    assert loose["within_pct"] == pytest.approx(2.1318 * 7.0711 / 5**.5, abs=1e-3)
+    assert loose["needed"] == math.ceil((2.1318 * .070711 / .1) ** 2) == 3
+
+
+def test_an_unusual_time_lies_three_and_a_half_spreads_away():
+    """0.6745 times the distance from the median, over the median distance."""
+    usual = [9., 9, 10, 11, 11]                 # median 10, median distance 1
+    edge = 10 + 3.5 / .6745
+    assert unusual([*usual, edge - .01, 10 - .01]) == []
+    assert unusual([*usual, edge + .2, 10 - .01]) == [5]
+    assert unusual([10., 10, 10, 10, 11.1]) == [4]          # all alike: 2% of the median counts
+    assert unusual([10., 10, 10, 10, 11.0]) == []
+    assert unusual([1., 1, 1, 50]) == []                    # four say nothing
+
+
+def test_the_trend_by_hand():
+    """A straight line through known points. The change is the slope times the length."""
+    x = np.arange(9) * 10.
+    noise = np.array([.1, -.1, .1, -.1, 0, .1, -.1, .1, -.1])
+    y = 5 + .02 * x + noise
+    slope = np.polyfit(x, y, 1)[0]
+    left = y - np.polyval(np.polyfit(x, y, 1), x)
+    unsure = 2.3646 * math.sqrt((left**2).sum() / 7 / ((x - x.mean()) ** 2).sum())
+    found = trend(list(x), list(y), [1] * 9)
+    assert found["change"] == pytest.approx(slope * 80)
+    assert found["range"] == pytest.approx(unsure * 80, rel=1e-4) and found["certain"]
+    two = trend([*x, *x], [*y, *(y + 30)], [1] * 9 + [2] * 9)
+    assert two["change"] == pytest.approx(slope * 80)       # another person is not a trend
+    assert trend(list(x[:7]), list(y[:7]), [1] * 7) is None         # five degrees are too few
+    assert trend(list(x[:8]), list(y[:8]), [1] * 8) is not None
+    assert trend([5.] * 9, list(y), [1] * 9) is None
 
 
 def test_one_dropped_item_moves_the_mean_but_not_the_median():

@@ -22,6 +22,16 @@ def test_an_error_names_the_file_and_the_reason(tmp_path):
         cut.clip(src, tmp_path / "c.mp4", 1)
 
 
+def test_a_video_remembers_which_ffmpeg_read_it(tmp_path):
+    from stepclock.app.work import Work
+    from stepclock.demo import draw
+    work = Work(tmp_path / "study", encoder="tiny")
+    draw(work.raw / "a.mp4", repeats=1)
+    v = work.add("raw/a.mp4", consent="C", camera="fixed", factory="f", worker="w1")
+    assert work.store.video(v)["facts"]["ffmpeg"] == program.version() != "?"
+    work.close()
+
+
 @pytest.fixture
 def hanging(tmp_path, monkeypatch):
     """A program in the place of ffmpeg that opens its pipes and then does nothing."""

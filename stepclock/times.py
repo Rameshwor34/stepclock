@@ -19,7 +19,7 @@ from .metrics.timing import (
     uneven,
     unusual,
 )
-from .practice import PACED, UNITS, Practice, outputs
+from .practice import PACED, Practice, outputs
 from .repeats import Repeat
 from .sheet import JobSheet
 
@@ -329,11 +329,6 @@ def compare(one: Study, two: Study) -> dict:
         whole |= {"difference": whole["after"] - whole["before"], "range": None}
     sure = whole["range"] is not None and abs(whole["difference"]) > whole["range"]
     return {"steps": rows, "whole": whole, "certain": sure}
-
-
-def in_unit(seconds: float, unit: str) -> float:
-    return seconds / UNITS[unit]
-
 
 
 def counts(all_: list[Case]) -> Counter:

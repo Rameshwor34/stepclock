@@ -1,13 +1,24 @@
 @echo off
 rem Starts Stepclock. This window is only here to get everything ready, then it closes.
 title Stepclock
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0first_start.ps1"
+chcp 65001 >nul
+setlocal
+rem The installer writes home.txt when somebody chose another folder for the studies.
+set "STEPCLOCK_HOME=%LOCALAPPDATA%\Stepclock"
+if exist "%~dp0home.txt" set /p STEPCLOCK_HOME=<"%~dp0home.txt"
+rem Everything stays in one folder, so that nothing is left behind elsewhere.
+set "UV_PYTHON_INSTALL_DIR=%STEPCLOCK_HOME%\python"
+set "UV_CACHE_DIR=%STEPCLOCK_HOME%\cache"
+set "UV_SYSTEM_CERTS=true"
+rem The package for computers without internet brings Python and all wheels along.
+if exist "%~dp0wheels" (
+  set "UV_PYTHON_INSTALL_DIR=%~dp0python"
+  set "UV_OFFLINE=1"
+)
+"%~dp0uv.exe" run --quiet --no-project --no-config --python 3.13 --managed-python "%~dp0first_start.py" %*
 if errorlevel 1 (
-  pause
+  echo.
+  echo Stepclock could not get ready. The reason stands above.
+  echo %* | find "--quiet" >nul || pause
   exit /b 1
 )
-rem A program that was installed a moment ago is on the path of new windows only.
-where ffmpeg >nul 2>nul || for /f "usebackq delims=" %%p in (`powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"`) do set "PATH=%%p;%PATH%"
-cd /d "%LOCALAPPDATA%\Stepclock"
-set "TORCH_HOME=%LOCALAPPDATA%\Stepclock\model-code"
-start "" env\Scripts\pythonw.exe -m stepclock.app.desktop

@@ -3,6 +3,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "41 2 * * 0"
 permissions:
   contents: read
 concurrency:
@@ -12,12 +14,16 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]       # what pyproject.toml allows
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
       - uses: actions/setup-python@v6
-        with: { python-version: "3.13", cache: pip }
+        with: { python-version: "${{ matrix.python }}", cache: pip }
       - name: Install ffmpeg and LibreOffice
         # The package server hung for ten minutes once. Give up after four and ask again.
         run: |
@@ -26,20 +32,38 @@ jobs:
             sleep 10
           done
           exit 1
-      - run: pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -r requirements.txt -c constraints.txt && pip install --no-deps -e .
+      - run: pip install --no-deps torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install --no-deps --require-hashes -r requirements.lock && pip install --no-deps -e .
       - name: Style and common security mistakes
         run: ruff check .
       - name: Types
         run: mypy
       - name: A real browser for the tests of the page
         run: pip install playwright==1.66.1 && playwright install --with-deps chromium
+      - name: What the tests of the page need
+        run: npm ci --prefix tests/page --no-audit --no-fund
+      - name: Slips in the scripts of the page
+        run: node tests/page/node_modules/eslint/bin/eslint.js .
       - name: Tests, with the share of the code that they run
         run: pytest -q --cov --cov-report=term --cov-fail-under=85
       - name: Logic of the page
         run: |
-          npm ci --prefix tests/page --no-audit --no-fund
           node --test tests/test_labels.mjs tests/test_sender.mjs tests/page/*.test.mjs
+  mac:
+    # Chips by Apple. The graphics part of the chip is not used here.
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip }
+      - run: brew install ffmpeg
+      - run: pip install --no-deps torch==2.16.0 torchvision==0.29.2
+      - run: pip install --no-deps --require-hashes -r requirements.lock && pip install --no-deps -e .
+      - run: pytest -q
+      - name: The way a person starts it
+        run: stepclock demo && stepclock list --data data-demo
   windows:
     # The same script that sets up a laptop, without the graphics card.
     runs-on: windows-latest
@@ -76,7 +100,11 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: Stepclock-setup
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+            dist/stepclock.cdx.json
+            dist/THIRD_PARTY.txt
           retention-days: 14
           if-no-files-found: error
       - uses: actions/upload-artifact@v6     # how the window looked
@@ -86,6 +114,38 @@ jobs:
           path: dist/window.png
           retention-days: 14
           if-no-files-found: ignore
+  offline:
+    # The complete package, installed with every way to the internet closed. Once a week and before
+    # a release, because it is large.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - run: choco install ffmpeg -y --no-progress
+      - run: packaging\windows\build.ps1 -Offline cpu
+        shell: powershell
+      - run: packaging\windows\try_installer.ps1 -Offline
+        shell: powershell
+  arm:
+    # A Windows computer with an ARM chip runs the same installer through its emulation. Whether that
+    # is good enough is not known yet, so a failure here says something and stops nothing.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: windows-11-arm
+    continue-on-error: true
+    timeout-minutes: 60
+    needs: installer
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v6
+        with: { name: Stepclock-setup, path: dist }
+      - run: choco install ffmpeg -y --no-progress
+      - run: packaging\windows\try_installer.ps1
+        shell: powershell
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 20

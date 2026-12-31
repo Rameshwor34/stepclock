@@ -39,6 +39,37 @@ def approved(work):
     return sum(r["approved"] for r in work.store.rows(None, SHEET.job))
 
 
+AXE = Path("tests/page/node_modules/axe-core/axe.min.js")
+
+
+def faults(page) -> list[str]:
+    """What axe calls serious or critical, with the element that has it."""
+    if "axe" not in (page.evaluate("Object.keys(window).filter(k => k === 'axe')") or []):
+        page.evaluate(AXE.read_text(encoding="utf-8"))      # the page allows no script from outside
+    found = page.evaluate("axe.run(document, {resultTypes: ['violations']})")["violations"]
+    return [f"{v['id']}: {n['target']} {v['help']}" for v in found
+            if v["impact"] in ("serious", "critical") for n in v["nodes"]]
+
+
+@pytest.mark.skipif(not AXE.exists(), reason="npm ci --prefix tests/page gets axe")
+@pytest.mark.parametrize("colours", ["light", "dark"])
+def test_no_serious_fault_for_people_who_use_a_screen_reader(page, study, colours):
+    page.emulate_media(color_scheme=colours)
+    assert faults(page) == []
+    review(page)
+    assert faults(page) == []
+    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
+    page.wait_for_timeout(300)
+    assert faults(page) == []
+    page.click("#mode-results")
+    page.wait_for_timeout(300)
+    assert faults(page) == []
+    for id_ in ("help-dialog", "job-dialog"):
+        page.evaluate(f"document.getElementById('{id_}').showModal()")
+        assert faults(page) == [], id_
+        page.evaluate(f"document.getElementById('{id_}').close()")
+
+
 def test_the_key_does_not_stay_in_the_address(page):
     assert "key" not in page.url
 

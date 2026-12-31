@@ -116,7 +116,7 @@ function drawLine(b) {
     b.drafts.length ? t("Not approved: {jobs}.", { jobs: b.drafts.map(plain).join(", ") }) : ""].filter(Boolean).join(" ");
   const chart = lineChart(b.stations.map((s) => ({ ...s, name: name(s) })), b.takt, $("line-said").textContent);
   const fits = { yes: t("yes"), no: t("no"), "cannot say": t("cannot say") };
-  const one = make("table"), box = make("div", undefined, { className: "scroll" });
+  const one = make("table"), box = make("div", undefined, { className: "scroll", tabIndex: 0, role: "region", ariaLabel: t("Table") });
   table(one, [t("Station"), t("Seconds between pieces"), t("Load, %"), t("Fits the takt"), t("Steps")], b.stations.map((s, i) => {
     const steps = make("div", undefined, { className: "steps-here" });
     for (const x of s.steps) {

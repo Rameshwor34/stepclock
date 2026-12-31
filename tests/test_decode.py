@@ -6,7 +6,7 @@ import torch
 
 from stepclock import HZ
 from stepclock.repeats import Repeat, from_path, row, to_path
-from stepclock.steps.decode import edge_doubt, transitions, viterbi
+from stepclock.steps.decode import edge_moments, transitions, viterbi
 from stepclock.steps.model import StepModel, loss
 
 
@@ -37,7 +37,7 @@ def test_doubt_equals_the_spread_over_all_paths():
     q = weight / weight.sum()
     t = np.arange(7)
     want = np.sqrt((q * (t - (q * t).sum()) ** 2).sum()) / HZ
-    assert edge_doubt(logp, trans, [(1, 2, 3)])[0] == pytest.approx(want)
+    assert edge_moments(logp, trans, [(1, 2, 3)])[0][1] == pytest.approx(want)
 
 
 def test_a_blurry_edge_gets_more_doubt_than_a_sharp_one():
@@ -45,7 +45,7 @@ def test_a_blurry_edge_gets_more_doubt_than_a_sharp_one():
         p = 1 / (1 + np.exp(-(np.arange(60) - 30) / width))
         return np.log(np.c_[1 - p, p] + 1e-9)
     trans = np.log([[.9, .1], [1e-6, 1]])
-    sharp, blurry = (edge_doubt(ramp(w), trans, [(0, 1, 30)])[0] for w in (.3, 5))
+    sharp, blurry = (edge_moments(ramp(w), trans, [(0, 1, 30)])[0][1] for w in (.3, 5))
     assert blurry > 3 * sharp
 
 

@@ -41,7 +41,7 @@ export async function ask(path, method = "GET", body, pin) {
   } catch (e) {
     if (!e.pin) throw e;
     const typed = await secret(e.message);
-    if (typed === null) throw new Error(t("Nothing was done."));
+    if (typed === null) throw new Error(t("Nothing was done."), { cause: e });
     return ask(path, method, body, typed);
   }
 }

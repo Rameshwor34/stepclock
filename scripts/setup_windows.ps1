@@ -36,11 +36,13 @@ Step "2 of 6  PyTorch"
 $index = if ($Cpu) { "cpu" } else { $Cuda }
 & $python -m pip install --quiet --upgrade pip
 Check "Updating pip"
-& $python -m pip install torch==2.16.0 --index-url "https://download.pytorch.org/whl/$index"
+$lock = "torch-$index.lock"         # with checksums, if scripts\lock.py --torch wrote them
+if (Test-Path $lock) { & $python -m pip install --no-deps --require-hashes -r $lock --index-url "https://download.pytorch.org/whl/$index" }
+else { & $python -m pip install --no-deps torch==2.16.0 torchvision==0.29.2 --index-url "https://download.pytorch.org/whl/$index" }
 Check "Installing torch"
 
 Step "3 of 6  The other packages, and Stepclock itself"
-& $python -m pip install --quiet -r requirements.txt -c constraints.txt
+& $python -m pip install --quiet --no-deps --require-hashes -r requirements.lock
 Check "Installing the packages"
 & $python -m pip install --quiet --no-deps -e .
 Check "Installing Stepclock"

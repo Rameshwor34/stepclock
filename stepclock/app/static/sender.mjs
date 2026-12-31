@@ -21,7 +21,7 @@ export async function sendVideo(file, ask, tell = () => {}, { part = PART, tries
       try { return await talk(path, options); } catch (e) {
         if (e.refused) throw e;
         failed += 1;
-        if (failed >= tries) throw new Error(t("The laptop does not answer. Check that both are on the same Wi-Fi"));
+        if (failed >= tries) throw new Error(t("The laptop does not answer. Check that both are on the same Wi-Fi"), { cause: e });
         await wait(Math.min(500 * 2 ** failed, 10000));
       }
     }

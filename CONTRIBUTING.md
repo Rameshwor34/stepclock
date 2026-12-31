@@ -7,17 +7,20 @@ Code from others is not accepted at the moment. The project is under the [PolyFo
 ## How this repository works
 
 1. Every change comes with a test that failed before it.
-2. These six checks must pass. GitHub runs them on Linux, and the tests on Windows and in Docker too.
+2. These checks must pass. GitHub runs them on Linux with three versions of Python, and the tests on Windows, on a Mac and in Docker too. axe looks at the page for faults that shut out people with a screen reader, and a job once a month puts mistakes into the program to see whether the tests notice (`scripts/mutate.py`).
 
    ```
-   pip install -r requirements.txt -c constraints.txt
+   pip install --no-deps --require-hashes -r requirements.lock
    pip install --no-deps -e .
    ruff check .
    mypy
    pytest -q --cov --cov-fail-under=85
    npm ci --prefix tests/page
    node --test tests/test_labels.mjs tests/test_sender.mjs tests/page/*.test.mjs
+   node tests/page/node_modules/eslint/bin/eslint.js .
    ```
+
+   Every package comes with a checksum from `requirements.lock`. After a change in `requirements.txt` or `constraints.txt`, run `python scripts/lock.py`.
 
 3. Nobody changes a test limit, a factory split or an exam result to make a number look better. The limits of the exam are in `stepclock/exam.py` and in the [roadmap](docs/ROADMAP.md).
 4. Every step gets a short entry in the [build log](docs/BUILD_LOG.md), and every visible change a line in the [changelog](CHANGELOG.md).
@@ -33,4 +36,6 @@ A machine wrote the translations. If one is your first language and you know the
 
 ## Versions
 
-`stepclock/__init__.py` holds the version. The second number goes up when something new comes in or when a result would come out differently. The third goes up for repairs. A released version has a tag such as `v0.2.0`.
+`stepclock/__init__.py` holds the version. The second number goes up when something new comes in or when a result would come out differently. The third goes up for repairs. A released version has a tag such as `v0.2.0`, and any other build names its commit.
+
+To release: write the day into the changelog, commit, then `git tag v0.2.0` and `git push origin v0.2.0`. GitHub builds the installers, the checksums, the list of parts and a signed record of their origin, and keeps them as a draft. Look at the draft, install it once, and press **Publish release**.

@@ -1,0 +1,51 @@
+name: release
+# A tag such as v0.2.0 builds the installers, their checksums, the list of parts and a signed record
+# of where they come from. The release is a draft. The author looks at it and presses Publish.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write           # to make the draft
+      id-token: write           # these two sign the record of the origin
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - name: The tag, the version and the changelog have to agree
+        run: python scripts/release_notes.py "$env:GITHUB_REF_NAME" notes.md
+        shell: powershell
+      - run: choco install ffmpeg -y --no-progress
+      - run: packaging\windows\build.ps1 -Release
+        shell: powershell
+      - run: packaging\windows\try_installer.ps1
+        shell: powershell
+      - run: Remove-Item -Recurse -Force build
+        shell: powershell
+      - run: packaging\windows\build.ps1 -Release -Offline cpu
+        shell: powershell
+      - run: Remove-Item -Recurse -Force build
+        shell: powershell
+      - run: packaging\windows\build.ps1 -Release -Offline cu132
+        shell: powershell
+      - name: Checksums of every file
+        run: |
+          Remove-Item dist\window.png -ErrorAction SilentlyContinue
+          Get-ChildItem dist -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist\SHA256SUMS.txt
+        shell: powershell
+      - uses: actions/attest-build-provenance@v3
+        with: { subject-path: "dist/*" }
+      - name: A draft that only the author sees
+        run: gh release create "$env:GITHUB_REF_NAME" (Get-ChildItem dist -File).FullName --draft --verify-tag --title "Stepclock $env:GITHUB_REF_NAME" --notes-file notes.md
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}

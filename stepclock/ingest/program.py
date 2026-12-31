@@ -1,4 +1,6 @@
 """Run ffmpeg and ffprobe so that they cannot wait for ever, and so that an error names the file."""
+import functools
+import re
 import subprocess
 import threading
 import time
@@ -14,6 +16,13 @@ def last_line(said, room=200) -> str:
     text = said.decode(errors="replace") if isinstance(said, bytes) else said or ""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return lines[-1][:room] if lines else ""
+
+
+@functools.lru_cache
+def version() -> str:
+    """Which ffmpeg read the videos, such as 9.0.1. Another one may round a time in another way."""
+    found = re.match(r"ffmpeg version (\S+)", run(["ffmpeg", "-version"], "ffmpeg", 60))
+    return found[1] if found else "?"
 
 
 def size_limit(path) -> float:

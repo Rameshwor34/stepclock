@@ -1,6 +1,5 @@
 **
-!requirements.txt
-!constraints.txt
+!requirements.lock
 !pyproject.toml
 !README.md
 !stepclock/

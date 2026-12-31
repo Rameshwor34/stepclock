@@ -62,8 +62,3 @@ def edge_moments(logp, trans, edges, half=15, near=4) -> list[tuple[float, float
         at = float((q * w)[close].sum() / q[close].sum()) if q[close].sum() > 0 else float(t)
         out.append((at / HZ, float(np.sqrt((q * (w - (q * w).sum()) ** 2).sum()) / HZ)))
     return out
-
-
-def edge_doubt(logp, trans, edges, half=15) -> list[float]:
-    """Only the doubt of each edge."""
-    return [d for _, d in edge_moments(logp, trans, edges, half)]

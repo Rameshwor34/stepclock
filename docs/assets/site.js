@@ -159,7 +159,7 @@ function press() {
 }
 // A finger or mouse counts when it goes down, not when it comes up. Keys arrive as clicks.
 button.onpointerdown = (e) => { if (e.button === 0) { skip = true; press(); } };
-button.onclick = (e) => { if (skip) skip = false; else press(); };
+button.onclick = () => { if (skip) skip = false; else press(); };
 
 // ---- step 2: all forty repeats ----
 const hands = document.querySelectorAll("[data-hand]");

@@ -107,7 +107,7 @@ def test_the_site_installs_like_the_readme(name):
                            (ROOT / file).read_text(encoding="utf-8"), re.M)
         return [line.split("#")[0].strip() for line in found]
     assert lines(f"docs/{name}") == lines("README.md")[:len(lines(f"docs/{name}"))]
-    assert "-c constraints.txt" in " ".join(lines(f"docs/{name}"))
+    assert "--require-hashes" in " ".join(lines(f"docs/{name}"))
 
 
 def test_the_guide_names_what_the_page_shows():
