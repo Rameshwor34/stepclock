@@ -1,6 +1,7 @@
 """One repeat of a job: when it starts and when each step ends, in seconds.
 
-A step begins where the one before it ends. `to_path` and `from_path` translate between repeats
+A step begins where the one before it ends. A pause
+inside a repeat belongs to no step. `to_path` and `from_path` translate between repeats
 and the model's view: one step number for each row of features, 0 for "none of the steps".
 """
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ class Repeat:
     ends: dict[int, float]              # step number -> second where it ends
     kind: str = "normal"                # normal, odd or unfinished
     doubt: dict[int, float] = field(default_factory=dict)   # 0 is the start
+    pauses: tuple[tuple[float, float], ...] = ()            # nobody worked. Not in any step time
 
     @property
     def end(self) -> float:
@@ -26,7 +28,8 @@ class Repeat:
     def step_times(self) -> dict[int, float]:
         out, t = {}, self.start
         for k in sorted(self.ends):
-            out[k] = self.ends[k] - t
+            out[k] = self.ends[k] - t - sum(
+                max(0., min(b, self.ends[k]) - max(a, t)) for a, b in self.pauses)
             t = self.ends[k]
         return out
 
@@ -68,6 +71,8 @@ def to_path(repeats: list[Repeat], n: int) -> np.ndarray:
             for k in sorted(r.ends):
                 y[row(t):row(r.ends[k])] = k
                 t = r.ends[k]
+            for since, until in r.pauses:           # a pause does not look like the step around it
+                y[row(since):row(until)] = UNKNOWN
     return y
 
 

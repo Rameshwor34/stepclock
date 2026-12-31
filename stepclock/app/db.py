@@ -28,7 +28,8 @@ ENDED = {str(t): t for t in (
     say("a repeat was added"), say("an edge was corrected"), say("an edge was added"),
     say("a repeat was reviewed"), say("a repeat was removed"), say("a removed repeat came back"),
     say("a video was deleted"), say("the rating or the allowance changed"),
-    say("the words of the step sheet changed"))}
+    say("the words of the step sheet changed"), say("a pause was marked"),
+    say("a variant of this job changed"))}
 
 
 def _now() -> str:
@@ -58,7 +59,8 @@ def as_repeat(row: dict) -> Repeat:
     """From a row of Store.rows."""
     e = row["edges"]
     return Repeat(e[0]["seconds"], {x["step"]: x["seconds"] for x in e[1:]}, row["kind"],
-                  {x["step"]: x["doubt"] for x in e if x["doubt"] is not None})
+                  {x["step"]: x["doubt"] for x in e if x["doubt"] is not None},
+                  tuple(map(tuple, json.loads(row["pauses"] or "[]"))))
 
 
 def _content(db) -> list[str]:
@@ -385,8 +387,10 @@ class Store:
             "SELECT id, max(hidden) AS gone FROM job GROUP BY id ORDER BY id")
             if hidden or not r["gone"]]
 
-    def job(self, job: str) -> JobSheet:
-        r = self._all("SELECT sheet FROM job WHERE id = ? ORDER BY version DESC LIMIT 1", job)
+    def job(self, job: str, version: int | None = None) -> JobSheet:
+        """version: an older one. Without it, the newest."""
+        r = self._all("SELECT sheet FROM job WHERE id = ? AND ? IN (version, 0) "
+                      "ORDER BY version DESC LIMIT 1", job, version or 0)
         if not r:
             raise KeyError(say("no job {job}", job=job))
         return parse(json.loads(r[0]["sheet"]))
@@ -405,6 +409,9 @@ class Store:
                 "SELECT version, who FROM approval WHERE id IN "
                 "(SELECT max(id) FROM approval WHERE job = ? GROUP BY version)", job) if r["who"]]:
             self._add("approval", job=job, version=version, why=why, made=_now())
+        main = self.job(job).variant_of         # its times are part of the main job
+        if main and main in self.jobs(hidden=True):
+            self._changed(main, "a variant of this job changed")
 
     def approvals(self, job: str) -> list[dict]:
         """Every approval and what ended it, oldest first. Also of older versions of the steps."""
@@ -431,11 +438,43 @@ class Store:
                              entered=json.dumps(entered, ensure_ascii=False), who=who.strip(),
                              account=account(), made=_now())
 
-    def practices(self, job: str) -> list[dict]:
+    def practices(self, job: str, version: int | None = None) -> list[dict]:
         """For the newest version of the steps. Other steps need other ratings."""
         rows = self._all("SELECT * FROM practice WHERE job = ? AND version = ? ORDER BY id", job,
-                         self.job(job).version)
+                         version or self.job(job).version)
         return [r | {"entered": json.loads(r["entered"])} for r in rows]
+
+    def add_stopwatch(self, job: str, name: str, times: list[dict[int, float]], who: str) -> int:
+        """Times that somebody took with a stopwatch. They never mix with the ones from video."""
+        if any(w["name"] == name for w in self.stopwatches(job)):
+            raise ValueError(say("there is a stopwatch study with this name already"))
+        return self._add("stopwatch", job=job, version=self.job(job).version, name=name,
+                         times=json.dumps(times), who=_named(who), made=_now())
+
+    def stopwatches(self, job: str) -> list[dict]:
+        rows = self._all("SELECT * FROM stopwatch WHERE job = ? AND version = ? ORDER BY id", job,
+                         self.job(job).version)
+        return [r | {"times": [{int(k): t for k, t in one.items()}
+                               for one in json.loads(r["times"])]} for r in rows]
+
+    # ---- lines ----
+    def add_line(self, name: str, content: str, who: str) -> int:
+        if not (name := name.strip()[:80]):
+            raise ValueError(say("give the line a name"))
+        return self._add("line", name=name, content=content, who=_named(who), made=_now())
+
+    def lines(self) -> list[dict]:
+        """The newest version of each line, by name."""
+        rows = self._all("SELECT * FROM line WHERE id IN (SELECT max(id) FROM line GROUP BY name) "
+                         "ORDER BY name")
+        return [r | {"content": json.loads(r["content"])} for r in rows]
+
+    def approve_line(self, id_: int, who: str, state: str):
+        """state: what the times of the line were made of. Another state ends the approval."""
+        with self._write():
+            self.note("line", id_, _named(who), new="approved")
+            self.db.execute("UPDATE line SET approved_by = ?, state = ? WHERE id = ?",
+                            (_named(who), state, id_))
 
     # ---- repeats and edges ----
     def add_repeat(self, video: int, job: str, r: Repeat, *, split="work", who=None, round=1,
@@ -476,9 +515,9 @@ class Store:
                  for k, t in [(0, r.start), *sorted(r.ends.items())]])
         return id_
 
-    def _which(self, video, job, split=None, round=1, source=None, approved=None):
-        sql, args = "SELECT * FROM repeat WHERE job = ? AND version = ?", [job,
-                                                                           self.job(job).version]
+    def _which(self, video, job, split=None, round=1, source=None, approved=None, version=None):
+        sql, args = "SELECT * FROM repeat WHERE job = ? AND version = ?", [
+            job, version or self.job(job).version]
         sql += " AND removed IS NULL AND id NOT IN (SELECT original FROM dismissed)"
         for name, value in (("video", video), ("split", split), ("round", round),
                             ("source", source), ("approved", approved)):
@@ -506,10 +545,11 @@ class Store:
         return sorted(rows.values(), key=lambda r: r["edges"][0]["seconds"])
 
     def repeats(self, video: int | None, job: str, split=None, round=1, source=None,
-                approved=None) -> list[tuple[int, Repeat]]:
+                approved=None, version=None) -> list[tuple[int, Repeat]]:
         """[(repeat number, Repeat)] in order of time, for the newest version of the job."""
         return [(r["id"], as_repeat(r)) for r in self.rows(
-            video, job, split=split, round=round, source=source, approved=approved)]
+            video, job, split=split, round=round, source=source, approved=approved,
+            version=version)]
 
     def _free(self, video, job, round, r: Repeat, but=None):
         """A moment belongs to one repeat. Guesses that nobody approved do not count."""
@@ -623,6 +663,31 @@ class Store:
                                 (value, repeat))
             if new:
                 self.note("repeat", repeat, who, {k: row[k] for k in new}, new)
+
+    def set_pauses(self, repeat: int, pauses, who: str):
+        """Seconds inside a repeat in which nobody worked. They leave the times of the steps."""
+        row = self.repeat_row(repeat)
+        self._still_open(row)
+        r = as_repeat(row | {"edges": self.edges(repeat)})
+        new = sorted((float(a), float(b)) for a, b in pauses)
+        if any(not r.start <= a < b <= r.end for a, b in new) or any(
+                b > c for (_, b), (c, _) in zip(new, new[1:])):
+            raise ValueError(say("a pause lies inside the repeat, from {start:.2f} to {end:.2f} s, "
+                                 "and two pauses do not overlap", start=r.start, end=r.end))
+        if any(t <= 0 for t in Repeat(r.start, r.ends, pauses=tuple(new)).step_times().values()):
+            raise ValueError(say("a pause cannot fill a whole step. Mark the repeat odd"))
+        with self._write():
+            self._changed(row["job"], "a pause was marked")
+            self.note("repeat", repeat, _named(who), {"pauses": r.pauses}, {"pauses": new})
+            self.db.execute("UPDATE repeat SET pauses = ? WHERE id = ?",
+                            (json.dumps(new) if new else None, repeat))
+
+    def set_setup(self, repeat: int, setup: bool, who: str):
+        """The first pieces after a change. They count as odd, and the sheet lists them apart."""
+        self.review(repeat, kind="odd" if setup else "normal", who=_named(who))
+        with self._write():
+            self._changed(self.repeat_row(repeat)["job"], "a repeat was reviewed")
+            self.db.execute("UPDATE repeat SET setup = ? WHERE id = ?", (int(setup), repeat))
 
     def remove_repeat(self, repeat: int, who=None):
         """Out of every count and list. The labels stay in the file, and restore() finds them."""
@@ -845,17 +910,23 @@ class Store:
         Only the first answers count. Otherwise, moving the second labels onto the first ones
         would make anyone look steady.
         """
-        from ..metrics.edges import match
         gaps = []
+        for one, two in self.labelled_twice(job, videos):
+            a, b = ({0: r.start, **r.ends} for r in (one, two))
+            gaps += [abs(a[k] - b[k]) for k in a.keys() & b.keys()]
+        return float(np.median(gaps)) if gaps else None
+
+    def labelled_twice(self, job: str, videos=None) -> list[tuple[Repeat, Repeat]]:
+        """[(first answer, second answer)] for each repeat that was labelled in both rounds."""
+        from ..metrics.edges import match
+        out = []
         for v in self.videos():
             if videos is not None and v["id"] not in videos:
                 continue
             one, two = ([self._at_first(id_, r) for id_, r in
                          self.repeats(v["id"], job, round=n, source="person")] for n in (1, 2))
-            for i, j in match(two, one):
-                a, b = ({0: r.start, **r.ends} for r in (one[j], two[i]))
-                gaps += [abs(a[k] - b[k]) for k in a.keys() & b.keys()]
-        return float(np.median(gaps)) if gaps else None
+            out += [(one[j], two[i]) for i, j in match(two, one)]
+        return out
 
     def _at_first(self, id_: int, r: Repeat) -> Repeat:
         times = {e["step"]: self.history(id_, e["step"])[0]["seconds"] for e in self.edges(id_)}

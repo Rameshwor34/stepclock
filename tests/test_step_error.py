@@ -78,6 +78,7 @@ def test_the_formulas_give_the_same_ranges(tmp_path, times):
     one = book["Standard times"]
     head = next(r for r in range(1, 20) if one.cell(r, 1).value == "Step")
     one.cell(head + 1, 8, 1.1)                          # the engineer rates step 1 at 110%
+    book.known = {}                 # without the results that were known when it was made
     book.save(tmp_path / "s.xlsx")
     subprocess.run(["soffice", f"-env:UserInstallation=file://{tmp_path}/office", "--headless",
                     "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir",

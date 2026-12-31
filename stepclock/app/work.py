@@ -22,8 +22,6 @@ from ..features.extract import encoder, extract_video
 from ..ingest import blur
 from ..ingest.cut import make_proxy, only_pictures
 from ..ingest.probe import frame_times, holes, probe
-from ..practice import Practice
-from ..practice import parse as parse_practice
 from ..repeats import Repeat, to_path
 from ..steps.dtw import Warp
 from ..steps.familiar import Familiar, another_job
@@ -31,6 +29,7 @@ from ..steps.model import StepModel
 from ..steps.period import period
 from ..words import Listed, Said, day, say, tell, why
 from .db import Store
+from .sheets import Sheets
 
 SHORT = .1              # seconds. A shorter step is a double key press more often than work
 SAMPLE = 20             # found repeats that a person checks before the rest may pass unseen
@@ -40,8 +39,6 @@ DETECTOR = "weights/yunet.onnx"
 UNLIKE = "Does not look like your labelled repeats"
 BUSY = ("arriving", "blurring")         # states of a file that nobody can use yet
 FAR = timedelta(days=731)               # a deletion date after that looks like a typing error
-METHODS = {"matching": say("matching"), "step model": say("step model"),
-           "plain average": say("plain average"), "an unknown method": say("an unknown method")}
 
 
 def git_commit() -> str | None:
@@ -70,7 +67,7 @@ def _alone(f):
     return one
 
 
-class Work:
+class Work(Sheets):
     def __init__(self, root="data", encoder="vitl", weights=None, dev="cpu", batch=8):
         self.root = Path(root).resolve()
         self.proxy, self.feat, self.runs = (self.root / d for d in ("proxy", "feat", "runs"))
@@ -447,8 +444,25 @@ class Work:
         mine, others = set[int](), set[int]()
         for j in self.store.jobs(hidden=True):
             (mine if j == job else others).update(self.store.labelled(j))
-        return [{"id": v["id"], "path": v["path"], "worker": v["worker"], "yes": said.get(
-            v["id"], v["id"] in mine or v["id"] not in others)} for v in self.store.videos()]
+        counted = {c.video for c in self.cases(job) if c.repeat.kind == "normal"}
+        return [{"id": v["id"], "path": v["path"], "worker": v["worker"],
+                 "counted": v["id"] in counted, "yes": said.get(
+                     v["id"], v["id"] in mine or v["id"] not in others)}
+                for v in self.store.videos()]
+
+    def tour(self) -> int:
+        """A short made-up video and its job, to try everything without filming anybody."""
+        from ..demo import draw
+        from ..sheet import load
+        old = next((v["id"] for v in self.store.videos() if v["consent"] == "made up"), None)
+        if old:
+            return old
+        sheet = load(Path(__file__).parent.parent / "made_up_box.yaml")
+        if sheet.job not in self.store.jobs(hidden=True):
+            self.store.save_job(sheet)
+        draw(self.raw / "made_up.mp4", repeats=9)
+        return self.add("raw/made_up.mp4", consent="made up", camera="fixed", factory="none",
+                        worker="w1")
 
     @_alone
     def learn(self, job: str, method=None, rounds=300, videos=None) -> dict:
@@ -577,15 +591,6 @@ class Work:
                 return file.read_text(encoding="utf-8")
         return None
 
-    # ---- the sheet for the engineer ----
-    def practice(self, job: str) -> Practice:
-        """The newest rating and allowance, or placeholders that name nobody."""
-        rows = self.store.practices(job)
-        if not rows:
-            return Practice()
-        return parse_practice(rows[-1]["entered"], self.store.job(job)).by(rows[-1]["who"],
-                                                                         rows[-1]["made"])
-
     # ---- help with labelling ----
     def doubts_about(self, video: int, job: str, r: Repeat) -> list[tuple[str, Said]]:
         """What looks like a slip of the finger in a repeat that a person marked."""
@@ -648,125 +653,3 @@ class Work:
                                n=len(seen), wrong=len(wrong), more=len(plain)))], sure)
         return {"accepted": self.store.accept_unseen(plain, who, len(seen), len(wrong)),
                 "left": len(waiting) - len(plain)}
-
-    def rate(self, job: str, entered: dict, who: str) -> Practice:
-        checked = parse_practice(entered, self.store.job(job), everything=True)
-        self.store.add_practice(job, checked.as_dict(), who)
-        return self.practice(job)
-
-    def approve(self, job: str, who: str, sure=()) -> dict:
-        """A standard time without a rating is only an average, so nobody can approve one."""
-        if not who.strip():
-            raise ValueError(say("type your initials first, so later you know who decided"))
-        if not self.store.practices(job):
-            raise ValueError(say("enter the rating and the allowance first. They are part of what "
-                                 "you approve"))
-        if not any(r.kind == "normal" for _, r in self.store.repeats(None, job, approved=1)):
-            raise ValueError(say("there is no normal repeat yet, so there is no time to approve"))
-        if waiting := len(self.store.repeats(None, job, approved=0)):
-            settle([("waiting", say("{n} repeats that the program found were not checked, and they "
-                                    "are not in the times. Approve all the same?", n=waiting))],
-                   sure)
-        s = self.summary(job)
-        made = self.store.approve_job(job, who, {
-            "normal": s["normal"], "excluded": s["excluded"], "waiting": waiting,
-            "standard": s["total"]["standard"], "range": s["total"]["range"],
-            "steps": [{k: x[k] for k in ("id", "name", "n", "mean", "rating", "allowance",
-                                         "standard")} for x in s["steps"]]})
-        self.approved.mkdir(exist_ok=True)      # the sheet as it was, for the day it changes
-        file = self.approved_file(made, "xlsx")
-        self.workbook(job).save(file)
-        file.with_suffix(".pdf").write_bytes(self.pdf(job))
-        return made
-
-    def approved_file(self, approval: dict, kind: str) -> Path:
-        return self.approved / (f"{approval['job']}.v{approval['version']}."
-                                f"{approval['id']:04d}.{kind}")
-
-    def _report(self, job: str):
-        rows = [(id_, r, v["worker"].strip().casefold()) for v in self.store.videos()
-                for id_, r in self.store.repeats(v["id"], job, approved=1)]
-        exam = self._exam_of(job)
-        model = next((r for r in reversed(self.store.runs(job)) if r["kind"] == "model"), None)
-        return (self.store.job(job), rows, {
-            "exam": exam, "noise": self.store.noise_floor(job),
-            "run": model and say("run {id}, {method}, code {code}", id=model["id"],
-                                 method=METHODS.get(model["scores"]["method"],
-                                                    model["scores"]["method"]),
-                                 code=model["git"]),
-            "encoder": self.encoder, "practice": self.practice(job),
-            "errors": self.errors_of(job, exam),
-            "waiting": len(self.store.repeats(None, job, approved=0)),
-            "remarks": {r["id"]: r["note"] or r["reason"]
-                        for r in self.store.rows(None, job, approved=1)
-                        if r["note"] or r["reason"]},
-            "samples": [n["new"] for n in self.store.notes("sample", job)
-                        if n["new"]["version"] == self.store.job(job).version],
-        }, self._signed(job))
-
-    def _signed(self, job: str) -> Said | None:
-        """Who approved it and when, by the clock of this computer."""
-        now = self.store.approval(job)
-        if not now:
-            return None
-        if not now["made"]:
-            return say("{who}, on a day that was not recorded", who=now["who"])
-        return say("{who} on {day}", who=now["who"], day=day(now["made"], minutes=True))
-
-    def errors_of(self, job: str, exam: dict | None) -> dict:
-        """What the exam says about the times of these repeats, and why it may say nothing.
-
-        offs: found minus true time of each step, for each repeat of the exam.
-        share: for each step, the part of the times with an edge that the program placed.
-        why: set if the program placed edges and no exam tested that program.
-        """
-        runs = {r["id"]: r["scores"] for r in self.store.runs(job)}
-        counted, placed, used = Counter[int](), Counter[int](), set()
-        for edges in (r["edges"] for r in self.store.rows(None, job, approved=1)
-                      if r["kind"] == "normal"):
-            for a, b in zip(edges, edges[1:]):
-                by_program = [e for e in (a, b) if e["source"] == "model"]
-                counted[b["step"]] += 1
-                placed[b["step"]] += bool(by_program)
-                used |= {(s.get("method", "an unknown method"), s.get("encoder", "unknown"))
-                         for s in (runs.get(e["run"], {}) for e in by_program)}
-        share = {k: placed[k] / n for k, n in counted.items()}
-        offs, reason = None, None
-        if used and not exam:
-            reason = say("no exam of this step sheet yet")
-        elif exam and used - {(exam["method"], exam["encoder"])}:
-            def named(method, encoder):
-                return say("{method} with {encoder}", method=METHODS.get(method, method),
-                           encoder=encoder)
-            reason = say("the exam tested {this}, the times come from {others}",
-                         this=named(exam["method"], exam["encoder"]),
-                         others=Listed([named(*u) for u in sorted(used)], say(" and ")))
-        elif exam and exam.get("step_offs"):
-            offs = [{int(k): v for k, v in o.items()} for o in exam["step_offs"]]
-        elif used:
-            reason = say("the exam comes from an older version of Stepclock, or it found no whole "
-                         "repeat")
-        return {"offs": offs, "share": share, "why": reason}
-
-    def summary(self, job: str):
-        from .export import step_statistics, whole_repeat
-        sheet, rows, method, who = self._report(job)
-        errors, practice = method["errors"], method["practice"]
-        normal = [r for _, r, _ in rows if r.kind == "normal"]
-        filmed = [who for _, r, who in rows if r.kind == "normal"]
-        return {"approved_by": who, "normal": len(normal), "excluded": len(rows) - len(normal),
-                "error_unknown": errors["why"],
-                "practice": {"who": practice.who, "made": practice.made, "said": practice.said},
-                "people": len(set(filmed)),
-                "total": whole_repeat(sheet, normal, errors, practice, filmed),
-                "steps": step_statistics(sheet, normal, errors, practice, filmed)}
-
-    def workbook(self, job: str, language="en"):
-        from .export import workbook
-        sheet, rows, method, who = self._report(job)
-        return workbook(sheet, rows, method, who, language)
-
-    def pdf(self, job: str, language="en") -> bytes:
-        from .pdf import report
-        sheet, rows, method, who = self._report(job)
-        return report(sheet, rows, method, who, language)

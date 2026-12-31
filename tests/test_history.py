@@ -11,11 +11,13 @@ from stepclock.app import schema
 from stepclock.app.api import make_app
 from stepclock.app.db import Store
 from stepclock.app.work import Work
+from stepclock.line import lines
 from stepclock.repeats import Repeat
 from stepclock.sheet import parse
 from stepclock.words import day
 
 OLD = sorted(Path("tests/studies").glob("*.sql"))
+LAST = Path("tests/studies/0.2.0b.sql")       # with the second layout
 SHEET = {"job": "a_job", "version": 1, "repeat_starts": "touch",
          "steps": [{"id": 1, "name": "A", "ends": "x"}, {"id": 2, "name": "B", "ends": "y"}]}
 RATED = {"steps": {k: {"rating": 1.0, "allowance": .12} for k in "12"}}
@@ -71,10 +73,11 @@ def test_a_study_of_every_older_version_opens_with_all_that_is_in_it(file, tmp_p
 
 @pytest.mark.parametrize("file", OLD, ids=lambda f: f.stem)
 def test_an_older_study_is_copied_before_it_is_changed(file, tmp_path):
+    was = 2 if file.stem == "0.2.0b" else 0
     s = Store(old_study(file, tmp_path))
     [copy] = s.copies()
     db = sqlite3.connect(copy)
-    assert schema.layout(db) == 0 and db.execute("SELECT count(*) FROM video").fetchone() == (2,)
+    assert schema.layout(db) == was and db.execute("SELECT count(*) FROM video").fetchone() == (2,)
     db.close()
     s.close()
     Store(tmp_path / "stepclock.sqlite").close()
@@ -82,7 +85,7 @@ def test_an_older_study_is_copied_before_it_is_changed(file, tmp_path):
 
 
 def test_a_failed_upgrade_leaves_the_study_as_it_was(tmp_path, monkeypatch):
-    path = old_study(OLD[-1], tmp_path)
+    path = old_study(LAST, tmp_path)
     before = sqlite3.connect(path)
     was = list(before.iterdump())
     before.close()
@@ -90,8 +93,18 @@ def test_a_failed_upgrade_leaves_the_study_as_it_was(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match=r"nothing in it was changed.*copy is here"):
         Store(path)
     after = sqlite3.connect(path)
-    assert list(after.iterdump()) == was and schema.layout(after) == 0
+    assert list(after.iterdump()) == was and schema.layout(after) == 2
     after.close()
+
+
+def test_the_approval_of_a_line_from_before_its_state_was_kept_has_to_be_given_again(tmp_path):
+    old_study(LAST, tmp_path)
+    w = Work(tmp_path.parent / "none", encoder="tiny")
+    w.store.close()
+    w.store = Store(tmp_path / "stepclock.sqlite")
+    [r] = lines(w)
+    assert r["name"] == "L" and r["approved_by"] is None
+    w.store.close()
 
 
 def test_a_study_of_a_newer_version_is_refused_and_not_touched(tmp_path):
@@ -112,7 +125,7 @@ def test_a_new_study_has_the_same_layout_as_an_upgraded_one(tmp_path):
         rows = s.db.execute("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL")
         return {n: sorted("".join(q.split("--")[0] for q in sql.splitlines()).replace(" ", "")
                           ) for n, sql in rows}
-    new, old = Store(tmp_path / "new.sqlite"), Store(old_study(OLD[-1], tmp_path))
+    new, old = Store(tmp_path / "new.sqlite"), Store(old_study(LAST, tmp_path))
     assert layout(new) == layout(old)
     new.close()
     old.close()
@@ -172,7 +185,7 @@ def test_waiting_guesses_are_named_before_an_approval_and_on_the_sheet(work, web
     assert work.store.approved_by("a_job") is None
     assert web.post("/jobs/a_job/approve", json={"who": "RP", "sure": ["waiting"]}
                     ).status_code == 200
-    facts = {r[0].value: r[1].value for r in work.workbook("a_job").worksheets[-1].iter_rows()}
+    facts = {r[0].value: r[1].value for r in work.workbook("a_job")["Method"].iter_rows()}
     assert facts["Found by the program and not checked"].startswith("1 repeats")
 
 
@@ -379,7 +392,7 @@ def test_the_rest_passes_only_after_a_sample_and_the_sheet_says_so(work, web):
     r = web.post(url, json=order)
     assert r.status_code == 409 and "20, and 1 of them" in r.json()["detail"]
     assert web.post(url, json=order | {"sure": ["unseen"]}).json() == {"accepted": 8, "left": 1}
-    facts = {r[0].value: r[1].value for r in work.workbook("a_job").worksheets[-1].iter_rows()}
+    facts = {r[0].value: r[1].value for r in work.workbook("a_job")["Method"].iter_rows()}
     assert "8 repeats of video 2 that nobody looked at" in facts["Accepted after a sample"]
     r = web.post(url, json=order)
     assert r.status_code == 400 and "nothing is left" in r.json()["detail"]
@@ -389,6 +402,6 @@ def test_downloads_are_listed_and_the_study_file_is_checked(work, web):
     assert web.get("/jobs/a_job/sheet.pdf").status_code == 200
     assert web.get("/jobs/a_job/sheet.xlsx").status_code == 200
     assert [n["new"]["file"] for n in work.store.notes("export", "a_job")] == [
-        "a_job.pdf", "a_job.xlsx"]
+        f"a_job_v1_draft_{date.today()}.pdf", f"a_job_v1_draft_{date.today()}.xlsx"]
     row = next(r for r in work.computer() if r[0] == "study file")
     assert row[1:] == (True, "whole")

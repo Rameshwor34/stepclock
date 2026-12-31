@@ -105,7 +105,7 @@ def test_every_step_has_its_own_rating_and_allowance_and_a_machine_has_no_rating
 
 
 @pytest.mark.parametrize("bad, words", [
-    ({"steps": {"2": {"by": "machine", "rating": 1.2}}}, "machine sets the pace"),
+    ({"steps": {"2": {"by": "machine", "rating": 1.2}}}, "nobody sets the pace"),
     ({"steps": {"1": {"rating": 110}}}, "1.10"),
     ({"steps": {"1": {"rating": "fast"}}}, "rating"),
     ({"steps": {"1": {"rating": float("nan")}}}, "rating"),
@@ -116,8 +116,8 @@ def test_every_step_has_its_own_rating_and_allowance_and_a_machine_has_no_rating
     ({"steps": {"9": {}}}, "no step 9"),
     ({"steps": {"1": {"speed": 1}}}, "speed"),
     ({"steps": {"1": {"value": "nice"}}}, "adds value"),
-    ({"steps": {"1": {"by": "robot"}}}, "hand or machine"),
-    ({"pieces": 0}, "pieces"), ({"pieces": 1.5}, "pieces"), ({"pieces": True}, "pieces"),
+    ({"steps": {"1": {"by": "robot"}}}, "one of: hand"),
+    ({"pieces": 0}, "pieces"), ({"pieces": -1.5}, "pieces"), ({"pieces": True}, "pieces"),
     ({"facts": {"worker": "Ram"}}, "worker"), ([], "steps"), ({"steps": [1]}, "steps")])
 def test_what_makes_no_sense_is_refused_in_words(bad, words):
     with pytest.raises(ValueError, match=words):

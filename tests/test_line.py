@@ -93,6 +93,7 @@ def test_the_command_tells_it_and_says_what_is_only_a_draft(work, tmp_path, caps
 def test_the_formulas_follow_a_new_takt(tmp_path):
     b = book(balance(LINE, takt=60))
     b["Line"]["C3"] = 50                                # the planner tries another takt
+    b.known = {}                                        # so LibreOffice works everything out
     b.save(tmp_path / "l.xlsx")
     subprocess.run(["soffice", f"-env:UserInstallation=file://{tmp_path}/office", "--headless",
                     "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir",

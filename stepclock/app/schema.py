@@ -99,6 +99,13 @@ STEPS: dict[int, list[str]] = {2: [
       id INTEGER PRIMARY KEY, job TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL,
       times TEXT NOT NULL, who TEXT NOT NULL, made TEXT NOT NULL,
       FOREIGN KEY (job, version) REFERENCES job)""",
+], 3: [
+    # The first pieces after a change of the machine. They are slower and get a table of their own.
+    "ALTER TABLE repeat ADD COLUMN setup INTEGER NOT NULL DEFAULT 0",
+    # Seconds inside a repeat in which nobody worked, as [[from, to], ...].
+    "ALTER TABLE repeat ADD COLUMN pauses TEXT",
+    # What the times of a line were made of when somebody approved it.
+    "ALTER TABLE line ADD COLUMN state TEXT",
 ]}
 NEWEST = max(STEPS)
 
