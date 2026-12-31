@@ -29,6 +29,7 @@ button:disabled { opacity: .5; cursor: default; }
 kbd { font: 12px ui-monospace, Consolas, monospace; color: var(--soft); background: var(--panel);
   border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
 .hint { color: var(--soft); }
+#translated { margin: 8px 18px 0; }
 #message { min-height: 1.45em; margin: 8px 18px; color: var(--doubt); }
 #time, td { font-variant-numeric: tabular-nums; }
 #time { font-size: 19px; min-width: 5.2em; }

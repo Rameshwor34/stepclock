@@ -12,6 +12,7 @@ from stepclock.app.api import make_app
 from stepclock.app.work import Work
 from stepclock.demo import draw
 from stepclock.sheet import load
+from stepclock.words import languages
 
 
 def check(work, screenshot=None):
@@ -48,6 +49,18 @@ def check(work, screenshot=None):
                                      "(h) => /Standard|Within/.test(h.textContent) && "
                                      "h.getBoundingClientRect().right <= seen + 1).length; })()"
                                      ) == 2
+                # Long words of other languages must not make the page wider than the screen.
+                for language in (*[la for la in languages() if la != "en"], "en"):
+                    page.select_option("#language", language)
+                    page.wait_for_function("(l) => document.documentElement.lang === l && "
+                                           "document.querySelector('#language').value === l",
+                                           arg=language)
+                    page.fill("#who", "QA")
+                    page.click("#mode-review")
+                    expect(page.locator("#stats tbody tr")).to_have_count(6)
+                    for width in (390, 1366):
+                        page.set_viewport_size({"width": width, "height": 820})
+                        assert page.evaluate("document.body.scrollWidth <= innerWidth"), language
                 page.click("#next")
                 expect(page.locator("#question")).to_contain_text("Lift")
                 page.wait_for_function("document.querySelector('video').currentTime > 40 && "

@@ -87,9 +87,12 @@ class _Canvas(Canvas):
 
 
 def draw(canvas, x, y, text, size, bold=False, color=GREEN, right=False):
-    """One line at a fixed place. right: the text ends at x. A paragraph, so that it is shaped."""
+    """One line at a fixed place, smaller if it is too long. right: the text ends at x.
+    A paragraph, so that it is shaped."""
     p = line(text, size, bold, color, right)
-    p.wrap(500, 50)
+    while p.wrap(500, 50)[1] > 1.5 * p.style.leading and size > 4:
+        size -= .25
+        p = line(text, size, bold, color, right)
     p.drawOn(canvas, x - 500 if right else x, y - p.style.leading + size)
 
 

@@ -594,8 +594,8 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 
 **How nothing is left out.** Reading 549 texts by eye is no proof. So the tests use a made-up language in which every letter is a dot. A letter that is still there was forgotten. The test found several texts that reading had missed, one of them on the labelling page.
 
-**What it does not prove.** A test can see that a text is translated, not that it is right. A machine wrote all four, and no native speaker has read them. The program says that on the page, in each Excel sheet and at the foot of the PDF, until someone has. Nobody has looked at the page in a browser in these languages either, so a long German word may still sit badly.
+**What it does not prove.** A test can see that a text is translated, not that it is right. A machine wrote all four, and no native speaker has read them. The program says that on the page, in each Excel sheet and at the foot of the PDF, until someone has. We did look at the page in Edge in all four, wide and narrow. No word is cut off.
 
-**A fault found on the way.** Bengali looked right at first sight, but the signs around the letters stood in the wrong places and part of a word hung too high. It showed only in a picture of the page. The PDF now uses a program that shapes letters, and a test watches it.
+**Faults found on the way.** In the German PDF the note at the foot took two lines, and the first lay on top of the line above. It showed only by eye. A line that is too long is now drawn smaller. Bengali looked right at first sight, but the signs around the letters stood in the wrong places and part of a word hung too high. It showed only in a picture of the page. The PDF now uses a program that shapes letters, and a test watches it.
 
 **Word to know: localisation.** Fitting a program to a place: its language, its numbers and the words its people use at work.

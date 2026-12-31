@@ -396,6 +396,15 @@ def test_letters_that_stand_lower_do_not_lift_the_rest_of_the_line():
     assert len(rises) > 1 and float(rises[-1]) == 0
 
 
+@pytest.mark.parametrize("language", words.languages())
+def test_the_note_at_the_foot_does_not_print_over_the_line_above(language, monkeypatch):
+    """The German one is long. It took two lines, and the first lay on top of the version."""
+    drawn = []
+    monkeypatch.setattr(pdf.Paragraph, "drawOn", lambda p, *_: drawn.append(p))
+    pdf.draw(None, 42, 16, words.note(language) or "English", 7)
+    assert drawn[0].height < 12         # the line above stands 12 points higher
+
+
 def test_a_said_text_survives_a_copy():
     import copy
     import pickle
