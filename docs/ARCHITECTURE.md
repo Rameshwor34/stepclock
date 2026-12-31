@@ -9,9 +9,10 @@ stepclock/              the repository
     features/ extract.py  weights.py  bench.py          -> data/feat/v0001.vitl.npy   (float16)
     steps/    model.py  decode.py  dtw.py  familiar.py  period.py  skips.py  transfer.py
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
-    app/      api.py  work.py  again.py  db.py  schema.py  export.py  pdf.py  guard.py  phone.py
+    app/      api.py  work.py  sheets.py  again.py  db.py  schema.py  export.py  results.py  pdf.py
+              readable.py  guard.py  phone.py
               opening.py  launch.py  window.py  desktop.py  static/
-    a study   sheet.py  practice.py  line.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
+    a study   sheet.py  practice.py  times.py  recordings.py  line.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
     factories factories.py  two_people.py  selection.py  paper.py  paper_figures.py
     the rest  cli.py  ask.py  demo.py  synthetic.py  licences.py  parts.py  words.py  languages/  fonts/
   packaging/windows/    the installer
@@ -57,6 +58,14 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **Two video models.** `vitl` is V-JEPA 2.1. `vitl2` is V-JEPA 2, whose terms are clear. Hugging Face names its parts differently, so `weights.py` renames them. With the same random numbers inside, Meta's code and the code of Hugging Face gave exactly the same output. Features of one model never mix with those of the other, because the name of the model is in every file.
 
+**One place adds up.** `times.py` turns repeats, rating and allowance into standard times. The page, Excel, the PDF, the page for screen readers and the files for other programs all ask it, so they cannot differ. `recordings.py` says what a careful reader would ask about the videos behind the numbers.
+
+**Formulas with their results.** Excel shows a formula only after it has worked it out, and a preview or a planning program never does. So each formula is stored with the result that Stepclock had (`app/results.py`), and a test lets a second program work every one of them out again.
+
+**A sheet that notices changes.** The line "Approved by" is a formula. When somebody types another rating into the file, it turns into a warning, because those are not the times that were approved. The mark at the foot of each page stands for the exact labels, steps and ratings, and `stepclock find` tells which state it was.
+
+**What was moved on paper stays on paper.** Trying a step at another station changes only the numbers of the line. The study keeps what was measured, and the sheet says that nobody timed the step there.
+
 **The window comes first.** PyTorch takes many seconds to load. `opening.py` loads nothing slow, shows the window with the step it is at, and only then loads the program next to it.
 
 **The paper is built, not written.** `stepclock paper` makes every table and figure from two saved files. It computes the numbers again and stops if they differ from what the study wrote down. The same files give the same bytes. Results that do not say where they come from count as made-up, and then every file says so in its name and its text.
@@ -84,9 +93,11 @@ The file carries the number of its layout. `schema.py` holds the steps from each
 | `approval` | who approved which version, when, and the numbers of that day. A later change adds a row that says why the approval ended. **Rows are never changed** |
 | `log` | every other decision: a repeat accepted or removed, a corrected consent number, a deleted video, a changed setting. **Rows are never changed** |
 | `setting`, `shows`, `number` | settings of the study, which videos show which job, and the highest number given out |
-| `repeat` | video, job, version, kind (normal, odd, unfinished), use (learn, tune, exam, work), first or second labelling, made by a person or a model |
+| `repeat` | video, job, version, kind (normal, odd, unfinished), use (learn, tune, exam, work), first or second labelling, made by a person or a model, pauses inside it, and whether it is one of the first pieces after a change |
 | `edge` | repeat, step, second, doubt, who, when, which run. **Rows are never changed**, a database rule refuses it |
 | `practice` | rating, allowance and the other entries of an engineer, who and when. **Rows are never changed** |
+| `line` | a saved line: its stations, people and takt, who saved and who approved it, and what its times were made of then. A new version is a new row |
+| `stopwatch` | times that somebody took by hand. They never mix with the ones from video |
 | `run` | model or exam, the labels it used, its scores, the git commit |
 
 An edge with step 0 is the start of a repeat. Any other step number means that this step ends here. The next one begins at the same moment.
@@ -109,6 +120,10 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `DELETE /files/{name}` | Deletes such a copy |
 | `GET /study` | Version, folder, and which videos have to be deleted soon |
 | `PUT /study/keep_days` | How many days a video may stay |
+| `POST /tour` | Draws a short made-up video with its job, to try everything |
+| `GET /settings` | Name of the firm, paper, and whether a logo and a form are there |
+| `PUT /settings` | Changes name and paper |
+| `PUT /settings/{what}` | Keeps the logo or the Excel form of the firm. An empty file removes it |
 | `GET /videos` | All videos of the study |
 | `POST /videos` | Adds a file from the data folder, checks for a consent number, makes the features. Asks first when faces may show, the picture is small or the code looks like a name |
 | `GET /videos/{id}` | One video and whether its features are ready |
@@ -123,6 +138,7 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /edges/{id}/history` | Every earlier value of this edge |
 | `PATCH /edges/{id}` | Adds a correction and keeps the old value |
 | `PATCH /repeats/{id}` | Approves a repeat, or marks it odd |
+| `PUT /repeats/{id}/pauses` | Seconds inside a repeat in which nobody worked |
 | `DELETE /repeats/{id}` | Takes a label out of every count. Refused for labels of an opened exam |
 | `POST /repeats/{id}/restore` | Brings it back |
 | `POST /repeats/{id}/edges` | Adds the end of a step that was missed |
@@ -140,11 +156,27 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /jobs/{id}/practice` | Rating, allowance and the rest, and who entered them |
 | `PUT /jobs/{id}/practice` | Enters them. The sheet is a draft again |
 | `POST /jobs/{id}/approve` | An engineer approves the times. Refused without a rating |
+| `POST /jobs/{id}/check` | A second person has looked at the approved sheet |
 | `GET /jobs/{id}/approvals` | Every approval and what ended it |
 | `GET /jobs/{id}/approvals/{number}.{kind}` | The sheet as it was approved, as pdf or xlsx |
 | `GET /jobs/{id}/summary` | The reviewed counts and per-step statistics shown beside the video |
 | `GET /jobs/{id}/sheet.xlsx` | Standard times with live formulas, their ranges, every repeat, the errors in the exam, and how they were made |
 | `GET /jobs/{id}/sheet.pdf` | Printable summary of the same approved repeats, with the same rating and allowance |
+| `GET /jobs/{id}/sheet.html` | The same sheet for a screen reader |
+| `GET /jobs/{id}/preview.pdf` | The PDF as it would be now, shown inside the page |
+| `GET /jobs/{id}/form.xlsx` | The Excel form of the firm, filled in |
+| `GET /jobs/{id}/times.{kind}` | The times as csv or json, see [FILES.md](FILES.md) |
+| `PUT /jobs/{id}/pictures` | Whether the PDF shows a picture of each end cue |
+| `GET /jobs/{id}/lanes` | What runs at the same time as this job |
+| `GET /jobs/{id}/stopwatch` | The stopwatch studies of this job |
+| `POST /jobs/{id}/stopwatch` | Brings one in |
+| `GET /compare` | Two studies side by side, with the range of the difference |
+| `GET /find/{mark}` | Which state of the study a printed sheet stands for |
+| `GET /lines` | The saved lines |
+| `POST /lines/try` | The numbers of a line that nobody has saved yet |
+| `PUT /lines/{name}` | Saves a line as a new version |
+| `POST /lines/{name}/approve` | Approves it. Any change in its times ends that |
+| `GET /lines/{name}.{kind}` | The line as xlsx or pdf |
 | `GET /jobs/{id}/clip/{edge}` | The two seconds around one edge |
 | `GET /phone` | Is a phone allowed to send a video now? |
 | `POST /phone` | Allows it. Only then a second server listens in the local network |

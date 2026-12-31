@@ -697,3 +697,47 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** `core.mjs` talks to the server and asks questions, `watch.mjs` has the video, `label.mjs`, `review.mjs`, `jobs.mjs` and `files.mjs` have one topic each, and `app.mjs` joins them. The strip is built once and then only moved, which costs an old laptop far less than building it sixty times a second.
 
 **Word to know: module.** A file that says which of its parts others may use.
+
+## 63. One place that adds up
+
+**What.** `times.py` works out the standard times. The page, Excel, the PDF and the files for other programs all ask it.
+
+**Why.** Each of them used to do a part of the sum. With ratings for single videos, a median in place of the mean, and work that comes once in fifty pieces, five versions of the same sum would soon differ.
+
+**How it works.** A study is a list of repeats with their person and video, and what the engineer entered. The functions in this file know no database and no page, so a test can check them with numbers worked out by hand. The Excel file still holds live formulas. A test lets LibreOffice calculate them again and compares each cell with `times.py`.
+
+**Word to know: single source of truth.** One place where a fact is kept or worked out, and everybody else asks there.
+
+## 64. A step that is sometimes slow
+
+**What.** The range gets wider when a few repeats of a step take much longer than the rest.
+
+**Why.** Student's t expects times that lie evenly around their mean. Work is not like that: mostly normal, now and then a part that jams. In made-up studies of that kind the old range held the truth clearly less often than it said.
+
+**How it works.** The program measures how lopsided the times are and corrects the range for it (`uneven` in `metrics/timing.py`). Neighbours in time are compared inside one video only, because the last repeat of Monday says nothing about the first of Tuesday.
+
+**Limits.** With very few repeats nobody can see how lopsided a step is. The sheet therefore says how many repeats it takes.
+
+**Word to know: skewed.** Lopsided. The long tail lies on one side.
+
+## 65. Before and after
+
+**What.** Two studies side by side, with the change of each step and its range.
+
+**Why.** "The new fixture saves 0.8 seconds" is worth nothing when each mean can be off by a second.
+
+**How it works.** Welch's version of the t-test takes two groups of different size and spread. The page says in one sentence whether the change of the whole repeat is larger than its uncertainty. A study can be another version of the job, one shift, or times from a stopwatch.
+
+**Word to know: Welch.** The name of the person who worked out how to compare two means when the groups are not alike.
+
+## 66. A line that says when it does not know
+
+**What.** Stations with several jobs, a takt from the demand, faults and rejects, and steps that you move on paper.
+
+**Why.** Real stations share work, and planners start from "900 good pieces a shift". They also ask what happens if one step goes to the next station.
+
+**How it works.** The slowest station sets the pace, but which one is slowest can be uncertain itself. So the program draws the time of every station four thousand times within its range and looks at the pieces per hour each time. A moved step keeps its measured time, and the sheet says that nobody timed it there. A step that has to come after another one cannot be moved in front of it.
+
+**Limits.** Stock between the stations is not in it. With a buffer, a short stop at one station does not reach the next.
+
+**Word to know: takt.** The seconds that may pass between two pieces if the customer is to get enough.

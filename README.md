@@ -102,7 +102,7 @@ When a newer version of Stepclock finds more faces, `stepclock blur-again` lists
 
 ## Use it on a job
 
-Start `stepclock app --open`. It opens the page with a key that belongs to this start, so other programs and accounts on the computer cannot open your study. Choose **New job**, give each step a visible end cue and save. Use **Add a video** below the player to copy a video in, watch the blurred copy and register it. Open **This computer** there to see what is still missing. The command-line workflow below also accepts YAML step sheets.
+Start `stepclock app --open`. It opens the page with a key that belongs to this start, so other programs and accounts on the computer cannot open your study. On the first start it offers a made-up video and leads you through the first steps, and **Help** explains the words. Choose **New job**, give each step a visible end cue and save. Use **Add a video** below the player to copy a video in, watch the blurred copy and register it. Open **This computer** there to see what is still missing. The command-line workflow below also accepts YAML step sheets.
 
 ```
 stepclock scout data/raw/*.mp4                 # contact sheets, to look for a job that repeats
@@ -123,7 +123,11 @@ In Review, **Rating and allowance** asks for what only an engineer can judge: th
 
 **Languages.** The page, the Excel sheets, the PDF and all messages come in English, German, Spanish, Turkish and Bengali. Choose one at the top of the page, or add `--language de` to `stepclock sheet` and `stepclock line`. The four translations were made by a machine and **no native speaker has checked them yet**. The program says so itself. The command line and these documents are in English only.
 
-`stepclock line cut press:2 pack --takt 60 --out line.xlsx` puts several jobs side by side as the stations of one line. It names the slowest, says which stations fit the takt, and says so when the range of a time is too wide to tell.
+`stepclock line cut press:2 pack --takt 60 --out line.xlsx` puts several jobs side by side as the stations of one line. It names the slowest, says which stations fit the takt, and says so when the range of a time is too wide to tell. A station can do two jobs, `B=cut@70+trim@30`, and `--demand 900 --shift 480 --breaks 30` works out the takt. On the page, **Results** does the same, and lets you try a step at another station.
+
+**Results** also puts two studies side by side, such as before and after a change, two shifts, or video and stopwatch. It says whether the change is larger than its uncertainty. A machine, the other hand or a second person can be a lane beside a job, and the chart shows who waits for whom.
+
+`stepclock sheet your_job --out times.csv` writes the times for planning and ERP programs, also as `.json`, and as `.html` for people who use a screen reader. Your own Excel form can be filled in too. [docs/FILES.md](docs/FILES.md) lists every name.
 
 Use **N** to select a pending edge. If a prediction spans two repeats, pause at their boundary and press **S**. Check every edge of both new proposals before accepting. The split places provisional edges in proportion to the original guess. Press **D** to dismiss a false detection. The original prediction remains in the database. Use **X** for a genuine odd repeat so it stays visible in the exclusions.
 

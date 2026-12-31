@@ -7,6 +7,21 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ### New
 - **Every decision has a name and a date.** An approval is kept with its day, its numbers and its sheet, also after a later correction ends it. The study also records who accepted, removed or changed a repeat.
 - Studies of older versions are copied and brought to the new layout when they open. A study of a newer version is refused with a clear sentence.
+- **Results** on the page. It compares two studies and says how sure the change is, draws work that runs at the same time, balances a line, and keeps the name, logo and form of your firm.
+- Times from a stopwatch can be brought in and stand beside the ones from video.
+- Rating and allowance know more: each video can be rated apart, the allowance can be shown in its parts, walking and waiting have their own kinds, work that comes once in many pieces is added, and pieces can be metres or any number above 0.
+- You choose how sure the ranges are, how exact the mean has to be, and whether the mean, the median or a trimmed mean counts. Times can also be shown in minutes, hundredths of a minute or TMU.
+- The sheets name what a careful reader would ask: all repeats from one day, a person who is new to the job, work that got slower, and times that lie far from the rest.
+- Pauses inside a repeat can be marked, and the first pieces after a change are listed apart.
+- Shift, tool, light, batch and experience can be noted for each video.
+- The Excel file has more columns, charts, a combination table, notes on every heading, and results that show without Excel. Its approval line turns into a warning when somebody changes a blue cell.
+- The PDF shows every repeat with a curve for each step, pictures of the end cues if you want them, your logo, and Letter paper where it is usual. **Look at the sheet** shows it before you approve.
+- A mark on every sheet leads back to the exact state of the study: `stepclock find`.
+- A second person can sign that they checked a sheet.
+- Times as CSV and JSON for other programs, a sheet for screen readers, and your own Excel form filled in. See [docs/FILES.md](docs/FILES.md).
+- A line can have mixed stations, a takt from the demand, faults and rejects, steps tried at other stations, a saved and approved version, and a PDF.
+- Letters that the fonts of Stepclock lack come from the fonts of the computer.
+- First steps with a made-up video, a Help window, and a filter for long lists.
 - **This video** on the page: correct what was typed, or delete one video with everything that came from it. The page says at the top which videos have to be deleted soon. `stepclock retention --days` sets another limit than 30 days, and `stepclock about C-001` prints everything held under a consent number.
 - The page asks first when a video was not blurred, when a worker code looks like a name, when the picture is small or slow, and when a step lasts less than a tenth of a second.
 - Holes in a recording are found and shown, and no repeat across one counts.
@@ -62,6 +77,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Nobody can approve a sheet before someone has entered the rating and the allowance.
 
 ### Repaired
+- The range of a step that is sometimes much slower was too narrow. It also compared the last repeat of one video with the first of the next.
+- Two labellings by hand that differ in one direction now widen the range.
 - Learning could wait for ever on Windows when another program had started Stepclock.
 - Blurring could wait for ever when ffmpeg came from Chocolatey.
 - The installer left out the package for Stepclock's own window, so the browser opened instead.
