@@ -7,6 +7,7 @@ import { around as playAround, jump, now, player } from "./watch.mjs";
 import { brief, num, t } from "./words.mjs";
 
 const UNLIKE = "Does not look like your labelled repeats";          // the same words as in work.py
+const LENGTH = "Much shorter or longer than your labelled repeats";
 let shownRows = 200;
 
 // The number behind it is two to four times too small on made-up jobs, so nobody should read it as
@@ -16,6 +17,7 @@ const doubt = (seconds) => DOUBT.find(([limit]) => seconds < limit)[1];
 
 const questionOf = (r) => r.asks ? t("Check for step {id}: {step}", { id: r.asks, step: stepName(r.asks) })
   : r.reason === UNLIKE ? t("Does not look like your labelled repeats")
+    : r.reason === LENGTH ? t("Much shorter or longer than your labelled repeats")
     : /^(Split|Joined) from /.test(r.reason ?? "") ? t("Made from other guesses. Check all edges") : r.reason ?? "";
 
 export function fillQueue() {
@@ -142,6 +144,9 @@ export const learn = safely(async () => {
     await on.refresh("work");
     say([t("Learned from {learned_from} repeats and found {repeats_found} more. Check them below.", r),
       r.method === "matching" ? t("The method was matching, which only moves your best example along the video.") : "",
+      r.one_step ? t("A job with one step is always timed by matching. With two steps or more, the step model can learn it.") : "",
+      r.known_model ? t("Your labels have not changed, so the model from the last time was used again.") : "",
+      r.moved ? t("{n} guesses that you had not checked moved by more than 0.2 s.", { n: r.moved }) : "",
       r.not_this_job.length ? t("Nothing was added to video {videos}, which seems to show another job.", { videos: r.not_this_job.join(", ") }) : "",
     ].filter(Boolean).join(" "));
   } finally { $("learn").disabled = false; }
@@ -208,6 +213,9 @@ function drawCurves({ steps, times, unusual, hints }) {
 export function drawSummary(all) {
   const { approved_by, checked_by, normal, excluded, setup, steps, total, error_unknown, practice, pictures } = all;
   drawCurves(all);
+  $("relearn").hidden = !(all.corrected >= 10);
+  $("relearn").textContent = all.corrected >= 10
+    ? t("You moved {n} edges since the program learned. Learn again, and the guesses that are left get better.", { n: all.corrected }) : "";
   $("cue-pictures").checked = Boolean(pictures);
   $("check").disabled = !approved_by;
   $("advice").textContent = !total.needed ? "" : total.needed <= normal

@@ -175,7 +175,7 @@ def test_pilot_compares_matching_start_to_start_cycles(store, tmp_path):
     assert results["pilot_target_met"]
     path.write_text("repeat,seconds\n" + "".join(f"{n},2.04\n" for n in range(1, 21)))
     few = compare_watch(store, "a_job", store.video_id, path)
-    assert few["proven_within_5_pct"] and not few["pilot_target_met"]       # 20 pairs are too few
+    assert few["proven"] and not few["pilot_target_met"]       # 20 pairs are too few
     path.write_text("repeat,seconds\n1,2\n1,2\n")
     with pytest.raises(ValueError, match="duplicated"):
         compare_watch(store, "a_job", store.video_id, path)

@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from stepclock import pilot
-from stepclock.exam import decide
-from stepclock.ready import MOST_MINUTES, MOST_WOBBLE, NEED
+from stepclock.exam import MOST_MINUTES, decide
+from stepclock.ready import MOST_WOBBLE, NEED
 
 ROOT = Path(__file__).parent.parent
 
@@ -26,7 +26,7 @@ def words(name):
 
 
 GOOD = {"found": 20, "of": 20, "false": 0, "repeat_error_pct": 1.0, "edge_median": .1,
-        "inner_median": .1}
+        "inner_median": .1, "step_error_s": {}, "step_error_pct": {}}
 
 
 @pytest.mark.parametrize("name", ["docs/ROADMAP.md", "docs/index.html"])
@@ -38,7 +38,8 @@ def test_the_limits_of_the_exam_are_the_ones_in_the_code(name):
         ("5% or less 5 to 8% over 8%", 1, [
             ({"repeat_error_pct": 5}, 1, "pass"), ({"repeat_error_pct": 8}, 1, "again"),
             ({"repeat_error_pct": 8.1}, 1, "stop")]),
-        ("0.5 s or less 0.5 to 0.8 s over 0.8 s", 2, [
+        ("0.5 s or less, and at most a quarter of the shortest step 0.5 to 0.8 s over 0.8 s, or "
+         "over 40% of the shortest step", 2, [
             ({"edge_median": .5}, 1, "pass"), ({"edge_median": .8}, 1, "again"),
             ({"edge_median": .81}, 1, "stop")]),
         ("a quarter better better no better", 3, [
@@ -46,12 +47,16 @@ def test_the_limits_of_the_exam_are_the_ones_in_the_code(name):
             ({"inner_median": .4}, 1, "stop")]),
         ("30 min or less 30 to 45 min more", 4, [
             ({}, 30, "pass"), ({}, 45, "again"), ({}, 46, "stop")]),
+        ("Steps whose mean time is more than 10% off none one or more", 5, [
+            ({}, 1, "pass"), ({"step_error_s": {1: .5}, "step_error_pct": {1: 11}}, 1, "again")]),
     ]
     for said, row, cases in rows:
         assert said in words(name), said
         for change, minutes, grade in cases:
             graded, _ = decide(GOOD | change, .4, minutes)
             assert graded[row][2] == grade, (said, change)
+    short = [decide(GOOD | {"edge_median": e}, .4, 1, shortest=1.)[0][2][2] for e in (.25, .4, .41)]
+    assert short == ["pass", "again", "stop"]
 
 
 @pytest.mark.parametrize("name", ["docs/guide.html", "docs/FIRST_TEST.md", "docs/ROADMAP.md"])

@@ -256,7 +256,24 @@ export function drawPlan(state) {
   $("again").textContent = state.again.map(([v, a, b]) =>
     t("Label again in video {v}, from {a} to {b}.", { v, a: clock(a).slice(0, -3), b: clock(b).slice(0, -3) })).join(" ");
   $("open-exam").disabled = !state.ready;
+  $("fewer").hidden = !state.fewer;
+  $("change-needs").disabled = state.opened;
 }
+
+const PARTS = [["learn", t("Learning")], ["tune", t("Tuning")], ["exam", t("Exam")], ["second", t("Exam, second labelling")]];
+export const changeNeeds = safely(async () => {
+  const list = make("div", undefined, { className: "checklist" });
+  const fields = PARTS.map(([key, name]) => {
+    const line = make("label", `${name} `), field = make("input", undefined, { type: "number", min: 1, max: 500, value: S.plan.needs[key] });
+    line.append(field);
+    list.append(line);
+    return [key, field];
+  });
+  if (!await agree(t("How many repeats can you film and label? With fewer, the exam says less about this job."), { more: list, yes: t("Save") })) return;
+  await ask(`/jobs/${S.job.job}/needs`, "PUT", { ...Object.fromEntries(fields.map(([key, f]) => [key, Number(f.value)])), who: who() });
+  await on.refresh("exam");
+  say(t("Saved."));
+});
 
 /** The report of the exam as headings, sentences and tables. */
 export function drawReport(text) {

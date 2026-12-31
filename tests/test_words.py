@@ -181,7 +181,8 @@ def test_every_message_that_the_page_can_show_is_offered_for_translation():
 CODES = {"something else", "marked in review", "adds value", "not said", "face detector",
          "blurred copies", "(prefers-reduced-motion: reduce)", "light dark",
          "input, select, textarea", "tbody tr", "button, a, summary", "bar one-job", "cannot say",
-         "Does not look like your labelled repeats"}
+         "Does not look like your labelled repeats",
+         "Much shorter or longer than your labelled repeats"}
 
 
 def test_no_script_of_the_page_writes_a_text_that_is_not_offered():
@@ -285,7 +286,8 @@ def test_no_text_is_left_out_of_the_exam_report(dotted):
     rows, verdict = decide(score, .4, 20)
     for noise in (None, .1, .5):
         result = {"verdict": verdict, "exam": {"matching": score, "plain average": score},
-                  "chosen": "matching", "learned_from": 12, "rows": rows}
+                  "chosen": "matching", "learned_from": 12, "rows": rows,
+                  "chosen_on": 14}
         assert not left(exam_report(result, sheet, noise, DOTS))
 
 

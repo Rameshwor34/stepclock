@@ -36,11 +36,14 @@ def _lse(a, axis):
     return (m + np.log(np.exp(a - m).sum(axis, keepdims=True))).squeeze(axis)
 
 
-def edge_doubt(logp, trans, edges, half=15) -> list[float]:
-    """Seconds of doubt for each edge (step before, step after, row).
+def edge_moments(logp, trans, edges, half=15, near=4) -> list[tuple[float, float]]:
+    """[(second, doubt in seconds)] for each edge (step before, step after, row).
 
     A[t] adds up all paths that lead to row t, B[t] all that go on from there. Together they give
     a chance for every possible moment of the edge. Its spread is the doubt.
+
+    Rows are 0.13 seconds apart. The chances of the rows close by say where between two rows the
+    edge lies, so the second is their mean and not the row itself.
     """
     T, C = logp.shape
     A, B = np.zeros((T, C)), np.zeros((T, C))
@@ -55,5 +58,12 @@ def edge_doubt(logp, trans, edges, half=15) -> list[float]:
         q = A[w - 1, a] + trans[a, b] + logp[w, b] + B[w, b]
         q = np.exp(q - q.max())
         q /= q.sum()
-        out.append(float(np.sqrt((q * (w - (q * w).sum()) ** 2).sum()) / HZ))
+        close = np.abs(w - t) <= near
+        at = float((q * w)[close].sum() / q[close].sum()) if q[close].sum() > 0 else float(t)
+        out.append((at / HZ, float(np.sqrt((q * (w - (q * w).sum()) ** 2).sum()) / HZ)))
     return out
+
+
+def edge_doubt(logp, trans, edges, half=15) -> list[float]:
+    """Only the doubt of each edge."""
+    return [d for _, d in edge_moments(logp, trans, edges, half)]

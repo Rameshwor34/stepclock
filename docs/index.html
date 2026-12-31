@@ -207,15 +207,16 @@
 
       <div style="display: grid; gap: 18px">
         <h3>The exam it has to pass on a real job</h3>
-        <p>These limits were written down before any real exam. It opens once, on 20 repeats that no method has seen, and the worst row decides. The program keeps it locked until all labels are there. The report also warns when the mean time of a step is more than 10% off, because these rows cannot see that.</p>
+        <p>These limits were written down before any real exam. It opens once, on 20 repeats that no method has seen, and the worst row decides. The program keeps it locked until all labels are there. A job with long repeats may use more labelled video.</p>
         <table class="wide">
-          <thead><tr><th scope="col">On 20 unseen repeats</th><th scope="col">Pass</th><th scope="col">One more weekend</th><th scope="col">Stop</th></tr></thead>
+          <thead><tr><th scope="col">On 20 unseen repeats</th><th scope="col">Passed</th><th scope="col">Not yet</th><th scope="col">Not suitable</th></tr></thead>
           <tbody>
-            <tr><td>Repeats found</td><td data-l="Pass">18 or more, at most 1 false</td><td data-l="One more weekend">16 or 17</td><td data-l="Stop">15 or fewer</td></tr>
-            <tr><td>Error in the time of one repeat</td><td data-l="Pass">5% or less</td><td data-l="One more weekend">5 to 8%</td><td data-l="Stop">over 8%</td></tr>
-            <tr><td>Step edge, median error</td><td data-l="Pass">0.5 s or less</td><td data-l="One more weekend">0.5 to 0.8 s</td><td data-l="Stop">over 0.8 s</td></tr>
-            <tr><td>Against the plain average</td><td data-l="Pass">a quarter better</td><td data-l="One more weekend">better</td><td data-l="Stop">no better</td></tr>
-            <tr><td>Video that had to be labelled</td><td data-l="Pass">30 min or less</td><td data-l="One more weekend">30 to 45 min</td><td data-l="Stop">more</td></tr>
+            <tr><td>Repeats found</td><td data-l="Passed">18 or more, at most 1 false</td><td data-l="Not yet">16 or 17</td><td data-l="Not suitable">15 or fewer</td></tr>
+            <tr><td>Error in the time of one repeat</td><td data-l="Passed">5% or less</td><td data-l="Not yet">5 to 8%</td><td data-l="Not suitable">over 8%</td></tr>
+            <tr><td>Step edge, median error</td><td data-l="Passed">0.5 s or less, and at most a quarter of the shortest step</td><td data-l="Not yet">0.5 to 0.8 s</td><td data-l="Not suitable">over 0.8 s, or over 40% of the shortest step</td></tr>
+            <tr><td>Against the plain average</td><td data-l="Passed">a quarter better</td><td data-l="Not yet">better</td><td data-l="Not suitable">no better</td></tr>
+            <tr><td>Video that had to be labelled</td><td data-l="Passed">30 min or less</td><td data-l="Not yet">30 to 45 min</td><td data-l="Not suitable">more</td></tr>
+            <tr><td>Steps whose mean time is more than 10% off</td><td data-l="Passed">none</td><td data-l="Not yet">one or more</td><td data-l="Not suitable">–</td></tr>
           </tbody>
         </table>
       </div>

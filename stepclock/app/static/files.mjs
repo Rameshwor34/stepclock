@@ -219,7 +219,7 @@ $("add-form").onsubmit = safely(async (e) => {
 function followFeatures(id) {
   const wait = setInterval(safely(async () => {
     const v = await ask(`/videos/${id}`);
-    if (v.state === "working") return say(t("You can label now. The features are still being made."));
+    if (v.state === "working") return say([t("You can label now. The features are still being made."), v.expect].filter(Boolean).join(" "));
     clearInterval(wait);
     await loadVideos();
     say(v.state === "ready" ? t("The features are ready.") : v.error);

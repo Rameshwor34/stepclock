@@ -79,7 +79,7 @@ def test_calibration_sets_one_range_for_each_method(study, calibrated):
     model = ranges[10, "step model"]
     assert model["kind"] == "doubt" and len(model["factories"]) == 10
     assert model["size"] == max(model["factories"].values())
-    assert ranges[10, "matching"]["kind"] == "seconds"
+    assert ranges[10, "matching"]["kind"] == "doubt"        # it says how sure it is, too
     assert not {"labelled means", "plain average"} & {m for _, m in ranges}     # they find no edge
     assert not study[0].store.runs("job_00")                                    # nothing was opened
 

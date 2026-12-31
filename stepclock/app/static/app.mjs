@@ -94,7 +94,7 @@ on.mode = safely(async (mode) => {
 const clicks = { play: watch.play, begin: label.begin, odd: label.odd, undo: label.undo, likely: label.likely,
   learn: review.learn, rate, approve: review.approve, check: review.check, "look-at": review.lookAt, around: review.around, here: review.here, accept: review.accept,
   next: review.next, strange: review.strange, divide: review.divide, dismiss: review.dismiss, join: review.join,
-  "open-exam": label.openExam };
+  "open-exam": label.openExam, "change-needs": label.changeNeeds };
 for (const [id, f] of Object.entries(clicks)) $(id).onclick = () => f();
 $("mode-label").onclick = () => { say(""); on.mode("label"); };
 $("mode-review").onclick = () => { say(""); on.mode("review"); };

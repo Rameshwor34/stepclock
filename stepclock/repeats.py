@@ -11,6 +11,7 @@ import numpy as np
 from . import HZ
 
 UNKNOWN = -100      # nobody labelled this moment
+PAUSE = -1          # a person marked it: nobody worked, in the middle of a repeat
 
 
 @dataclass
@@ -53,8 +54,11 @@ def spans(repeats: list[Repeat]) -> list[list[Repeat]]:
     return out
 
 
-def to_path(repeats: list[Repeat], n: int) -> np.ndarray:
-    """Pauses are background if no whole repeat fits in them. In a longer one a repeat may hide."""
+def to_path(repeats: list[Repeat], n: int, pause=UNKNOWN) -> np.ndarray:
+    """pause: what the marked pauses inside a repeat become.
+
+    A rest between two repeats is background if no whole repeat fits in it. In a longer one a
+    repeat may hide."""
     y = np.full(n, UNKNOWN)
     whole = min((r.end - r.start for r in repeats if r.kind == "normal"), default=0)
     rs = sorted(repeats, key=lambda r: r.start)
@@ -72,7 +76,7 @@ def to_path(repeats: list[Repeat], n: int) -> np.ndarray:
                 y[row(t):row(r.ends[k])] = k
                 t = r.ends[k]
             for since, until in r.pauses:           # a pause does not look like the step around it
-                y[row(since):row(until)] = UNKNOWN
+                y[row(since):row(until)] = pause
     return y
 
 

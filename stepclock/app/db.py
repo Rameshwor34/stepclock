@@ -478,7 +478,7 @@ class Store:
 
     # ---- repeats and edges ----
     def add_repeat(self, video: int, job: str, r: Repeat, *, split="work", who=None, round=1,
-                   source="person", reason=None, run=None, asks=None) -> int:
+                   source="person", reason=None, run=None, asks=None, gain=None) -> int:
         sheet = self.job(job)
         times = [r.start, *(r.ends[k] for k in sorted(r.ends))]
         if not r.ends or not set(r.ends) <= set(sheet.names):
@@ -504,10 +504,12 @@ class Store:
                 self._free(video, job, round, r)
                 self._changed(job, "a repeat was added")
             id_ = self.db.execute(
-                "INSERT INTO repeat (id, video, job, version, kind, reason, split, round, source, "
-                "approved, asks, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO repeat (id, video, job, version, kind, reason, split, round, "
+                "source, approved, asks, gain, pauses, made) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (self._new_number("repeat"), video, job, sheet.version, r.kind, reason, split,
-                 round, source, int(source == "person"), asks, _now())).lastrowid or 0
+                 round, source, int(source == "person"), asks, gain,
+                 json.dumps(r.pauses) if r.pauses else None, _now())).lastrowid or 0
             self.db.executemany(
                 "INSERT INTO edge (repeat, step, seconds, doubt, source, who, run, made, account) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -814,6 +816,48 @@ class Store:
         rows = self._all("SELECT * FROM run WHERE job = ? ORDER BY id", job)
         return [r | {"scores": json.loads(r["scores"]), "labels": json.loads(r["labels"])}
                 for r in rows]
+
+    def skip_answers(self) -> list[tuple[float, bool]]:
+        """(how clear a skipped step looked, was it skipped) for each question that got an answer.
+
+        A required step that was skipped makes the repeat odd, or the guess goes away."""
+        return [(r["gain"], bool(r["skipped"])) for r in self._all(
+            "SELECT r.gain, (r.kind <> 'normal' OR d.original IS NOT NULL OR r.removed IS NOT NULL"
+            ") AS skipped FROM repeat r LEFT JOIN dismissed d ON d.original = r.id "
+            "WHERE r.asks IS NOT NULL AND r.gain IS NOT NULL AND (r.approved = 1 OR "
+            "d.original IS NOT NULL OR r.removed IS NOT NULL)")]
+
+    def corrected_since(self, job: str) -> int:
+        """Edges that a person moved after the program learned the last time."""
+        last = next((r["made"] for r in reversed(self.runs(job)) if r["kind"] == "model"), None)
+        return self._all(
+            "SELECT count(*) AS n FROM edge_now e JOIN repeat r ON r.id = e.repeat "
+            "WHERE r.job = ? AND r.version = ? AND r.source = 'model' AND e.source = 'person' "
+            "AND e.made > ?", job, self.job(job).version, last)[0]["n"] if last else 0
+
+    def exam_record(self, job: str) -> dict | None:
+        """How the labels of the exam were made: by whom, when, in how many sittings, and how many
+        edges were moved later."""
+        rows = self._all(
+            "SELECT r.id, min(e.made) AS first, max(e.made) AS last, min(e.who) AS who, "
+            "r.video, min(e.seconds) AS at FROM repeat r JOIN edge e ON e.repeat = r.id "
+            "WHERE r.job = ? AND r.version = ? AND r.split = 'exam' AND r.round = 1 AND "
+            "r.removed IS NULL AND e.source = 'person' GROUP BY r.id ORDER BY first, r.id", job,
+            self.job(job).version)
+        if not rows:
+            return None
+        made = [datetime.fromisoformat(r["first"]) for r in rows]
+        gaps = [(b - a).total_seconds() for a, b in zip(made, made[1:])]
+        close = [g for g in gaps if g <= 1800]
+        moved = self._all("SELECT count(*) AS n FROM edge a JOIN edge b ON a.repeat = b.repeat AND "
+                          "a.step = b.step AND b.id > a.id WHERE a.repeat IN (SELECT value FROM "
+                          "json_each(?))", json.dumps([r["id"] for r in rows]))[0]["n"]
+        places = [(r["video"], r["at"]) for r in rows]
+        return {"n": len(rows), "who": sorted({r["who"] for r in rows if r["who"]}),
+                "first": rows[0]["first"], "last": rows[-1]["first"], "moved": moved,
+                "sittings": 1 + sum(g > 1800 for g in gaps),
+                "seconds": float(np.median(close)) if close else None,
+                "in_order": places == sorted(places)}
 
     def exam_seen_by_a_model(self, job: str) -> list[int]:
         """Exam repeats labelled, or moved, on a video after a model had timed that video.

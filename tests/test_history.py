@@ -73,7 +73,7 @@ def test_a_study_of_every_older_version_opens_with_all_that_is_in_it(file, tmp_p
 
 @pytest.mark.parametrize("file", OLD, ids=lambda f: f.stem)
 def test_an_older_study_is_copied_before_it_is_changed(file, tmp_path):
-    was = 2 if file.stem == "0.2.0b" else 0
+    was = {"0.2.0b": 2, "0.2.0c": 3}.get(file.stem, 0)
     s = Store(old_study(file, tmp_path))
     [copy] = s.copies()
     db = sqlite3.connect(copy)
@@ -105,6 +105,15 @@ def test_the_approval_of_a_line_from_before_its_state_was_kept_has_to_be_given_a
     [r] = lines(w)
     assert r["name"] == "L" and r["approved_by"] is None
     w.store.close()
+
+
+def test_a_question_from_before_its_number_was_kept_counts_for_nothing(tmp_path):
+    """Layout 3 asked whether a step was skipped, and did not say how clear that was."""
+    s = Store(old_study(Path("tests/studies/0.2.0c.sql"), tmp_path))
+    guess = next(r for r in s.rows(1, "fold_box") if r["asks"] == 2)
+    s.review(guess["id"], approved=1, who="AA")
+    assert s.skip_answers() == []
+    s.close()
 
 
 def test_a_study_of_a_newer_version_is_refused_and_not_touched(tmp_path):

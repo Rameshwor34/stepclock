@@ -1,6 +1,8 @@
 """What the program does with your data folder. The command line and the web page both use this."""
 import functools
+import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -18,15 +20,19 @@ from .. import HZ, __version__
 from .. import exam as exams
 from ..ask import settle
 from ..features import weights as model_files
-from ..features.extract import encoder, extract_video
+from ..features.extract import encoder, extract_video, made_with
 from ..ingest import blur
 from ..ingest.cut import make_proxy, only_pictures
 from ..ingest.probe import frame_times, holes, probe
-from ..repeats import Repeat, to_path
+from ..metrics.edges import match
+from ..ready import NEED, needs
+from ..repeats import PAUSE, Repeat, to_path
+from ..steps import RECIPE
 from ..steps.dtw import Warp
 from ..steps.familiar import Familiar, another_job
-from ..steps.model import StepModel
+from ..steps.model import SIZES, StepModel
 from ..steps.period import period
+from ..steps.skips import MARGIN
 from ..words import Listed, Said, day, say, tell, why
 from .db import Store
 from .sheets import Sheets
@@ -37,6 +43,7 @@ KINDS = (".mp4", ".mov", ".m4v", ".mkv", ".avi")
 DETECTOR = "weights/yunet.onnx"
 # Stands in the study as the reason of a guess, in English. The page translates it.
 UNLIKE = "Does not look like your labelled repeats"
+LENGTH = "Much shorter or longer than your labelled repeats"
 BUSY = ("arriving", "blurring")         # states of a file that nobody can use yet
 FAR = timedelta(days=731)               # a deletion date after that looks like a typing error
 
@@ -52,6 +59,10 @@ def git_commit() -> str | None:
         return git("rev-parse", "--short", "HEAD") + ("+" if git("status", "--porcelain") else "")
     except (OSError, subprocess.CalledProcessError):
         return None
+
+
+def _load(file: Path):
+    return (Warp.load(file) if file.suffix == ".npz" else StepModel.load(file))
 
 
 def _alone(f):
@@ -80,6 +91,7 @@ class Work(Sheets):
         self.net, self.busy, self.naming = None, threading.Lock(), threading.Lock()
         self.long = threading.Lock()                        # held by learning and by an exam
         self.errors: dict[int, str] = {}
+        self.pace: dict[int, float] = {}                    # video: minutes that are left
         self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
                         for what in ("weights", "detector", "copies")}
         self.arriving: dict[str, tuple[str, str]] = {}      # file name: (state, what to say)
@@ -114,12 +126,13 @@ class Work(Sheets):
         return [self.root / v["path"], self.proxy_file(v["id"]), *self.made_from(v),
                 *(f for j in jobs for f in self.approved.glob(f"{j}.v*")),
                 *(f for f in window.rglob("*") if f.is_file() and "Cache" in str(f.parent)),
-                *(f for f in self.runs.glob("*.pt") if self._learned_from(f, v["consent"]))]
+                *(f for f in [*self.runs.glob("*.pt"), *self.runs.glob("*.npz")]
+                  if self._learned_from(f, v["consent"]))]
 
     @staticmethod
     def _learned_from(model: Path, consent: str) -> bool:
         try:
-            return consent in StepModel.load(model).trained_on
+            return consent in _load(model).trained_on
         except Exception:           # nobody can say who is in a broken file, so it goes too
             return True
 
@@ -401,7 +414,39 @@ class Work(Sheets):
             self.net = self.net or encoder(self.encoder, self.weights, self.dev)
             path = self.root / self.store.video(video)["path"]
             return extract_video(self.net, self.encoder, path, self.feat, self.batch, tell,
-                                 stem=f"v{video:04d}")
+                                 stem=f"v{video:04d}",
+                                 pace=functools.partial(self._pace, video))
+
+    def _pace(self, video, done, total, spent):
+        if done:
+            self.pace[video] = spent / done * max(0., total - done) / 60
+
+    def still(self, video: int) -> str | None:
+        """How long the features of this video still take, measured on this computer."""
+        left = self.pace.get(video)
+        if left is None or self.state(video) != "working":
+            return None
+        told = (say("About {n:.0f} minutes are left on this computer.", n=max(1, left))
+                if left < 90 else
+                say("About {n:.1f} hours are left on this computer.", n=left / 60))
+        if left >= 120 and self.dev == "cpu" and self.encoder.split("+")[0] in ("vitl", "vitl2"):
+            told = Listed([told, say("No graphics card is used. `stepclock app --encoder vitb` "
+                                     "uses a smaller model, which is about three times as "
+                                     "fast.")], " ")
+        return told
+
+    def one_kind(self, videos):
+        """Features from other weights look alike and mean something else, so they never mix."""
+        kinds: dict[tuple, list[int]] = {}
+        for v in videos:
+            if kind := made_with(self.feature_file(v)):
+                kinds.setdefault(kind, []).append(v)
+        if len(kinds) > 1:
+            few = min(kinds.values(), key=len)
+            raise ValueError(say("the features of video {videos} were made with other weights or "
+                                 "an older version than the rest. Make them again: `stepclock "
+                                 "features {videos} --again`",
+                                 videos=" ".join(map(str, few))))
 
     def state(self, video: int) -> str:
         if video in self.errors:
@@ -414,6 +459,11 @@ class Work(Sheets):
             raise ValueError(say("video {video} has no {encoder} features yet. Run `stepclock "
                                  "features` first", video=video, encoder=self.encoder))
         return np.load(f).astype(np.float32)
+
+    def stretch(self, video: int, start: float, end: float) -> np.ndarray:
+        """Only these seconds of the features. A whole shift is hundreds of megabytes."""
+        rows = np.load(self.feature_file(video), mmap_mode="r")
+        return np.asarray(rows[max(0, int(start * HZ)):max(0, math.ceil(end * HZ))], np.float32)
 
     # ---- learning, guessing, the exam ----
     def _labelled(self, job, *splits, approved=1):
@@ -477,46 +527,92 @@ class Work(Sheets):
         learn, tune = self._labelled(job, "learn", "work"), self._labelled(job, "tune")
         if not learn:
             raise ValueError(say("label some repeats first, with the split 'learn'"))
-        if method == "matching":
-            model = Warp.train([(self.x(v), rs) for v, rs in learn.items()])
+        timed = [v["id"] for v in self.shown_in(job) if self.feature_file(v["id"]).exists()
+                 and (v["yes"] if videos is None else v["id"] in videos)]
+        self.one_kind({*learn, *tune, *timed})
+        made_of = self._made_of(sheet, method, rounds, learn, tune)
+        file = self._same_model(job, made_of)
+        if file:
+            model = StepModel.load(file, self.dev) if file.suffix == ".pt" else Warp.load(file)
+        elif method == "matching":
+            model = Warp.train([(self.x(v), rs) for v, rs in learn.items()],
+                               required=sheet.required)
         else:
             def paths(part):
-                return [(x, to_path(rs, len(x))) for v, rs in part.items() for x in [self.x(v)]]
+                return [(x, to_path(rs, len(x), PAUSE)) for v, rs in part.items()
+                        for x in [self.x(v)]]
             model = StepModel.train(paths(learn), len(sheet.steps), sheet.required, paths(tune),
-                                    rounds, dev=self.dev)
+                                    rounds, dev=self.dev, tries=exams.TRIES, sizes=SIZES)
         ids = [i for s in ("learn", "work", "tune")
                for i, _ in self.store.repeats(None, job, split=s, approved=1)]
         if videos is not None:
             self.store.set_shows(job, videos)
-        timed = [v["id"] for v in self.shown_in(job)
-                 if v["yes"] and self.feature_file(v["id"]).exists()]
         run = self.store.add_run(job, "model", {"method": method, "videos": timed,
-                                             "encoder": self.encoder}, ids,
-                                 git_commit())
-        if isinstance(model, StepModel):
-            file = self.runs / f"{job}.run{run:04d}.pt"
-            model.save(file, self.sources(learn | tune))
-            self.store.name_file(run, file.name)
-        found, unlike, elsewhere = 0, 0, []
+                                             "encoder": self.encoder, "recipe": RECIPE,
+                                             "made_of": made_of}, ids, git_commit())
+        if not file:
+            file = self._keep_model(model, f"{job}.run{run:04d}", learn | tune)
+        self.store.name_file(run, file.name)
+        found, unlike, elsewhere, moved = 0, 0, [], 0
+        margin = self.store.setting("skip_margin", MARGIN)
         familiar = Familiar([(self.x(v), rs) for v, rs in learn.items()])
         for v in timed:
+            old = [r for _, r in self.store.repeats(v, job, approved=0)]
             self.store.clear_guesses(v, job)
             mine = [r for _, r in self.store.repeats(v, job)]
             x = self.x(v)
-            candidates = (model.review(x) if isinstance(model, StepModel)
+            candidates = (model.review(x, margin) if isinstance(model, StepModel)
                           else [(r, None) for r in model.repeats(x)])
             candidates = [(r, missing) for r, missing in candidates if not self._touches(r, mine)]
             strange = [familiar.strange(x, r) for r, _ in candidates]
+            rest = [r for r in (model.possible(x) if isinstance(model, Warp) else [])
+                    if not self._touches(r, mine) and not familiar.strange(x, r)]
             if not mine and another_job(strange):       # a person's label says that it is there
                 elsewhere.append(v)
                 continue
             for (r, missing), odd in zip(candidates, strange):
                 unlike += odd
-                self.store.add_repeat(v, job, r, source="model", run=run, asks=missing,
+                self.store.add_repeat(v, job, r, source="model", run=run,
+                                      asks=missing and missing[0], gain=missing and missing[1],
                                       reason=UNLIKE if odd else None)
                 found += 1
+            new = [r for r, _ in candidates]
+            moved += sum(any(abs(new[i].ends[k] - old[j].ends[k]) > .2
+                             for k in new[i].ends.keys() & old[j].ends.keys())
+                         for i, j in match(new, old))
+            for r in rest:
+                self.store.add_repeat(v, job, r, source="model", run=run, reason=LENGTH)
+                found += 1
         return {"run": run, "method": method, "learned_from": len(ids), "repeats_found": found,
-                "unlike": unlike, "not_this_job": elsewhere}
+                "unlike": unlike, "not_this_job": elsewhere, "moved": moved,
+                "known_model": made_of in {r["scores"].get("made_of") for r in self.store.runs(job)
+                                           if r["id"] != run},
+                "one_step": len(sheet.steps) == 1}
+
+    def _made_of(self, sheet, method, rounds, learn, tune) -> str:
+        """The same letters whenever the same labels, features and settings would teach a model."""
+        def of(part):
+            files = {v: self.feature_file(v) for v in part}
+            seen = {v: list(f.stat()[6:9:2]) if f.exists() else None for v, f in files.items()}
+            return [[v, seen[v], [[r.kind, r.start, sorted(r.ends.items()), r.pauses]
+                                  for r in rs]] for v, rs in sorted(part.items())]
+        text = json.dumps([RECIPE, method, rounds, self.encoder, sorted(sheet.names),
+                           sorted(sheet.required), of(learn), of(tune)])
+        return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+    def _same_model(self, job: str, made_of: str) -> Path | None:
+        """A model that learned exactly this before, also the one that the exam has tested."""
+        for r in reversed(self.store.runs(job)):
+            if r["file"] and r["scores"].get("made_of") == made_of:
+                file = self.runs / r["file"]
+                if file.exists():
+                    return file
+        return None
+
+    def _keep_model(self, model, name: str, videos) -> Path:
+        file = self.runs / f"{name}{'.pt' if isinstance(model, StepModel) else '.npz'}"
+        model.save(file, self.sources(videos))
+        return file
 
     @staticmethod
     def _touches(r: Repeat, mine) -> bool:
@@ -568,6 +664,24 @@ class Work(Sheets):
         if late:
             notes.append(say("**{n} exam labels were made or moved after a model had run.**",
                              n=len(late)))
+        need = needs(self, job)
+        if any(need[k] < NEED[k] for k in NEED):
+            notes.append(say("**Fewer repeats than usual were asked for:** {learn} to learn from, "
+                             "{tune} for tuning, {exam} for the exam and {second} labelled twice.",
+                             **need))
+        if record_of := self.store.exam_record(job):
+            notes.append(say(
+                "Labels of the exam: {n} repeats by {who}, between {first} and {last}, in "
+                "{sittings} sittings. {moved} edges were moved later. The program cannot know "
+                "whether somebody helped.", n=record_of["n"], who=", ".join(record_of["who"]),
+                first=day(record_of["first"], minutes=True),
+                last=day(record_of["last"], minutes=True), sittings=record_of["sittings"],
+                moved=record_of["moved"]))
+            if record_of["seconds"] is not None:
+                notes.append(say("From one of them to the next it took {x:.0f} s in the middle.",
+                                 x=record_of["seconds"]))
+            if not record_of["in_order"]:
+                notes.append(say("They were not labelled in the order of the video."))
         if again:
             notes.append(say("An earlier try stopped before it had a result. Nobody saw anything "
                              "of it."))
@@ -575,11 +689,19 @@ class Work(Sheets):
         def text(language):
             return "\n".join([exams.report(result, sheet, self.store.noise_floor(job), language),
                               *tell(notes, language), ""])
-        s = result["exam"][result["chosen"]]
+        s, record = result["exam"][result["chosen"]], text("en")
+        kept = self._keep_model(result["model"], f"{job}.exam{opened[0]:04d}",
+                                parts["learn"] | parts["tune"])
+        self.store.name_file(opened[0], kept.name)
         self.store.finish_exam(opened[0], {
             "method": result["chosen"], "verdict": result["verdict"], "encoder": self.encoder,
+            "recipe": RECIPE, "learned_from": result["learned_from"],
+            "report": hashlib.sha256(record.encode()).hexdigest(),
+            "made_of": self._made_of(sheet, result["chosen"], rounds, parts["learn"],
+                                     parts["tune"]),
             **{k: v for k, v in s.items() if k != "edges"}})
-        (self.runs / f"{job}.exam{opened[0]:04d}.md").write_text(text("en"), encoding="utf-8")
+        (self.runs / f"{job}.exam{opened[0]:04d}.md").write_text(record, encoding="utf-8",
+                                                                 newline="\n")
         return text(language)
 
     def exam_report(self, job: str) -> str | None:
@@ -588,7 +710,12 @@ class Work(Sheets):
         for r in reversed(self.store.runs(job)):
             file = self.runs / f"{job}.exam{r['id']:04d}.md"
             if r["kind"] == "exam" and r["version"] == version and file.exists():
-                return file.read_text(encoding="utf-8")
+                text = file.read_text(encoding="utf-8")
+                known = r["scores"].get("report")
+                if known and known != hashlib.sha256(text.encode()).hexdigest():
+                    return ("**Somebody changed this file after the exam. The result in the study "
+                            f"is: {r['scores']['verdict']}.**\n\n{text}")
+                return text
         return None
 
     # ---- help with labelling ----
@@ -620,13 +747,27 @@ class Work(Sheets):
         if self.store.repeats(video, job, split="exam", round=None):
             raise ValueError(say("this video has labels for the exam, so you search its repeats "
                                  "without help"))
-        x = self.x(video)
         labels = {v: rs[:3] for v, rs in self._labelled(job, "learn", "tune", "work").items()
                   if any(r.kind == "normal" for r in rs[:3])}
         if labels:
-            runs = [(self.x(v), rs) for v, rs in list(labels.items())[:3]]
-            return next((r.start for r in Warp.train(runs).repeats(x) if r.start > after + .5),
-                        None)
+            runs = []
+            for v, rs in list(labels.items())[:3]:
+                a, b = max(0., math.floor(rs[0].start) - 2.), rs[-1].end + 2
+                runs.append((self.stretch(v, a, b), [Repeat(
+                    r.start - a, {k: t - a for k, t in r.ends.items()}, r.kind) for r in rs]))
+            guide, end = Warp.train(runs), self.store.video(video)["seconds"] or 0
+            # Ten repeats at a time, because the next one is nearly always close by.
+            wide = 10 * max(r.end - r.start for _, rs in runs for r in rs)
+            at = max(0., math.floor(after) - 1.)
+            while at < end:
+                x = self.stretch(video, at, at + wide)
+                if len(x) <= HZ:
+                    return None
+                if starts := [at + r.start for r in guide.repeats(x) if at + r.start > after + .5]:
+                    return starts[0]
+                at += .8 * wide
+            return None
+        x = self.x(video)
         every = period(x)
         return after + every if every and after + every < len(x) / HZ else None
 

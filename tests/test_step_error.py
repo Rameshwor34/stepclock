@@ -170,7 +170,8 @@ def test_times_that_a_person_labelled_need_no_exam(work):
 def test_learn_takes_the_method_that_the_exam_tested(work, monkeypatch):
     """The page always took the step model, also after an exam that had picked matching."""
     used = []
-    monkeypatch.setattr("stepclock.app.work.Warp.train", lambda *a: used.append("matching") or 1/0)
+    monkeypatch.setattr("stepclock.app.work.Warp.train",
+                        lambda *a, **k: used.append("matching") or 1/0)
     monkeypatch.setattr("stepclock.app.work.StepModel.train",
                         lambda *a, **k: used.append("step model") or 1/0)
     monkeypatch.setattr(work, "x", lambda v: __import__("numpy").zeros((3000, 4)))

@@ -19,7 +19,7 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 | **Trained ViT-L** | A 180.03-second public clip yielded 1,350 rows of 1,024 finite numbers. See [Windows setup](docs/WINDOWS.md) |
 | **Not tried yet** | A blind human-labelled factory exam or workshop pilot |
 | **Terms of the video model** | Meta publishes none for V-JEPA 2.1, the default. `--encoder vitl2` uses the older V-JEPA 2, which is under the MIT licence. It has not been compared on real work |
-| **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped internal steps. No validation on factory mistakes yet |
+| **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped steps. No validation on factory mistakes yet |
 | **Started** | A Windows app: an installer, a window of its own, choosing a video on the page and sending one from a phone. Tested by programs, not yet by people |
 | **Not built yet** | Real fixed-camera pilot, public label release and field benchmark |
 
@@ -49,7 +49,7 @@ On Linux or Docker Desktop with WSL 2, run `docker compose up --build` and open 
 
 - `stepclock curve --jobs 5 --rounds 150 --plot curve.svg` compares seven methods at four label counts. See the [synthetic results](docs/BUILD_LOG.md#16-learn-across-jobs-and-check-how-much-each-label-buys).
 - `stepclock split` and `stepclock benchmark` use the [whole-factory protocol](splits/README.md).
-- Review shows approved normal repeats, sample sizes, timing statistics and approval status for the whole job. When a path skipping a required internal step scores clearly better, Review asks you to check it. This has no effect on approval until a person acts. The threshold has only been tested on synthetic inputs.
+- Review shows approved normal repeats, sample sizes, timing statistics and approval status for the whole job. When a path skipping a required step scores clearly better, Review asks you to check it. This has no effect on approval until a person acts. The threshold has only been tested on synthetic inputs.
 
 ## How it works
 
@@ -71,7 +71,7 @@ flowchart LR
 | `stepclock/steps` | Learns a job from a few repeats, or matches it without training. Gives a doubt in seconds |
 | `stepclock/metrics` | Errors in seconds, standard time, repeats needed, range over factories |
 | `stepclock/app` | Page for labelling and review, API, database, Excel sheet |
-| `stepclock/exam.py` | Three methods against fixed limits: pass, one more weekend, or stop |
+| `stepclock/exam.py` | Three methods against fixed limits: passed, not yet, or not suitable |
 | `stepclock/languages` | One file for each language, with the texts that a native speaker has checked kept apart |
 | `configs/jobs` | The step sheets. Each says what you *see* when a step ends |
 

@@ -22,6 +22,7 @@ from ..ingest.cut import clip
 from ..line import approve as approve_the_line
 from ..line import book, of_content, save
 from ..line import lines as saved_lines
+from ..ready import change_needs
 from ..recordings import described
 from ..repeats import Repeat
 from ..sheet import parse
@@ -137,6 +138,13 @@ class NewLine(Approval):
 
 class Paused(Approval):
     pauses: list[tuple[float, float]]
+
+
+class Needs(Approval):
+    learn: int
+    tune: int
+    exam: int
+    second: int
 
 
 class Settings(Approval):
@@ -352,7 +360,8 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
 
     @app.get("/videos/{id_}")
     def video(id_: int):
-        return store.video(id_) | {"state": work.state(id_), "error": work.errors.get(id_)}
+        return store.video(id_) | {"state": work.state(id_), "error": work.errors.get(id_),
+                                   "expect": work.still(id_)}
 
     @app.patch("/videos/{id_}")
     def change_video(id_: int, b: ChangedVideo):
@@ -651,6 +660,11 @@ def make_app(work: Work, key: str | None = None) -> FastAPI:
     @app.get("/jobs/{job}/ready")
     def ready(job: str):
         return work.ready(job)
+
+    @app.put("/jobs/{job}/needs")
+    def change_need(job: str, b: Needs):
+        """Fewer or more repeats for the first test. The report says so when they are fewer."""
+        return change_needs(work, job, b.model_dump(exclude={"who"}), b.who)
 
     @app.post("/jobs/{job}/exam")
     def exam(job: str):

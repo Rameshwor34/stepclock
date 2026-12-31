@@ -38,6 +38,7 @@ from .db import Store, _named
 
 METHODS = {"matching": say("matching"), "step model": say("step model"),
            "plain average": say("plain average"), "an unknown method": say("an unknown method")}
+CAMERAS = {"head": say("on the head"), "fixed": say("fixed")}
 LETTER = ("US", "CA", "MX", "PH", "CL", "CO", "VE", "GT", "CR", "PA", "PR", "DO")
 FORMAT = "stepclock-times/1"            # raise the number when a name in the files changes
 
@@ -134,6 +135,7 @@ class Sheets:
                                  method=METHODS.get(model["scores"]["method"],
                                                     model["scores"]["method"]),
                                  code=model["git"]),
+            "tested_model": self._tested(job, model),
             "encoder": self.encoder, "practice": practice, "errors": errors,
             "waiting": len(self.store.repeats(None, job, approved=0)),
             "remarks": {r["id"]: r["note"] or r["reason"]
@@ -148,6 +150,20 @@ class Sheets:
             "paper": self.store.setting("paper") or usual_paper(), "takt": practice.takt,
             "mark": self.mark(job), "checked_by": self._checked(now),
         }, self._signed(job))
+
+    def _tested(self, job: str, model: dict | None) -> Said | None:
+        """Was the last model the very one of the exam? Otherwise its error is an estimate."""
+        version = self.store.job(job).version
+        exam = next((r for r in reversed(self.store.runs(job)) if r["kind"] == "exam"
+                     and r["scores"] and r["version"] == version), None)
+        if not model or not exam or model["made"] < exam["made"]:
+            return None
+        if exam["scores"].get("made_of") and (
+                exam["scores"]["made_of"] == model["scores"].get("made_of")):
+            return say("the very model that the exam tested")
+        return say("trained again after the exam, on {n} repeats. The exam tested the way of "
+                   "learning, on {tested} repeats, and not this model", n=len(model["labels"]),
+                   tested=exam["scores"].get("learned_from", "?"))
 
     # ---- approvals ----
     def approve(self, job: str, who: str, sure=()) -> dict:
@@ -264,14 +280,21 @@ class Sheets:
                     step = number[names[b["step"]].casefold()]
                     counted[step] += 1
                     placed[step] += bool(by_program)
-                    used |= {(s.get("method", "an unknown method"), s.get("encoder", "unknown"))
+                    used |= {(s.get("method", "an unknown method"), s.get("encoder", "unknown"),
+                              s.get("recipe", 1))
                              for s in (runs.get(e["run"], {}) for e in by_program)}
         share = {k: placed[k] / n for k, n in counted.items()}
         offs, reason = None, None
         if used and not exam:
             reason = say("no exam of this step sheet yet")
-        elif exam and used - {(exam["method"], exam["encoder"])}:
-            def named(method, encoder):
+        elif exam and {u[2] for u in used} - {exam.get("recipe", 1)}:
+            reason = say("the exam tested an older way to find the edges. The times come from a "
+                         "newer version of Stepclock, or the other way round")
+        elif exam and (new := self._cameras_without_exam(job)):
+            reason = say("no exam tested this kind of camera: {cameras}",
+                         cameras=Listed([CAMERAS[c] for c in new]))
+        elif exam and used - {(exam["method"], exam["encoder"], exam.get("recipe", 1))}:
+            def named(method, encoder, *_):
                 return say("{method} with {encoder}", method=METHODS.get(method, method),
                            encoder=encoder)
             reason = say("the exam tested {this}, the times come from {others}",
@@ -306,6 +329,17 @@ class Sheets:
         return videos, {v["worker"].strip().casefold() for v in self.store.videos()
                         if v["id"] in videos}
 
+    def _cameras_without_exam(self, job: str) -> list[str]:
+        """Kinds of camera behind times of the program that the exam has not seen."""
+        found = self._exam_people(job)
+        if not found or not found[0]:
+            return []
+        kind = {v["id"]: v["camera"] for v in self.store.videos()}
+        used = {kind[r["video"]] for j in [job, *self.variants(job)]
+                for r in self.store.rows(None, j, approved=1) if r["kind"] == "normal"
+                and any(e["source"] == "model" for e in r["edges"])}
+        return sorted(used - {kind[v] for v in found[0] if v in kind})
+
     def _exam_covers(self, job: str) -> list[tuple[Said, Said]]:
         found = self._exam_people(job)
         return [(say("The exam covered"), say(
@@ -328,7 +362,8 @@ class Sheets:
         far = {s["name"]: s["unusual"] for s in step_statistics(sheet, st.normal, errors, practice)}
         normal = [c for c in all_ if c.repeat.kind == "normal"]
         return {"approved_by": who, "normal": len(normal), "excluded": len(all_) - len(normal),
-                "error_unknown": errors["why"], "checked_by": method["checked_by"],
+                "error_unknown": errors["why"], "corrected": self.store.corrected_since(job),
+                "checked_by": method["checked_by"],
                 "practice": {"who": practice.who, "made": practice.made, "said": practice.said},
                 "people": len(set(st.people)), "hints": method["hints"], "mark": method["mark"],
                 "setup": sum(c.setup for c in all_),

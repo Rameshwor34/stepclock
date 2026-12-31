@@ -11,13 +11,23 @@ import numpy as np
 from . import HZ
 from .metrics.edges import f1, score, step_times
 from .metrics.timing import time_error
-from .repeats import Repeat, row, spans, to_path
+from .repeats import PAUSE, Repeat, row, spans, to_path
 from .sheet import JobSheet
 from .steps.dtw import Warp
-from .steps.model import StepModel
+from .steps.model import SIZES, StepModel
 from .words import Listed, say, tell
 
 FAR = 1e6       # seconds between two videos, so that their repeats never meet
+TRIES = 3       # networks of the step model that decide together
+FOLDS = 3       # parts of the learning repeats that take turns to help with the choice
+MOST_MINUTES = 30       # of labelled video. A job with long repeats may need more, see `allowed`
+WRONG = 10, .1  # a step whose mean time is off by more than this share, in percent, and seconds
+
+
+def allowed(repeats) -> float:
+    """Minutes of labelled video that are fair. Fifteen repeats of three minutes take 45."""
+    long = [r.end - r.start for r in repeats if r.kind == "normal"]
+    return max(MOST_MINUTES, 1.3 * 15 * float(np.median(long)) / 60) if long else MOST_MINUTES
 
 
 @dataclass
@@ -97,7 +107,7 @@ def _before_exam(v: dict) -> dict:
 
 
 def _paths(videos, which):
-    return [(v["x"], to_path(v[which], len(v["x"]))) for v in videos if v[which]]
+    return [(v["x"], to_path(v[which], len(v["x"]), PAUSE)) for v in videos if v[which]]
 
 
 def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=lambda: None):
@@ -109,21 +119,18 @@ def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=
     if not learn or not any(v["tune"] for v in videos):
         raise ValueError(say("the exam needs repeats to learn from and repeats to tune with"))
     seen = [_before_exam(v) for v in videos]
-    methods: dict = {"matching": Warp.train([(v["x"], v["learn"]) for v in seen if v["learn"]])}
-    if len(sheet.steps) > 1:
-        methods["step model"] = StepModel.train(
-            _paths(seen, "learn"), len(sheet.steps), sheet.required, _paths(seen, "tune"), rounds,
-            dev=dev)
+    methods = _learn(seen, sheet, rounds, dev, TRIES, SIZES)
 
     def finds(m):
         return lambda v, true: m.repeats(v["x"])
-    tune = {name: _score(seen, "tune", finds(m)) for name, m in methods.items()}
-
-    def rank(name):
-        s = tune[name]
-        edge = s["edge_median"] if math.isfinite(s["edge_median"]) else math.inf
-        return s["of"] - s["found"] + s["false"], edge
-    chosen = min(methods, key=rank)
+    rounds_of = {name: [_score(seen, "tune", finds(m))] for name, m in methods.items()}
+    # Five repeats for tuning are few, and one bad one could decide. So parts of the learning
+    # repeats take turns: each method learns without them and is asked for them.
+    for part in _parts(seen, FOLDS):
+        for name, m in _learn(part, sheet, rounds, dev).items():
+            rounds_of[name].append(_score(part, "ask", finds(m)))
+    tune = {name: _together(scores) for name, scores in rounds_of.items()}
+    chosen = min(methods, key=lambda name: _rank(tune[name]))
     before_exam()
 
     plain = PlainAverage.train(learn)
@@ -131,9 +138,54 @@ def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=
     result["plain average"] = _score(
         videos, "exam", lambda v, true: [plain.place(r.start, r.end) for r in true])
     spent = minutes(videos, "learn", "tune")
-    rows, verdict = decide(result[chosen], result["plain average"]["inner_median"], spent)
+    shortest = min((float(np.median([r.step_times()[k] for v in videos for r in v["exam"]
+                                     if r.kind == "normal" and k in r.ends] or [math.inf]))
+                    for k in sheet.names), default=math.inf)
+    rows, verdict = decide(result[chosen], result["plain average"]["inner_median"], spent,
+                           allowed(learn), shortest)
     return {"chosen": chosen, "tune": tune, "exam": result, "rows": rows, "verdict": verdict,
-            "label_minutes": spent, "learned_from": len(learn), "model": methods[chosen]}
+            "label_minutes": spent, "learned_from": len(learn), "model": methods[chosen],
+            "chosen_on": tune[chosen]["of"]}
+
+
+def _learn(videos, sheet: JobSheet, rounds, dev, tries=1, sizes=SIZES[:1]) -> dict:
+    """Every method on the same repeats."""
+    out: dict = {"matching": Warp.train([(v["x"], v["learn"]) for v in videos if v["learn"]],
+                                        required=sheet.required)}
+    if len(sheet.steps) > 1:
+        out["step model"] = StepModel.train(
+            _paths(videos, "learn"), len(sheet.steps), sheet.required, _paths(videos, "tune"),
+            rounds, dev=dev, tries=tries, sizes=sizes)
+    return out
+
+
+def _parts(videos, n: int) -> list[list[dict]]:
+    """n times the same videos, each time with another part of the learning repeats kept back."""
+    all_ = [(i, r) for i, v in enumerate(videos)
+            for r in sorted(v["learn"], key=lambda r: r.start)]
+    if sum(r.kind == "normal" for _, r in all_) < 2 * n:
+        return []
+    cuts = np.linspace(0, len(all_), n + 1).astype(int)
+    return [[v | {"learn": [r for j, r in all_[:a] + all_[b:] if j == i],
+                  "ask": [r for j, r in all_[a:b] if j == i]} for i, v in enumerate(videos)]
+            for a, b in zip(cuts, cuts[1:])]
+
+
+def _together(scores: list[dict]) -> dict:
+    """Counts added up, and errors as the mean over all repeats that were asked for."""
+    def mean(key):
+        known = [(s[key], s["found"]) for s in scores if math.isfinite(s[key]) and s["found"]]
+        total = sum(n for _, n in known)
+        return sum(x * n for x, n in known) / total if known else math.nan
+    return {**{k: sum(s[k] for s in scores) for k in ("found", "of", "false")},
+            **{k: mean(k) for k in ("edge_median", "misbooked_pct")}}
+
+
+def _rank(s: dict) -> tuple:
+    """Missed and false repeats first, then time on the wrong step, then the edges."""
+    return (s["of"] - s["found"] + s["false"],
+            *(s[k] if math.isfinite(s[k]) else math.inf
+              for k in ("misbooked_pct", "edge_median")))
 
 
 def percent(x):
@@ -144,8 +196,28 @@ def seconds(x):
     return say("{x:.2f} s", x=float(x))
 
 
-def decide(s: dict, average: float, label_minutes: float):
-    """The limits of the roadmap. Returns (name, value, verdict) for each row, and the worst."""
+def wrong_steps(s: dict) -> dict[int, float]:
+    """The steps whose mean time cannot be trusted: {step: percent too long or too short}."""
+    return {k: p for k, p in s.get("step_error_pct", {}).items()
+            if abs(p) > WRONG[0] and abs(s["step_error_s"][k]) > WRONG[1]}
+
+
+def share_range(found: int, of: int) -> tuple[float, float]:
+    """The true share lies in here with 95% confidence (Wilson). 20 of 20 is not 100% for ever."""
+    if not of:
+        return 0., 1.
+    z, p = 1.96, found / of
+    middle = (p + z * z / 2 / of) / (1 + z * z / of)
+    half = z * math.sqrt(p * (1 - p) / of + z * z / 4 / of / of) / (1 + z * z / of)
+    return max(0., middle - half), min(1., middle + half)
+
+
+def decide(s: dict, average: float, label_minutes: float, most=MOST_MINUTES, shortest=math.inf):
+    """The limits of the roadmap. Returns (name, value, verdict) for each row, and the worst.
+
+    most: minutes of labelled video that are fair for this job. shortest: seconds of its shortest
+    step. Half a second is little in a step of ten seconds and a lot in one of one second.
+    """
     def grade(value, good, fair):
         return "pass" if value <= good else "again" if value <= fair else "stop"
 
@@ -154,24 +226,30 @@ def decide(s: dict, average: float, label_minutes: float):
     if found == "pass" and s["false"] > 1:
         found = "again"
     better = 1 - s["inner_median"] / average if average > 0 else math.nan
+    good, fair = min(.5, shortest / 4), min(.8, .4 * shortest)
+    edge = seconds(s["edge_median"]) if good == .5 else say(
+        "{x:.2f} s. The limit is {most:.2f} s, a quarter of the shortest step",
+        x=float(s["edge_median"]), most=good)
+    wrong = wrong_steps(s)
     rows = [
         (say("Repeats found"), say("{found} of {all}, {false} false", found=s["found"],
                                    all=s["of"], false=s["false"]), found),
         (say("Error in the time of one repeat"), percent(s["repeat_error_pct"]),
          grade(s["repeat_error_pct"], 5, 8)),
-        (say("Step edge, median error"), seconds(s["edge_median"]),
-         grade(s["edge_median"], .5, .8)),
+        (say("Step edge, median error"), edge, grade(s["edge_median"], good, fair)),
         (say("Against the plain average"), say("{better:.0f}% better", better=100 * better),
          "pass" if better >= .25 else "again" if better > 0 else "stop"),
         (say("Video you had to label"), say("{minutes:.0f} min", minutes=float(label_minutes)),
-         grade(label_minutes, 30, 45)),
+         grade(label_minutes, most, 1.5 * most)),
+        (say("Steps whose mean time is more than 10% off"), str(len(wrong)),
+         "again" if wrong else "pass"),
     ]
     order = ["pass", "again", "stop"]
     return rows, max((v for *_, v in rows), key=order.index)
 
 
-VERDICT = {"pass": say("PASS"), "again": say("ONE MORE WEEKEND"), "stop": say("STOP")}
-GRADE = {"pass": say("pass"), "again": say("again"), "stop": say("stop")}
+VERDICT = {"pass": say("PASSED"), "again": say("NOT YET"), "stop": say("NOT SUITABLE")}
+GRADE = {"pass": say("passed"), "again": say("not yet"), "stop": say("not suitable")}
 METHOD = {"matching": say("matching"), "step model": say("step model"),
           "plain average": say("plain average")}
 
@@ -196,15 +274,17 @@ def report(result: dict, sheet: JobSheet, noise: float | None, language="en") ->
     chosen = result["exam"][result["chosen"]]
     wrong = [say("{step} comes out {p:.0f}% too long", step=sheet.names[k], p=abs(p)) if p > 0 else
              say("{step} comes out {p:.0f}% too short", step=sheet.names[k], p=abs(p))
-             for k, p in chosen["step_error_pct"].items()
-             if abs(p) > 10 and abs(chosen["step_error_s"][k]) > .1]
+             for k, p in wrong_steps(chosen).items()]
     if wrong:
-        out += [say("**Do not trust every step time yet: {wrong}.** The five limits below do not "
-                    "see this, because the whole repeat can still be right.",
-                    wrong=Listed(wrong)), ""]
-    out += [say("Method: {method}, picked on the tuning repeats before the exam was read. It "
-                "learned from {n} repeats.", method=METHOD.get(result["chosen"], result["chosen"]),
-                n=result["learned_from"]), "",
+        out += [say("**Do not trust every step time yet: {wrong}.** The whole repeat can still be "
+                    "right.", wrong=Listed(wrong)), ""]
+    low, high = share_range(chosen["found"], chosen["of"])
+    out += [say("Method: {method}, picked on {asked} repeats before the exam was read. It learned "
+                "from {n} repeats.", method=METHOD.get(result["chosen"], result["chosen"]),
+                asked=result["chosen_on"], n=result["learned_from"]), "",
+            say("With {n} repeats in the exam, the program finds between {low:.0f}% and "
+                "{high:.0f}% of all repeats in the long run (95% confidence).", n=chosen["of"],
+                low=100 * low, high=100 * high), "",
             *_table((say("Measure"), say("Result"), say("Verdict")),
                     *((a, b, GRADE[c]) for a, b, c in result["rows"])), "",
             say("## All methods"), ""]

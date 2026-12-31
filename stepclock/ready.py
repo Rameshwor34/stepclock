@@ -9,8 +9,24 @@ from .metrics.edges import match
 from .words import Listed, say
 
 NEED = {"learn": 10, "tune": 5, "exam": 20, "second": 10}
+LEAST = {"learn": 3, "tune": 3, "exam": 8, "second": 5}      # below that a result says nothing
 MOST_WOBBLE = .3        # seconds between your two labellings, in the median
-MOST_MINUTES = 30       # of video to label for learning and tuning
+
+
+def needs(work, job: str) -> dict[str, int]:
+    """How many repeats the first test of this job wants. Rare work may need fewer."""
+    return NEED | (work.store.setting(f"needs:{job}") or {})
+
+
+def change_needs(work, job: str, entered: dict, who: str) -> dict[str, int]:
+    work.store.job(job)
+    if set(entered) != set(NEED) or any(isinstance(v, bool) or not isinstance(v, int)
+                                        or not LEAST[k] <= v <= 500 for k, v in entered.items()):
+        raise ValueError(say("write whole numbers: at least {learn} for learning, {tune} for "
+                             "tuning, {exam} for the exam and {second} for the second labelling",
+                             **LEAST))
+    work.store.change_setting(f"needs:{job}", entered, who)
+    return needs(work, job)
 
 
 @functools.lru_cache(maxsize=256)
@@ -46,7 +62,8 @@ def _check(rows, name, ok, tell):
 def ready(work, job: str) -> dict:
     """Everything the first test needs, in the order to do it, and what comes next."""
     from .app.db import as_repeat
-    from .exam import minutes
+    from .exam import allowed, minutes
+    need = needs(work, job)
     store, sheet = work.store, work.store.job(job)
     part: dict[str, dict[int, list]] = {s: {} for s in ("learn", "tune", "exam")}
     second: dict[int, list] = {}
@@ -60,13 +77,13 @@ def ready(work, job: str) -> dict:
     twice = sum(len(match(second.get(v, []), rs)) for v, rs in part["exam"].items())
 
     rows: list[dict] = []
-    _count(rows, say("Learning"), normal["learn"], NEED["learn"],
+    _count(rows, say("Learning"), normal["learn"], need["learn"],
            say("Label more repeats for learning"))
-    _count(rows, say("Tuning"), normal["tune"], NEED["tune"],
+    _count(rows, say("Tuning"), normal["tune"], need["tune"],
            say("Label more repeats for tuning"))
-    _count(rows, say("Exam"), normal["exam"], NEED["exam"],
+    _count(rows, say("Exam"), normal["exam"], need["exam"],
            say("Label repeats from a later clip for the exam. Do not press Learn before that"))
-    _count(rows, say("Exam, second labelling"), twice, NEED["second"],
+    _count(rows, say("Exam, second labelling"), twice, need["second"],
            say("A day later, choose second labelling and label the same stretch again"))
 
     noise = store.noise_floor(job)
@@ -95,8 +112,9 @@ def ready(work, job: str) -> dict:
            else say("Label first"))
     spent = minutes([{s: part[s].get(v, []) for s in ("learn", "tune")} for v in used],
                     "learn", "tune")
-    _check(rows, say("At most {most} minutes labelled to learn and tune", most=MOST_MINUTES),
-           spent <= MOST_MINUTES,
+    most = allowed([r for s in ("learn", "tune", "exam") for rs in part[s].values() for r in rs])
+    _check(rows, say("At most {most:.0f} minutes labelled to learn and tune", most=most),
+           spent <= most,
            say("It is {spent:.0f} minutes, so this row cannot pass any more", spent=spent))
 
     exam_ids = {i for i, _ in store.repeats(None, job, split="exam")}
@@ -111,13 +129,14 @@ def ready(work, job: str) -> dict:
         next_step = say("Everything is there. Open the exam")
     return {"job": job, "version": sheet.version, "rows": rows, "opened": opened,
             "ready": first is None and not opened, "next": next_step,
-            "again": _again(part["exam"]) if normal["exam"] >= NEED["exam"] > 0
-            and twice < NEED["second"] else []}
+            "needs": need, "fewer": any(need[k] < NEED[k] for k in NEED),
+            "again": _again(part["exam"], need["second"]) if normal["exam"] >= need["exam"] > 0
+            and twice < need["second"] else []}
 
 
-def _again(exam: dict) -> list[tuple[int, int, int]]:
+def _again(exam: dict, second: int) -> list[tuple[int, int, int]]:
     """Where to label a second time: (video, from, to). Rounded to 5 s, so no edge is given away."""
-    out, left = [], NEED["second"]
+    out, left = [], second
     for v, rs in sorted(exam.items()):
         rs = [r for r in sorted(rs, key=lambda r: r.start) if r.kind == "normal"][:left]
         if rs:

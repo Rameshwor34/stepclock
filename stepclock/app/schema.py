@@ -106,6 +106,9 @@ STEPS: dict[int, list[str]] = {2: [
     "ALTER TABLE repeat ADD COLUMN pauses TEXT",
     # What the times of a line were made of when somebody approved it.
     "ALTER TABLE line ADD COLUMN state TEXT",
+], 4: [
+    # How much better a repeat fitted without the step that `asks` names.
+    "ALTER TABLE repeat ADD COLUMN gain REAL",
 ]}
 NEWEST = max(STEPS)
 

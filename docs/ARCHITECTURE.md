@@ -166,6 +166,7 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /jobs/{id}/preview.pdf` | The PDF as it would be now, shown inside the page |
 | `GET /jobs/{id}/form.xlsx` | The Excel form of the firm, filled in |
 | `GET /jobs/{id}/times.{kind}` | The times as csv or json, see [FILES.md](FILES.md) |
+| `PUT /jobs/{id}/needs` | How many repeats the first test asks for, with lower bounds |
 | `PUT /jobs/{id}/pictures` | Whether the PDF shows a picture of each end cue |
 | `GET /jobs/{id}/lanes` | What runs at the same time as this job |
 | `GET /jobs/{id}/stopwatch` | The stopwatch studies of this job |

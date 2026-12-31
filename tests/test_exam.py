@@ -75,7 +75,7 @@ def test_the_method_is_chosen_before_the_exam_is_read(result):
 
 def test_the_report_starts_with_the_answer_and_names_every_step(result):
     text = report(result, sheet(5), noise=.1)
-    assert text.splitlines()[0] == "# Exam of made_up, version 1: PASS"
+    assert text.splitlines()[0] == "# Exam of made_up, version 1: PASSED"
     assert "S3" in text and "plain average" in text
 
 

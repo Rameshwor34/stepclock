@@ -223,7 +223,8 @@ def test_nothing_of_the_exam_reaches_the_methods_before_it_opens(monkeypatch, jo
     part = slice(round(a * HZ) + 1, min(len(x), round(b * HZ) - 1))
     other[part] = 5 * np.random.default_rng(0).normal(size=other[part].shape)
     (one, result), (two, _) = (learned_from(monkeypatch, y, t, s, back) for y in (x, other))
-    assert len(one) == len(two) == 4
+    # Two for each method: on all labels, and once for each part of them that takes a turn.
+    assert len(one) == len(two) >= 4
     for p, q in zip(one, two):
         for m, n in zip(p, q):
             assert np.array_equal(m, n)

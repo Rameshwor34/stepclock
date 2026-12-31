@@ -13,7 +13,7 @@ Labels must come from a person. A program that checks its own guesses proves not
 | Day 1 | Label 10 repeats **for learning** and 5 **for tuning** | 1 hour |
 | Day 1 or 2 | Label 20 repeats **for the exam**, from later clips | 1 hour |
 | A day later | Choose **second labelling** and label 10 of the exam repeats again | 30 minutes |
-| Then | Press **Open the exam, once** and read the first line: pass, one more weekend, or stop | 5 minutes |
+| Then | Press **Open the exam, once** and read the first line: passed, not yet, or not suitable | 5 minutes |
 
 The times are estimates for repeats of about 15 seconds.
 
@@ -63,4 +63,4 @@ stepclock app
 
 **Pass** means that Stepclock can time this one job by this one worker. It does not say anything about other jobs, other people or other factories. Those are the next tests.
 
-**One more weekend** or **stop** is a result too. The report says which row failed, whether a step time is wrong and which edges are always early or late.
+**Not yet** or **not suitable** is a result too. The report says which row failed, whether a step time is wrong and which edges are always early or late.

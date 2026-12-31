@@ -3,7 +3,8 @@
 Dynamic time warping stretches one repeat over another so that moments that look alike meet.
 The edges you labelled on the first are then carried across.
 """
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -75,7 +76,7 @@ def _usual_best(score, n) -> int:
     return best[len(best) // 2]
 
 
-def find(tmpl, x, alike=None) -> list[tuple[int, int]]:
+def find(tmpl, x, alike=None, dropped=None) -> list[tuple[int, int]]:
     """Every place in x that looks like tmpl: (first row, row after the last).
 
     `alike` is the usual distance between matching moments of two repeats. We subtract a value
@@ -84,6 +85,8 @@ def find(tmpl, x, alike=None) -> list[tuple[int, int]]:
 
     All matches are chosen together: best[j] is the lowest total score for the first j rows of x.
     There, either nothing ends, or a match ends that began where another best total stopped.
+
+    dropped: a list that gets the matches of less than half or more than twice the usual length.
     """
     n, c = len(tmpl), _far(tmpl, x)
     m = c.shape[1]
@@ -114,6 +117,8 @@ def find(tmpl, x, alike=None) -> list[tuple[int, int]]:
             i, j = i - (k != 1), j - (k != 2)
         if .5 < (e - j) / n < 2:
             out.append((j, e))
+        elif dropped is not None and e - j > 1:
+            dropped.append((j, e))
     return out[::-1]
 
 
@@ -144,27 +149,58 @@ def average(cut, turns=3, distances=None):
     return tmpl, base
 
 
+MOST = 20           # labelled repeats to compare with each other. The time grows with the square
+OTHERS = 6          # examples that say how sure an edge is
+
+
+def _without(tmpl, edges: dict[int, int], step: int):
+    """The example as it would look if somebody had left out this step."""
+    before = max((e for k, e in edges.items() if k < step), default=0)
+    gone = edges[step] - before
+    return np.concatenate([tmpl[:before], tmpl[edges[step]:]]), {
+        k: e - gone if k > step else e for k, e in edges.items() if k != step}
+
+
 @dataclass
 class Warp:
     tmpl: np.ndarray
     edges: dict[int, int]
     mean: np.ndarray
     alike: float | None
+    others: list[tuple[np.ndarray, dict[int, int]]] = field(default_factory=list)
+    skipping: list[tuple[np.ndarray, dict[int, int]]] = field(default_factory=list)
+    trained_on: list[str] = field(default_factory=list)
 
     @classmethod
-    def train(cls, runs, blend=False):
-        """runs is a list of (features, repeats). blend: use the average of all of them."""
+    def train(cls, runs, blend=False, required=None):
+        """runs is a list of (features, repeats). blend: use the average of all of them.
+
+        required: the steps that every repeat has. Repeats without one of the others are then
+        told apart. If left out, every step of the example counts as required."""
         mean = np.concatenate([x for x, _ in runs]).astype(np.float64).mean(0)
         cut = [(x[row(r.start):row(r.end)] - mean, r)
                for x, rs in runs for r in rs if r.kind == "normal"]
         if not cut:
             raise ValueError(say("matching needs at least one labelled repeat"))
+        cut = [cut[i] for i in np.unique(np.linspace(0, len(cut) - 1, min(MOST, len(cut)))
+                                         .astype(int))]
         distances = _distances(cut)
         clean, base = average(cut, turns=3 if blend else 0, distances=distances)
         r = cut[base][1]
         edges = {k: row(t) - row(r.start) for k, t in r.ends.items()}
+        near = [i for i in np.argsort(distances[:, base]) if i != base]
+        marked = [(z, {k: row(t) - row(q.start) for k, t in q.ends.items()}) for z, q in cut]
+        others = [marked[i] for i in near if set(marked[i][1]) == set(edges)][:OTHERS]
+        skipping = []
+        for k in sorted(set(edges) - set(required if required is not None else edges)):
+            left = set(edges) - {k}
+            skipping.append(next((marked[i] for i in near if set(marked[i][1]) == left), None)
+                            or _without(clean, edges, k))
+        if required is not None:            # labelled repeats with more steps than the example
+            more = {frozenset(e): (z, e) for z, e in reversed(marked) if set(e) > set(edges)}
+            skipping += more.values()
         if len(cut) == 1:
-            return cls(clean, edges, mean, None)
+            return cls(clean, edges, mean, None, others, skipping)
         # How far is a repeat from an example that was made without it?
         tables = []
         for i in range(len(cut)):
@@ -174,12 +210,53 @@ class Warp:
             tables.append(_far(template, cut[i][0]))
         alike = float(np.median([_along(c, _walk_back(accumulate(c), c, *c.shape))
                                  for c in tables]))
-        return cls(clean, edges, mean, alike)
+        return cls(clean, edges, mean, alike, others, skipping)
+
+    def _place(self, x, a, b) -> Repeat:
+        """The edges of one found repeat, and how far other examples would put them elsewhere."""
+        block, tmpl, edges = x[a:b], self.tmpl, self.edges
+        if self.skipping:
+            def cost(example):
+                c = _far(example[0], block)
+                return _along(c, _walk_back(accumulate(c), c, *c.shape))
+            tmpl, edges = min([(self.tmpl, self.edges), *self.skipping], key=cost)
+        ends = dtw_edges(tmpl, list(edges.values()), block)
+        doubt = {}
+        if edges is self.edges and self.others:
+            all_ = np.array([ends, *(dtw_edges(z, [e[k] for k in edges], block)
+                                     for z, e in self.others)]) / HZ
+            doubt = dict(zip(edges, map(float, all_.std(0))))
+            # The start and the end come from the search. They are about as unsure as the others.
+            inside = [d for k, d in doubt.items() if k != max(edges)]
+            doubt[0] = doubt[max(edges)] = float(np.mean(inside)) if inside else 0.
+        return Repeat(a / HZ, {k: (a + e) / HZ for k, e in zip(edges, ends)}, doubt=doubt)
 
     def repeats(self, x) -> list[Repeat]:
         x = np.asarray(x, np.float64) - self.mean
-        out = []
-        for a, b in find(self.tmpl, x, self.alike):
-            ends = dtw_edges(self.tmpl, list(self.edges.values()), x[a:b])
-            out.append(Repeat(a / HZ, {k: (a + e) / HZ for k, e in zip(self.edges, ends)}))
-        return out
+        return [self._place(x, a, b) for a, b in find(self.tmpl, x, self.alike)]
+
+    def possible(self, x) -> list[Repeat]:
+        """What looks like the job and is much shorter or longer than usual. A person decides."""
+        x = np.asarray(x, np.float64) - self.mean
+        dropped: list[tuple[int, int]] = []
+        find(self.tmpl, x, self.alike, dropped)
+        return [self._place(x, a, b) for a, b in reversed(dropped)]
+
+    def save(self, path, trained_on):
+        """So that the same result can be made again later."""
+        self.trained_on = list(trained_on)
+        examples = [(self.tmpl, self.edges), *self.others, *self.skipping]
+        parts: dict = {f"x{i}": z for i, (z, _) in enumerate(examples)}
+        np.savez_compressed(path, mean=self.mean, about=json.dumps({
+            "alike": self.alike, "others": len(self.others), "trained_on": self.trained_on,
+            "edges": [sorted(e.items()) for _, e in examples]}), **parts)
+
+    @classmethod
+    def load(cls, path):
+        with np.load(path) as d:
+            about = json.loads(str(d["about"]))
+            examples = [(d[f"x{i}"], dict(map(tuple, e))) for i, e in enumerate(about["edges"])]
+            mean = d["mean"]
+        n = about["others"] + 1
+        return cls(*examples[0], mean, about["alike"], examples[1:n], examples[n:],
+                   about["trained_on"])

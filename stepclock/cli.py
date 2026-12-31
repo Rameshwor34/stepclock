@@ -19,10 +19,17 @@ def _weights(a):
 
 
 def _dev(wanted):
-    if wanted:
-        return wanted
-    import torch
-    return "cuda" if torch.cuda.is_available() else "cpu"
+    from .features.bench import device
+    return device(wanted)
+
+
+def _encoder(name: str) -> str:
+    from .features.extract import view_of
+    try:
+        view_of(name)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+    return name
 
 
 def doctor(a):
@@ -204,7 +211,11 @@ def add(a):
 
 def features(a):
     work = _work(a)
+    if a.again and not a.videos:
+        raise ValueError("with --again, name the videos")
     for v in a.videos or [v["id"] for v in work.store.videos()]:
+        if a.again:
+            work.feature_file(v).unlink(missing_ok=True)
         print(work.make_features(v, tell=print))
 
 
@@ -214,11 +225,25 @@ def learn(a):
 
 
 def exam(a):
-    print(_work(a).exam(a.job, a.rounds, a.allow_seen, a.anyway))
+    work = _work(a)
+    work.store.job(a.job)
+    if not a.sure:
+        print("The exam opens once for these repeats, and nobody can take it back.")
+        if input("Type the name of the job to open it: ").strip() != a.job:
+            print("the exam stays closed")
+            return 1
+    print(work.exam(a.job, a.rounds, a.allow_seen, a.anyway))
+    return 0
 
 
 def ready(a):
-    r = _work(a).ready(a.job)
+    from .ready import change_needs, needs
+    work = _work(a)
+    given = {k: getattr(a, k) for k in ("learn", "tune", "exam", "second")}
+    if any(v is not None for v in given.values()):
+        change_needs(work, a.job, needs(work, a.job) | {
+            k: v for k, v in given.items() if v is not None}, a.who)
+    r = work.ready(a.job)
     print(f"{r['job']}, version {r['version']}")
     for row in r["rows"]:
         print(f"{'ok  ' if row['ok'] else 'open'}  {row['name']}: {row['tell']}")
@@ -227,6 +252,26 @@ def ready(a):
               f"to {end // 60}:{end % 60:02d}")
     print(f"Next: {r['next']}")
     return 0 if r["ready"] else 1
+
+
+def skips(a):
+    from .steps.skips import MARGIN, better_margin
+    work = _work(a)
+    if a.use is not None:
+        if not 0 < a.use < 1000:
+            raise ValueError("write a number above 0")
+        work.store.change_setting("skip_margin", a.use, a.who)
+    answers = work.store.skip_answers()
+    print(f"The program asks when the order without a step fits better by more than "
+          f"{work.store.setting('skip_margin', MARGIN):.1f}.")
+    print(f"{len(answers)} of these questions were answered. In {sum(s for _, s in answers)} of "
+          "them the step was really skipped.")
+    better = better_margin(answers)
+    if better:
+        print(f"With {better[0]:.1f}, {better[1]} questions would have been for nothing instead of "
+              f"{better[2]}. To use it: stepclock skips --use {better[0]:.1f} --who YOU")
+    elif len(answers) < 20:
+        print("From 20 answers on, this command looks for a better number.")
 
 
 def retire_exam(a):
@@ -327,8 +372,21 @@ def cameras(a):
 
 
 def pilot(a):
-    from .pilot import compare_watch
-    print(json.dumps(compare_watch(_work(a).store, a.job, a.video, a.csv), indent=2))
+    from .pilot import compare_watch, pdf, set_limit, table
+    store = _work(a).store
+    if a.limit is not None:
+        set_limit(store, a.limit, a.who)
+        print(f"From now on the limit is {a.limit:g}%. The day is written down.")
+        if a.csv is None:
+            return
+    if a.csv is None:
+        raise ValueError("name the CSV file with the readings")
+    out = _new_file(a.out, a.force) if a.out else None
+    result = compare_watch(store, a.job, a.video, a.csv)
+    print(json.dumps(result, indent=2) if a.json else table(result))
+    if out:
+        out.write_bytes(pdf(result, store.job(a.job).job))
+        print(out)
 
 
 def retention(a):
@@ -573,11 +631,13 @@ def parser():
         c = sub.add_parser(name, help=text, description=text)
         c.set_defaults(run=f)
         c.add_argument("--data", default=data, help="the data folder")
-        c.add_argument("--encoder", default="vitl", choices=["vitl", "vitl2", "vitb", "tiny"],
+        c.add_argument("--encoder", default="vitl", type=_encoder,
+                       metavar="{vitl,vitl2,vitb,tiny}",
                        help="vitl2 is the older model, which Meta offers under the MIT licence. "
-                            "tiny is a stand-in that needs no weights")
+                            "tiny is a stand-in that needs no weights. +fit, +areas or +384 behind "
+                            "the name shows the picture in another way, for tests")
         c.add_argument("--weights", help="the weight file, if it lies outside the folder weights")
-        c.add_argument("--dev", help="cuda or cpu, chosen for you if left out")
+        c.add_argument("--dev", help="cuda, mps, xpu or cpu, chosen for you if left out")
         c.add_argument("--rounds", type=int, default=300, help="training rounds")
         if name != "bench":
             c.add_argument("--batch", type=int, default=8, help="windows at a time on the GPU")
@@ -649,6 +709,7 @@ def parser():
     c.add_argument("--who", default="", help="your initials, with --sure")
     c = command(features, "features", "Turn videos into features. Safe to stop and start again")
     c.add_argument("videos", nargs="*", type=int)
+    c.add_argument("--again", action="store_true", help="make them again, also if they are there")
     c = command(app, "app", "Open the page for labelling and review")
     c.add_argument("--port", type=int, default=8321)
     c.add_argument("--open", action="store_true", help="also open it in the browser")
@@ -658,13 +719,23 @@ def parser():
     c.add_argument("job")
     c.add_argument("--method", choices=["step model", "matching"],
                    help="if left out: what the exam tested, or the step model before an exam")
-    c = command(exam, "exam", "Open the exam once: pass, one more weekend, or stop")
+    c = command(exam, "exam", "Open the exam once: passed, not yet, or not suitable")
     c.add_argument("job")
+    c.add_argument("--sure", action="store_true", help="do not ask for the name of the job")
     c.add_argument("--allow-seen", action="store_true",
                    help="accept exam labels that were made after a model had run")
     c.add_argument("--anyway", action="store_true",
                    help="open it although the ready list is not complete")
-    command(ready, "ready", "What is still missing before the exam").add_argument("job")
+    c = command(ready, "ready", "What is still missing before the exam")
+    c.add_argument("job")
+    for name, words in (("learn", "to learn from"), ("tune", "for tuning"), ("exam", "for the "
+                        "exam"), ("second", "labelled a second time")):
+        c.add_argument(f"--{name}", type=int, help=f"ask for this many repeats {words}")
+    c.add_argument("--who", default="", help="your initials, to change these numbers")
+    c = command(skips, "skips", "Was a step skipped? How often that question was right")
+    c.add_argument("--use", type=float, help="ask only when the order without the step fits "
+                   "better by more than this")
+    c.add_argument("--who", default="", help="your initials, to change it")
     command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
     c = command(line, "line", "Compare several jobs as the stations of one line")
     c.add_argument("stations", nargs="*", help="job, or job:2 for two people side by side, or "
@@ -710,7 +781,14 @@ def parser():
     c = command(pilot, "pilot", "Compare a reviewed video to independent stopwatch readings")
     c.add_argument("job")
     c.add_argument("video", type=int)
-    c.add_argument("csv", help="repeat,seconds with repeat IDs from the Excel file")
+    c.add_argument("csv", nargs="?", help="repeat,seconds with repeat IDs from the Excel file. A "
+                   "third column, step, compares single steps")
+    c.add_argument("--limit", type=float, help="percent that the times may differ, 5 if never "
+                   "set. Set it before you load the readings")
+    c.add_argument("--out", help="write the result as a PDF")
+    c.add_argument("--json", action="store_true", help="all numbers, for another program")
+    c.add_argument("--force", action="store_true", help="replace the PDF if it is there")
+    c.add_argument("--who", default="", help="your initials, to set the limit")
     c = command(cameras, "cameras", "Compare two synchronised views using development labels")
     c.add_argument("job")
     c.add_argument("head", type=int)

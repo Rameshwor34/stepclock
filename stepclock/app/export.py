@@ -675,6 +675,8 @@ def method_facts(sheet, method, approved_by, all_=()):
                 say("{n} times in a row", n=s.times)) for s in sheet.steps if s.times > 1],
              *method.get("recorded", ()),
              (say("Last model"), method.get("run") or say("none, all times were labelled by hand")),
+             *([(say("The model and the exam"), method["tested_model"])]
+               if method.get("tested_model") else []),
              (say("Video features"), method.get("encoder") or say("none")),
              (say("Two labellings by hand differ by"),
               say("{x:.2f} s (median)", x=float(noise)) if noise is not None
