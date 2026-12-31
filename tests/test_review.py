@@ -366,6 +366,20 @@ def test_forget_takes_the_pictures_and_the_models_with_it(tmp_path, whole):
     assert not any(f.exists() for f in mine) and all(f.exists() for f in others)
 
 
+def test_a_deleted_video_leaves_no_other_view_of_its_pictures(tmp_path, whole):
+    """scripts/views.py keeps its features in a folder of their own."""
+    work = empty_study(tmp_path, whole)
+    v = work.add("raw/a.mp4", **ABOUT)
+    views = tmp_path / "views"
+    views.mkdir()
+    for name in ("v0001.vitl+fit.npy", "v0001.vitl+fit.json", "v0001.vitl.part000.npy",
+                 "v0002.vitl.npy"):
+        (views / name).write_bytes(b"x")
+    work.delete(v, "AA")
+    assert [f.name for f in views.iterdir()] == ["v0002.vitl.npy"]
+    work.store.close()
+
+
 def test_deleted_labels_leave_no_trace_in_the_file(tmp_path):
     s = Store(tmp_path / "s.sqlite")
     s.save_job(parse(SHEET))

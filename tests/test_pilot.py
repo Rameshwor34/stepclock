@@ -108,6 +108,7 @@ def test_the_limit_is_written_down_with_its_day_and_a_later_change_shows(piloted
 
 def test_the_command_prints_a_table_and_writes_a_page(tmp_path, piloted, capsys):
     store, v, ids, tmp = piloted
+    store.close()                       # Windows renames no file that is open
     (tmp / "labels" / "s.sqlite").rename(tmp / "labels" / "stepclock.sqlite")
     (tmp / "w.csv").write_text("repeat,seconds\n" + "".join(f"{i},20\n" for i in ids[:40]))
     args = ["pilot", "box", str(v), str(tmp / "w.csv"), "--data", str(tmp), "--encoder", "tiny"]

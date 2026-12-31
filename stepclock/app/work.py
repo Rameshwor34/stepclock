@@ -116,7 +116,9 @@ class Work(Sheets):
     def made_from(self, v: dict) -> list[Path]:
         """Features, and what was made to look for a good job."""
         scout = self.root / "scout"
-        return [*self.feat.glob(f"v{v['id']:04d}.*"), scout / f"{Path(v['path']).stem}.jpg",
+        mine = f"v{v['id']:04d}.*"
+        return [*self.feat.glob(mine), *(self.root / "views").glob(mine),
+                scout / f"{Path(v['path']).stem}.jpg",
                 *scout.glob(f"{v['sha256'][:24]}*")]
 
     def files_of(self, v: dict) -> list[Path]:

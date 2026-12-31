@@ -8,7 +8,7 @@ import { start } from "./server.mjs";
 
 const STATIC = new URL("../../stepclock/app/static/", import.meta.url);
 // Names, codes and units. Everything a person typed is in Greek letters, or made up in serve.py.
-const SAME = /{mean_1}|NVIDIA .+|\bcu\d+|raw\/\S+|\b(Stepclock|box|mp4|blurred|made|up|tiny|GB|AA|CC|English|none|w1|http\S*|pack_shirt|fixed|python|torch|gpu|ffmpeg|root|PDF|Excel)\b/g;
+const SAME = /{mean_1}|NVIDIA .+|\bcu\d+|\+cpu\b|raw\/\S+|\b(Stepclock|box|mp4|blurred|made|up|tiny|GB|AA|CC|English|none|w1|http\S*|pack_shirt|fixed|python|torch|gpu|ffmpeg|root|PDF|Excel)\b/g;
 let server, window, clock = 0;
 const questions = [], asked = [];
 let answer = false;                 // what the person says to a question

@@ -788,7 +788,7 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 
 **Why.** All three may help and all three cost something. A guess is no reason to change what everybody gets, so the usual way stays until somebody has measured it.
 
-**How it works.** Each file of features now names the weights that made it, and features of two kinds are never mixed in one study. A graphics card that is too small gets fewer pieces at a time, and the page says how long the work takes on this computer. Apple and Intel chips are used when PyTorch knows them. Nobody has tried those on a real machine yet.
+**How it works.** Each file of features now names the weights that made it, and features of two kinds are never mixed in one study. The features that `scripts/views.py` makes lie in the folder `views`, and they go when their video is deleted. A graphics card that is too small gets fewer pieces at a time, and the page says how long the work takes on this computer. Apple and Intel chips are used when PyTorch knows them. Nobody has tried those on a real machine yet.
 
 **Word to know: out of memory.** The card cannot hold what it was given. Half as much at a time takes a little longer and works.
 
