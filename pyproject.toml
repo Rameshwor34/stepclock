@@ -43,7 +43,7 @@ version = { attr = "stepclock.__version__" }
 include = ["stepclock*"]
 
 [tool.setuptools.package-data]
-stepclock = ["made_up_box.yaml", "languages/*.json", "fonts/*"]
+stepclock = ["made_up_box.yaml", "one.json", "languages/*.json", "fonts/*"]
 "stepclock.app" = ["static/*"]
 
 [tool.pytest.ini_options]

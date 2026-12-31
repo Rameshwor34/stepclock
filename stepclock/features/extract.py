@@ -19,7 +19,7 @@ import numpy as np
 import torch
 
 from .. import FPS, HZ
-from ..ingest import cut
+from ..ingest import cut, program
 from ..ingest.probe import begins, probe
 from ..words import say
 from .weights import address, base, identity, read
@@ -149,20 +149,25 @@ def frames(path, start=0.0, seconds=None, view=VIEW):
     p = subprocess.Popen([*cmd, "-"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                          stderr=log)
     assert p.stdout is not None         # noqa: S101, for the type checker: we asked for a pipe
-    done = False
+    done, watch = False, program.Watch(p)
     try:
         size = s * s * 3
-        while len(b := p.stdout.read(size)) == size:
+        while len(b := watch.read(p.stdout, size)) == size:
             yield np.frombuffer(b, np.uint8).reshape(s, s, 3)
         done = True
     finally:
+        watch.end()
         if not done:                    # the reader stopped early, so ffmpeg may stop too
             p.kill()
         p.stdout.close()
         failed = p.wait() and done
         log.seek(0)
-        said = log.read(300).decode(errors="replace").strip()
+        said = program.last_line(log.read())
         log.close()
+    if watch.stopped:
+        raise ValueError(say("{program} did not finish with {name}, so it was stopped. The file "
+                             "may be damaged. Copy it again", program="ffmpeg",
+                             name=Path(path).name))
     if failed:
         raise RuntimeError(say("ffmpeg failed on {path}: {said}", path=path, said=said))
 
@@ -316,6 +321,8 @@ def extract_video(net, name, path, folder, batch=8, tell=lambda text: None, stem
         tell(f"{path.name}: part {i + 1} of {len(todo)}")
     whole = np.concatenate([np.load(f) for f in files])
     if len(whole) < seconds * HZ - max(2, .01 * seconds * HZ):
+        for f in files:                 # another try would come to the same end
+            f.unlink()
         raise ValueError(say("{name} is damaged: only the first {there:.0f} of {seconds:.0f} "
                              "seconds can be read",
                              name=path.name, there=len(whole) / HZ, seconds=seconds))

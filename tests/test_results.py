@@ -143,7 +143,7 @@ def test_first_pieces_after_a_change_are_listed_apart(work, web):
     s = ok(web.get("/jobs/cut/summary"))
     assert s["setup"] == 1 and s["normal"] == 5
     facts = {r[0].value: r[1].value for r in work.workbook("cut")["Method"].iter_rows()}
-    assert facts["Setup and first pieces"].startswith("1 repeats of 4.0 s")
+    assert facts["Setup and first pieces"].startswith("1 repeat of 4.0 s")
 
 
 # ---- two studies side by side ----

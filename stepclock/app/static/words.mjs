@@ -1,11 +1,12 @@
 // Every text of the pages goes through t(). English is the key, so a text that nobody has
 // translated yet still says something. The languages lie in stepclock/languages.
-let texts = {}, comma = false;
+let texts = {}, one = {}, comma = false;
 export let language = "en";
 
 /** t("Step {id} has no end yet", { id: 3 }) in the language of the page. */
 export function t(text, values = {}) {
-  return (texts[text] || text).replace(/\{(\w+)\}/g, (gap, name) => (name in values ? values[name] : gap));
+  const single = one[text] && values[one[text].gap] === 1 && one[text].text;     // "1 repeat"
+  return (single || texts[text] || text).replace(/\{(\w+)\}/g, (gap, name) => (name in values ? values[name] : gap));
 }
 
 /** A number with this many digits behind the point, or behind the comma. */
@@ -31,7 +32,7 @@ export async function useLanguage() {
     const all = await (await fetch("/words")).json();
     language = wanted(all.map((l) => l.code));
     remember(language);             // the server reads it too, for its messages and the sheets
-    if (language !== "en") ({ texts, comma } = await (await fetch(`/words/${language}`)).json());
+    ({ texts, one = {}, comma } = await (await fetch(`/words/${language}`)).json());
     document.documentElement.lang = language;
     translatePage(document.documentElement);
     return all;

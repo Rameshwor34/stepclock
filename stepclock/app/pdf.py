@@ -29,7 +29,7 @@ from .. import __version__
 from ..practice import BY, UNITS, VALUES
 from ..recordings import ENOUGH, few_people
 from ..times import cases, step_statistics, study, whole_repeat
-from ..words import note, number, say, tell
+from ..words import Day, note, number, say, tell
 from .export import KINDS, UNKNOWN, method_facts, rated, step_title, whole_advice
 
 FONTS = Path(__file__).parent.parent / "fonts"
@@ -239,7 +239,7 @@ def report(sheet, rows, method, approved_by, language="en") -> bytes:
              9, True, GREEN if approved_by else "#A03221", True)
         draw(canvas, 42, 28, w(say("Step sheet v{version}    /    Times in seconds",
                                    version=sheet.version))
-             + f"    /    {made:%Y-%m-%d %H:%M}"
+             + f"    /    {w(Day(made, True))}"
              + (f"    /    {method['mark']}" if method.get("mark") else ""), 8)
         draw(canvas, width - 42, 28, w(say("Page {n}", n=doc.page)), 8, right=True)
         if note(language):

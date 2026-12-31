@@ -318,7 +318,8 @@ def book(b: dict, language="en") -> Book:
     for n, s in enumerate(b["stations"], first):
         within = f"E{n}/C{n}"
         for c, (value, result) in enumerate([
-                (_safe(name_of(s)), None), (s["approved"] or w(say("draft")), None),
+                (_safe(name_of(s)), None),
+                (_safe(s["approved"]) if s["approved"] else w(say("draft")), None),
                 (s["people"], None), (s["seconds"], None),
                 (s["range"] if s["range"] is not None else w(say("not known")), None),
                 (None, None), (f"=D{n}/C{n}", s["pace"]),

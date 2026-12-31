@@ -289,8 +289,8 @@ def test_a_second_person_checks_what_the_first_one_approved(work):
     made = work.approve("press", "RP")
     with pytest.raises(ValueError, match="somebody else"):
         work.check("press", "rp ")
-    assert "QA on 20" in work.check("press", "QA")
-    assert "QA on 20" in work.summary("press")["checked_by"]
+    assert "QA on " in work.check("press", "QA")
+    assert "QA on " in work.summary("press")["checked_by"]
     kept = openpyxl.load_workbook(work.approved_file(made, "xlsx")).worksheets[0]
     assert "Checked by QA" in kept["C2"].value
     work.store.review(3, note="look", who="RP")

@@ -147,6 +147,13 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO setting VALUES (?, ?)",
                             (name, json.dumps(value, ensure_ascii=False)))
 
+    def change_secret(self, name: str, value, who: str):
+        """Like a setting, but the record says only that it changed."""
+        with self._write():
+            self.note("setting", name, _named(who), None, "set" if value else "removed")
+            self.db.execute("INSERT OR REPLACE INTO setting VALUES (?, ?)",
+                            (name, json.dumps(value)))
+
     # ---- copies, because nobody can label the same repeat blind a second time ----
     def copies(self) -> list[Path]:
         return sorted(self.backups.glob(f"{self.name}.*.sqlite"))

@@ -1,0 +1,146 @@
+{
+ "{n} odd or unfinished repeats are not in the means. They are at the bottom of the second sheet.": {
+  "gap": "n",
+  "en": "{n} odd or unfinished repeat is not in the means. It is at the bottom of the second sheet.",
+  "de": "{n} auffälliger oder unvollständiger Zyklus ist nicht in den Mittelwerten. Er steht unten auf dem zweiten Blatt.",
+  "es": "{n} ciclo raro o incompleto no está en las medias. Está al final de la segunda hoja."
+ },
+ "{n} videos have ratings of their own. The rating on the sheet is their mean, with the longer times counting more": {
+  "gap": "n",
+  "en": "{n} video has a rating of its own. The rating on the sheet is the mean over all videos, with the longer times counting more",
+  "de": "{n} Video hat einen eigenen Leistungsgrad. Der auf dem Blatt ist das Mittel über alle Videos, längere Zeiten zählen mehr",
+  "es": "{n} vídeo tiene su propia valoración. La de la hoja es la media de todos los vídeos, y los tiempos más largos cuentan más"
+ },
+ "{n} repeats of {x:.1f} s on average. They are not in the means": {
+  "gap": "n",
+  "en": "{n} repeat of {x:.1f} s. It is not in the means",
+  "de": "{n} Zyklus mit {x:.1f} s. Er ist nicht in den Mittelwerten",
+  "es": "{n} ciclo de {x:.1f} s. No está en las medias"
+ },
+ "{n} repeats of video {video} that nobody looked at. {checked} others were checked before, and {wrong} of those needed a correction": {
+  "gap": "n",
+  "en": "{n} repeat of video {video} that nobody looked at. {checked} others were checked before, and {wrong} of those needed a correction",
+  "de": "{n} Zyklus aus Video {video}, den niemand angesehen hat. {checked} andere wurden vorher geprüft, davon brauchten {wrong} eine Korrektur",
+  "es": "{n} ciclo del vídeo {video} que nadie miró. Antes se revisaron otros {checked}, y {wrong} de ellos necesitaron una corrección"
+ },
+ "{n} repeats. They are not in the times": {
+  "gap": "n",
+  "en": "{n} repeat. It is not in the times",
+  "de": "{n} Zyklus. Er ist nicht in den Zeiten enthalten",
+  "es": "{n} ciclo. No está en los tiempos"
+ },
+ "{n} normal repeats included    /    {out} odd or unfinished repeats excluded": {
+  "gap": "out",
+  "en": "{n} normal repeats included    /    {out} odd or unfinished repeat excluded",
+  "de": "{n} normale Zyklen enthalten    /    {out} auffälliger oder unvollständiger Zyklus ausgeschlossen",
+  "es": "{n} ciclos normales incluidos    /    {out} ciclo raro o incompleto excluido"
+ },
+ "{n} repeats that the program found were not checked, and they are not in the times. Approve all the same?": {
+  "gap": "n",
+  "en": "{n} repeat that the program found was not checked, and it is not in the times. Approve all the same?",
+  "de": "{n} vom Programm gefundener Zyklus wurde nicht geprüft und ist nicht in den Zeiten enthalten. Trotzdem freigeben?",
+  "es": "{n} ciclo que encontró el programa no se revisó y no está en los tiempos. ¿Aprobar de todos modos?"
+ },
+ "{n} exam repeats were labelled or moved after a model ran. Such labels are not blind. Label new ones, or allow it and say so": {
+  "gap": "n",
+  "en": "{n} exam repeat was labelled or moved after a model ran. Such a label is not blind. Label a new one, or allow it and say so",
+  "de": "{n} Prüfungszyklus wurde markiert oder verschoben, nachdem ein Modell gelaufen war. Eine solche Markierung ist nicht unabhängig. Markieren Sie einen neuen, oder erlauben Sie es und geben Sie es an",
+  "es": "{n} ciclo de examen se etiquetó o movió después de ejecutar un modelo. Esa etiqueta no es a ciegas. Etiquete otro nuevo, o permítalo y dígalo"
+ },
+ "**{n} exam labels were made or moved after a model had run.**": {
+  "gap": "n",
+  "en": "**{n} exam label was made or moved after a model had run.**",
+  "de": "**{n} Prüfungsmarkierung wurde gesetzt oder verschoben, nachdem ein Modell gelaufen war.**",
+  "es": "**{n} etiqueta de examen se puso o movió después de ejecutar un modelo.**"
+ },
+ "{n} holes in the recording. Repeats across a hole are left out": {
+  "gap": "n",
+  "en": "{n} hole in the recording. Repeats across it are left out",
+  "de": "{n} Lücke in der Aufnahme. Zyklen über dieser Lücke bleiben außen vor",
+  "es": "{n} hueco en la grabación. Los ciclos que lo cruzan quedan fuera"
+ },
+ "Deleted video {id} and {files} files. Sheets that you saved elsewhere are still there.": {
+  "gap": "files",
+  "en": "Deleted video {id} and {files} file. Sheets that you saved elsewhere are still there.",
+  "de": "Video {id} und {files} Datei gelöscht. Anderswo gespeicherte Blätter sind noch da.",
+  "es": "Se borró el vídeo {id} y {files} archivo. Las hojas que guardó en otro sitio siguen ahí."
+ },
+ "{n} cycles, {x} s on average.": {
+  "gap": "n",
+  "en": "{n} cycle of {x} s.",
+  "de": "{n} Zyklus mit {x} s.",
+  "es": "{n} ciclo de {x} s."
+ },
+ "{n} repeats of the sample are left.": {
+  "gap": "n",
+  "en": "{n} repeat of the sample is left.",
+  "de": "Von der Stichprobe ist noch {n} Zyklus übrig.",
+  "es": "Queda {n} ciclo de la muestra."
+ },
+ "{n} repeats to check. The most doubtful edge comes first.": {
+  "gap": "n",
+  "en": "{n} repeat to check. The most doubtful edge comes first.",
+  "de": "{n} Zyklus ist zu prüfen. Der zweifelhafteste Messpunkt kommt zuerst.",
+  "es": "{n} ciclo por revisar. El límite más dudoso va primero."
+ },
+ "These {n} repeats were drawn by chance. Check each of them as usual.": {
+  "gap": "n",
+  "en": "This {n} repeat was drawn by chance. Check it as usual.",
+  "de": "Dieser {n} Zyklus wurde zufällig gezogen. Bitte wie üblich prüfen.",
+  "es": "Este {n} ciclo se eligió al azar. Revíselo como siempre."
+ },
+ "Accepted {n} repeats that nobody looked at. The sheet says so.": {
+  "gap": "n",
+  "en": "Accepted {n} repeat that nobody looked at. The sheet says so.",
+  "de": "{n} Zyklus angenommen, den niemand angesehen hat. Das Blatt vermerkt es.",
+  "es": "Se aceptó {n} ciclo que nadie miró. La hoja lo dice."
+ },
+ "{n} guesses that you had not checked moved by more than 0.2 s.": {
+  "gap": "n",
+  "en": "{n} guess that you had not checked moved by more than 0.2 s.",
+  "de": "{n} Vorschlag, den Sie noch nicht geprüft hatten, hat sich um mehr als 0.2 s verschoben.",
+  "es": "{n} propuesta que no había revisado se movió más de 0.2 s."
+ },
+ "You moved {n} edges since the program learned. Learn again, and the guesses that are left get better.": {
+  "gap": "n",
+  "en": "You moved {n} edge since the program learned. Learn again, and the guesses that are left get better.",
+  "de": "Sie haben {n} Grenze verschoben, seit das Programm gelernt hat. Lernen Sie neu, dann werden die übrigen Vorschläge besser.",
+  "es": "Ha movido {n} límite desde que el programa aprendió. Aprenda de nuevo y las propuestas que quedan mejorarán."
+ },
+ "{n} normal repeats": {
+  "gap": "n",
+  "en": "{n} normal repeat",
+  "de": "{n} normaler Zyklus",
+  "es": "{n} ciclo normal"
+ },
+ "{n} repeats in this video. The strip shows {seconds} seconds around the picture": {
+  "gap": "n",
+  "en": "{n} repeat in this video. The strip shows {seconds} seconds around the picture",
+  "de": "{n} Zyklus in diesem Video. Der Streifen zeigt {seconds} Sekunden um das Bild herum",
+  "es": "{n} ciclo en este vídeo. La tira muestra {seconds} segundos alrededor de la imagen"
+ },
+ "This deletes {n} videos with all their files, labels and times. It cannot be undone.": {
+  "gap": "n",
+  "en": "This deletes {n} video with all its files, labels and times. It cannot be undone.",
+  "de": "Das löscht {n} Video mit allen Dateien, Markierungen und Zeiten. Es lässt sich nicht rückgängig machen.",
+  "es": "Esto borra {n} vídeo con todos sus archivos, etiquetas y tiempos. No se puede deshacer."
+ },
+ "Deleted {videos} videos and {files} files.": {
+  "gap": "videos",
+  "en": "Deleted {videos} video and {files} files.",
+  "de": "{videos} Video und {files} Dateien gelöscht.",
+  "es": "Se borraron {videos} vídeo y {files} archivos."
+ },
+ "Deleted on {day}: {consent}, {videos} videos, {files} files, by {who}": {
+  "gap": "videos",
+  "en": "Deleted on {day}: {consent}, {videos} video, {files} files, by {who}",
+  "de": "Gelöscht am {day}: {consent}, {videos} Video, {files} Dateien, von {who}",
+  "es": "Borrado el {day}: {consent}, {videos} vídeo, {files} archivos, por {who}"
+ },
+ "video {id}: {path}, {minutes:.0f} minutes, {n} repeats": {
+  "gap": "n",
+  "en": "video {id}: {path}, {minutes:.0f} minutes, {n} repeat",
+  "de": "Video {id}: {path}, {minutes:.0f} Minuten, {n} Zyklus",
+  "es": "vídeo {id}: {path}, {minutes:.0f} minutos, {n} ciclo"
+ }
+}

@@ -7,6 +7,7 @@ from contextlib import suppress
 
 import uvicorn
 
+from . import diary
 from .api import make_app
 from .opening import address, drop_key, entrance, new_key, running, taken
 from .work import Work
@@ -27,6 +28,7 @@ class Server(uvicorn.Server):
             super().run(sockets)
         finally:
             drop_key(self.folder, self.port, self.key)
+            diary.write("stop")
 
 
 def server(work: Work, port: int) -> Server:
@@ -51,6 +53,7 @@ def _copy_labels(work: Work):
         work.store.backup()
     except (OSError, sqlite3.Error) as e:       # a full disk must not lock anybody out
         print(f"Your labels could not be copied: {e}")
+        diary.error(e, "backup")
 
 
 def start(work: Work, port: int, show: bool):
@@ -62,6 +65,7 @@ def start(work: Work, port: int, show: bool):
         if browser:
             browser(page)
         return
+    diary.begin(work.root)
     _copy_labels(work)
     s = server(work, port)
     print(f"Open {s.page} in your browser. Ctrl+C or closing this window stops the program.")
@@ -78,6 +82,7 @@ def behind_window(work: Work, port: int):
 
     Returns what stops it, and the address for the window.
     """
+    diary.begin(work.root)
     _copy_labels(work)
     s = server(work, port)
 

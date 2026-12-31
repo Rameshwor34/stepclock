@@ -1,5 +1,5 @@
 // What a study is good for: comparing two, work at the same time, a whole line, and the settings.
-import { $, S, agree, ask, button, make, on, options, row, safely, say, table, who } from "./core.mjs";
+import { $, S, agree, ask, button, make, on, options, row, safely, say, secret, table, who } from "./core.mjs";
 import { lanesChart, lineChart } from "./charts.mjs";
 import { num, t } from "./words.mjs";
 
@@ -179,12 +179,26 @@ async function loadSettings() {
   const s = await ask("/settings"), form = $("settings-form").elements;
   form.company.value = s.company;
   form.paper.value = s.paper;
+  $("set-pin").textContent = s.pin ? t("Change the PIN") : t("Ask for a PIN before approving");
+  $("drop-pin").hidden = !s.pin;
   $("own-said").textContent = [s.logo ? t("A logo is there.") : "", s.form ? t("A form is there. Review offers it filled in, under Other files.") : ""].filter(Boolean).join(" ");
 }
 $("settings-form").onsubmit = safely(async (e) => {
   e.preventDefault();
   await ask("/settings", "PUT", { ...Object.fromEntries(new FormData(e.target)), who: who() });
   say(t("Saved."));
+});
+$("set-pin").onclick = safely(async () => {
+  const fresh = await secret(t("Choose a PIN with 4 signs or more. Write it down somewhere safe, because nobody can read it from the study."));
+  if (fresh === null) return;
+  const r = await ask("/pin", "PUT", { new: fresh, who: who() });
+  await loadSettings();
+  say(r.tell);
+});
+$("drop-pin").onclick = safely(async () => {
+  const r = await ask("/pin", "PUT", { new: "", who: who() });
+  await loadSettings();
+  say(r.tell);
 });
 for (const what of ["logo", "form"]) {
   $(`own-${what}`).onchange = safely(async (e) => {

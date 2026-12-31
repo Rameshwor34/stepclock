@@ -6,6 +6,7 @@
 !stepclock/
 !stepclock/**/*.py
 !stepclock/made_up_box.yaml
+!stepclock/one.json
 !stepclock/app/static/
 !stepclock/app/static/*
 !stepclock/languages/

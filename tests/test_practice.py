@@ -138,7 +138,7 @@ def test_the_sheets_show_what_was_entered_and_by_whom():
     pdf = PdfReader(BytesIO(report(SHEET, rows(), {"practice": p}, "RP")))
     words = " ".join(" ".join(q.extract_text() for q in pdf.pages).split())
     total = whole_repeat(SHEET, repeats(), practice=p)
-    for want in ("RP on 2026-12-31", "Press a bracket", "Press 4", "1.10", "15%", "machine",
+    for want in ("RP on 31 December 2026", "Press a bracket", "Press 4", "1.10", "15%", "machine",
                  f"{total['minutes_per_piece']:.3f}", f"{total['pieces_per_hour']:.0f}"):
         assert want in words, want
     assert NOBODY not in words

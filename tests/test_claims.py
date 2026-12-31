@@ -105,9 +105,9 @@ def test_the_architecture_page_names_every_module_and_every_address():
     page = text("docs/ARCHITECTURE.md")
     for file in (ROOT / "stepclock").rglob("*.py"):
         assert file.name == "__init__.py" or file.name in page, file.name
-    code = text("stepclock/app/api.py")
+    code = text("stepclock/app/api.py") + text("stepclock/app/routes.py")
     calls = re.findall(r'@app\.(get|post|put|patch|delete)\("([^"]+)"', code)
-    assert len(calls) > 25
+    assert len(calls) > 70
     for method, path in calls:
         said = f"`{method.upper()} {re.sub(r'{[a-z_]+}', '{}', path)}`"
         assert path == "/" or said in re.sub(r"{[a-z_]+}", "{}", page), said

@@ -256,7 +256,8 @@ $("phone").ontoggle = safely(async () => {
 // ---- what the program can download by itself, with one click of the person at the page ----
 const GET = { weights: ["weights", t("Get the video model")],
   "face detector": ["detector", t("Get the face detector (0.2 MB)")],
-  "blurred copies": ["copies", t("Blur them again (all labels stay)")] };
+  "blurred copies": ["copies", t("Blur them again (all labels stay)")],
+  ffmpeg: ["ffmpeg", t("Install ffmpeg")] };
 
 async function followDownload(what, line) {
   for (;;) {
@@ -295,3 +296,17 @@ const drawComputer = safely(async () => {
   }));
 }, true);
 $("computer").ontoggle = drawComputer;
+$("look-newer").onclick = safely(async () => {
+  const r = await ask("/newer", "POST"), line = $("newer-said");
+  line.replaceChildren(r.tell);
+  if (r.page) line.append(" ", make("a", t("Open the page with the versions"), { href: r.page, target: "_blank", rel: "noreferrer" }));
+});
+$("other-folder").onclick = safely(async () => {
+  const list = make("label", `${t("New folder")} `), field = make("input", undefined, { size: 40, placeholder: "D:\\Stepclock" });
+  list.append(field);
+  if (!await agree(t("The whole study is copied there, and the program opens it from the next start on. The old folder stays until you delete it."),
+    { more: list, yes: t("Copy it") })) return;
+  await ask("/folder", "PUT", { value: field.value.trim(), who: who() });
+  await followDownload("folder", $("newer-said"));
+  $("newer-said").textContent = t("Copied. Close Stepclock and open it again. When everything is there, delete the old folder.");
+});

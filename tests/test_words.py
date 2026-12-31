@@ -53,7 +53,8 @@ class Dots(dict):
 @pytest.fixture
 def dotted(monkeypatch):
     real, file = words.texts, words._file
-    monkeypatch.setattr(words, "_file", lambda la: {} if la == DOTS else file(la))
+    monkeypatch.setattr(words, "_file", lambda la: {"months": ["•"] * 12} if la == DOTS
+                        else file(la))
     monkeypatch.setattr(words, "texts", lambda la: Dots() if la == DOTS else real(la))
     monkeypatch.setattr(words, "languages", lambda: ("en", DOTS))
 
@@ -81,6 +82,37 @@ def test_a_text_is_english_until_somebody_asks_for_another_language(monkeypatch)
 def test_words_of_a_person_with_braces_do_no_harm():
     said = say("no file {name}", name="a{b}{0.__class__}.mp4")
     assert said == "no file a{b}{0.__class__}.mp4" and "a{b}{0.__class__}.mp4" in tell(said, "de")
+
+
+def test_one_is_not_written_like_many():
+    """'1 repeats' is wrong in English, German and Spanish."""
+    many = "{n} normal repeats"
+    assert say("{n} normal repeats", n=1) == "1 normal repeat"
+    assert say("{n} normal repeats", n=2) == "2 normal repeats"
+    assert tell(say("{n} normal repeats", n=1), "de") == "1 normaler Zyklus"
+    assert tell(say("{n} normal repeats", n=1), "es") == "1 ciclo normal"
+    assert tell(say("{n} normal repeats", n=1), "tr") == words.texts("tr")[many].replace("{n}", "1")
+
+
+def test_each_text_for_one_belongs_to_a_text_and_has_the_same_gaps():
+    keys, _ = tool.everything()
+    for key, one in words.ones().items():
+        assert key in keys, key
+        assert set(one) == {"gap", "en", "de", "es"}
+        for language in ("en", "de", "es"):
+            assert {g.split(":")[0] for g in tool.gaps(one[language])} <= {
+                g.split(":")[0] for g in tool.gaps(key)} and f"{{{one['gap']}" in one[language]
+
+
+def test_a_day_has_the_month_as_a_word():
+    at = "2026-03-04T12:00:00+00:00"
+    assert words.day(at) == "4 March 2026" and words.iso(at) == "2026-03-04"
+    assert tell(words.day(at), "de") == "4. März 2026"
+    assert tell(words.day(at), "es") == "4 de marzo de 2026"
+    assert tell(say("{who} on {day}", who="AA", day=words.day(at)), "tr").count("4 Mart 2026") == 1
+    assert re.fullmatch(r"4 March 2026, \d\d:\d\d", words.day(at, minutes=True))
+    for language in words.languages()[1:]:
+        assert len(set(words._file(language)["months"])) == 12
 
 
 def test_errors_keep_their_text_and_their_translation():

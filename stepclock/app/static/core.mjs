@@ -31,12 +31,24 @@ export function say(text, button) {
 
 function failure(data, status) {
   const text = typeof data.detail === "string" ? data.detail : t("Something went wrong (code {status})", { status });
-  return Object.assign(new Error(text), { questions: data.ask });
+  return Object.assign(new Error(text), { questions: data.ask, pin: data.pin });
 }
 
-export async function ask(path, method = "GET", body) {
-  const r = await fetch(path, { method, headers: { "content-type": "application/json", "x-page": ME },
-    body: body && JSON.stringify(body) });
+/** pin: only for the steps that need it. This function asks the person for it, and keeps it nowhere. */
+export async function ask(path, method = "GET", body, pin) {
+  try {
+    return await send(path, method, body, pin);
+  } catch (e) {
+    if (!e.pin) throw e;
+    const typed = await secret(e.message);
+    if (typed === null) throw new Error(t("Nothing was done."));
+    return ask(path, method, body, typed);
+  }
+}
+
+async function send(path, method, body, pin) {
+  const headers = { "content-type": "application/json", "x-page": ME, ...(pin === undefined ? {} : { "x-pin": pin }) };
+  const r = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   const count = Number(r.headers?.get("x-others") ?? 0);
   if (others !== null && count > others) {
@@ -121,6 +133,13 @@ export function agree(text, { word = null, yes = t("Yes"), no = t("No"), more = 
     box.onclose = () => end(false);                 // Escape
     box.showModal();
   });
+}
+
+/** A PIN, typed into a field that hides it. null: the person did not want to. */
+export async function secret(text) {
+  const label = make("label", `${t("PIN")} `), field = make("input", undefined, { type: "password", autocomplete: "off", maxLength: 64 });
+  label.append(field);
+  return await agree(text, { more: label, yes: t("Go on"), no: t("Cancel") }) ? field.value : null;
 }
 
 /** Send a decision. The server may have questions first, and then it comes back with the answers.

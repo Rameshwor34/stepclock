@@ -8,7 +8,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .. import place, words
+from ..words import say
 from . import window
+from .trouble import of_log
 
 NO_BLACK_WINDOW, OWN_BLACK_WINDOW = 0x08000000, 0x00000010      # words of Windows
 LOG = Path("stepclock.log")
@@ -21,7 +24,9 @@ def tell(text: str):
 
 
 def main(more=None) -> int:
-    more = sys.argv[1:] if more is None else more
+    more = list(sys.argv[1:] if more is None else more)
+    if "--data" not in more and (folder := place.chosen()):
+        more += ["--data", str(folder)]
     program = [str(Path(sys.executable).with_name("python.exe")), "-m", "stepclock.cli", "app"]
     if not window.possible():
         # In the browser. Closing the black window is then the only way to stop the program.
@@ -33,8 +38,10 @@ def main(more=None) -> int:
                                stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT,
                                creationflags=NO_BLACK_WINDOW)
     if code:
-        said = LOG.read_text(encoding="utf-8", errors="replace").strip().splitlines()
-        tell(f"Stepclock has stopped.\n\n{said[-1] if said else ''}\n\nMore in {LOG.resolve()}")
+        what, last = of_log(LOG.read_text(encoding="utf-8", errors="replace"))
+        tell("\n\n".join(str(words.tell(t, words.of_computer())) for t in [
+            say("Stepclock has stopped."), what or last,
+            say("More in {file}", file=str(LOG.resolve()))] if t))
     return code
 
 

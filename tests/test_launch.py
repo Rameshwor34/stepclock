@@ -42,7 +42,7 @@ def test_the_page_opens_once_the_server_answers_and_a_second_start_reuses_it(tmp
         launch.entrance(port, tmp_path / "other")
     with pytest.raises(urllib.error.HTTPError):             # nobody gets in without the key
         urllib.request.urlopen(f"http://127.0.0.1:{port}/jobs")
-    assert launch.running(port) == stepclock.__version__
+    assert launch.running(port) == stepclock.full_version()
     server.should_exit = True
     t.join(20)
     assert not t.is_alive() and launch.running(port) is None

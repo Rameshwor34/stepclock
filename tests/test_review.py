@@ -105,10 +105,10 @@ def test_after_a_failed_copy_the_video_can_be_added_again(tmp_path, whole, monke
     work = empty_study(tmp_path, whole)
 
     def full_disk(*a):
-        raise subprocess.CalledProcessError(1, "ffmpeg")
+        raise ValueError("ffmpeg failed on a.mp4: No space left on device")
     with monkeypatch.context() as m:
         m.setattr(module, "make_proxy", full_disk)
-        with pytest.raises(ValueError, match="viewing copy"):
+        with pytest.raises(ValueError, match="viewing copy.*No space left"):
             work.add("raw/a.mp4", **ABOUT)
     assert work.add("raw/a.mp4", **ABOUT) == 1
 

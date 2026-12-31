@@ -27,12 +27,12 @@ class Said(str):
     values: dict[str, Any] | None
 
     def __new__(cls, key: str, values: dict[str, Any] | None = None):
-        new = super().__new__(cls, _fill(key, values, "en"))
+        new = super().__new__(cls, _fill(key, values, "en", key))
         new.key, new.values = key, values
         return new
 
     def told(self, language: str) -> str:
-        return _fill(texts(language).get(self.key, self.key), self.values, language)
+        return _fill(texts(language).get(self.key, self.key), self.values, language, self.key)
 
 
 class Listed(Said):
@@ -65,8 +65,20 @@ class _Numbers(Formatter):
         return number(text, self.language) if isinstance(value, float) else text
 
 
-def _fill(text: str, values, language: str) -> str:
-    return text if values is None else _Numbers(language).vformat(text, (), values)
+def _fill(text: str, values, language: str, key: str = "") -> str:
+    if values is None:
+        return text
+    one = ones().get(key)
+    if one and values.get(one["gap"]) == 1:
+        text = one.get(language, text)
+    return _Numbers(language).vformat(text, (), values)
+
+
+@functools.lru_cache
+def ones() -> dict[str, dict[str, str]]:
+    """The other form of a text for the number 1, such as "1 repeat". Bengali and Turkish have no
+    line there, because the word after a number stays the same."""
+    return json.loads(Path(__file__).with_name("one.json").read_text(encoding="utf-8"))
 
 
 def number(text: str, language: str) -> str:
@@ -124,13 +136,40 @@ def of_computer() -> str:
         return "en"
 
 
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December"]
+
+
+class Day(Said):
+    """A day with the month as a word, because 03/04 is another day in each country."""
+    at: datetime
+    minutes: bool
+
+    def __new__(cls, at: datetime, minutes: bool):
+        new = str.__new__(cls, _day(at, minutes, "en"))
+        new.key, new.values, new.at, new.minutes = "", None, at, minutes
+        return new
+
+    def told(self, language: str) -> str:
+        return _day(self.at, self.minutes, language)
+
+
+def _day(at: datetime, minutes: bool, language: str) -> str:
+    f = _file(language)
+    text = f.get("day", "{d} {month} {y}").format(
+        d=at.day, month=f.get("months", MONTHS)[at.month - 1], y=at.year)
+    return f"{text}, {at:%H:%M}" if minutes else text
+
+
 def day(made: str | None, minutes=False) -> str:
     """The day of a stored time by the clock of this computer. Stored times are world time, and
     in Nepal the first hours of a day would otherwise carry the day before."""
-    if not made:
-        return ""
-    here = datetime.fromisoformat(made).astimezone()
-    return f"{here:%Y-%m-%d %H:%M}" if minutes else f"{here:%Y-%m-%d}"
+    return Day(datetime.fromisoformat(made).astimezone(), minutes) if made else ""
+
+
+def iso(made: str | None) -> str:
+    """The same day for a program: 2026-12-31."""
+    return f"{datetime.fromisoformat(made).astimezone():%Y-%m-%d}" if made else ""
 
 
 def tell(thing, language: str):

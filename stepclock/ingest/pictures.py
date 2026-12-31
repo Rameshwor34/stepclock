@@ -12,12 +12,14 @@ import tempfile
 import threading
 from contextlib import contextmanager, suppress
 from fractions import Fraction
-from queue import Queue
+from pathlib import Path
+from queue import Empty, Queue
 from typing import IO, cast
 
 import numpy as np
 
 from ..words import say
+from . import program as programs
 
 EXACT = "bicubic+accurate_rnd+full_chroma_int"      # otherwise grey becomes a little yellow
 CLOCK = 90000           # steps in a second, as in phone videos
@@ -68,8 +70,16 @@ def reading(path):
     listener = threading.Thread(target=_listen, args=(tells, rows, said, damage), daemon=True)
     listener.start()
 
+    def next_row():
+        try:
+            return rows.get(timeout=programs.QUIET)
+        except Empty:
+            raise ValueError(say("{program} did not finish with {name}, so it was stopped. The "
+                                 "file may be damaged. Copy it again", program="ffmpeg",
+                                 name=Path(path).name)) from None
+
     def frames():
-        while row := rows.get():
+        while row := next_row():
             stamp, lasts, width, height = row
             if stamp == "NOPTS":
                 raise ValueError(say("video frame lacks a timestamp"))

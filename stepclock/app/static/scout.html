@@ -35,7 +35,7 @@
   @media(max-width: 850px) { body { padding: 1rem } main { display: block } aside { margin-top: 18px } }
 </style>
 <header><strong>STEPCLOCK / MOTION REVIEW</strong><span>Local file · Unverified</span></header>
-<h1 id="title"></h1>
+<h1>Motion review<span id="title"></span></h1>
 <p id="overview"></p>
 <main>
   <section>
@@ -55,7 +55,7 @@ const data = /*STUDY*/null;
 const get = (id) => document.getElementById(id);
 const movie = get("movie");
 movie.src = data.src;
-get("title").textContent = data.file;
+get("title").textContent = ": " + data.file;
 const period = data.period_s == null ? "No clear period" : "Estimated period " + data.period_s.toFixed(1) + " s";
 get("overview").textContent = period + " · " + data.windows + " matches · " +
   Math.round(100 * data.coverage) + "% coverage · " + data.rows + " feature rows";

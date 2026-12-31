@@ -11,6 +11,13 @@ from stepclock.demo import draw
 from stepclock.sheet import load
 
 
+@pytest.fixture(scope="session", autouse=True)
+def settings_of_this_run(tmp_path_factory):
+    """The tests never read or change what Stepclock remembers for the person at this computer."""
+    os.environ["STEPCLOCK_SETTINGS"] = str(tmp_path_factory.mktemp("settings"))
+    os.environ["STEPCLOCK_LANGUAGE"] = "en"
+
+
 @pytest.fixture(scope="session")
 def ffmpeg_video(tmp_path_factory):
     """Makes small test pictures with ffmpeg: video(name, seconds, *extra_args)."""

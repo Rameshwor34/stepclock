@@ -6,7 +6,6 @@ import math
 import os
 import re
 import shutil
-import subprocess
 import threading
 from collections import Counter
 from contextlib import suppress
@@ -34,8 +33,11 @@ from ..steps.model import SIZES, StepModel
 from ..steps.period import period
 from ..steps.skips import MARGIN
 from ..words import Listed, Said, day, say, tell, why
+from . import diary
+from .commit import git_commit
 from .db import Store
 from .sheets import Sheets
+from .trouble import explain
 
 SHORT = .1              # seconds. A shorter step is a double key press more often than work
 SAMPLE = 20             # found repeats that a person checks before the rest may pass unseen
@@ -46,19 +48,6 @@ UNLIKE = "Does not look like your labelled repeats"
 LENGTH = "Much shorter or longer than your labelled repeats"
 BUSY = ("arriving", "blurring")         # states of a file that nobody can use yet
 FAR = timedelta(days=731)               # a deletion date after that looks like a typing error
-
-
-def git_commit() -> str | None:
-    """Which code made this result? '+' means that there were changes not committed yet."""
-    here = Path(__file__).parent
-
-    def git(*args):
-        return subprocess.run(["git", *args], cwd=here, capture_output=True, text=True,
-                              check=True, stdin=subprocess.DEVNULL).stdout.strip()
-    try:
-        return git("rev-parse", "--short", "HEAD") + ("+" if git("status", "--porcelain") else "")
-    except (OSError, subprocess.CalledProcessError):
-        return None
 
 
 def _load(file: Path):
@@ -93,7 +82,8 @@ class Work(Sheets):
         self.errors: dict[int, str] = {}
         self.pace: dict[int, float] = {}                    # video: minutes that are left
         self.getting = {what: {"state": "idle", "done": 0, "total": 0, "tell": ""}
-                        for what in ("weights", "detector", "copies")}
+                        for what in ("weights", "detector", "copies",
+                                     "ffmpeg", "folder")}
         self.arriving: dict[str, tuple[str, str]] = {}      # file name: (state, what to say)
         self.announced: dict[str, int] = {}                 # file name: bytes that will come
         self.far: dict[str, list[int]] = {}                 # file name: [pictures done, all]
@@ -138,8 +128,23 @@ class Work(Sheets):
         except Exception:           # nobody can say who is in a broken file, so it goes too
             return True
 
+    def close(self):
+        """Windows cannot move or delete a file that is still open."""
+        self.store.close()
+        diary.end()
+
+    def clear_parts(self):
+        """Parts of features that belong to no video that waits for them: it was finished,
+        deleted, or it is damaged and will never be finished."""
+        waiting = {f"v{v['id']:04d}" for v in self.store.videos()
+                   if not self.feature_file(v["id"]).exists()}
+        for f in self.feat.glob("v*.part*.npy"):
+            if f.name.split(".")[0] not in waiting:
+                f.unlink(missing_ok=True)
+
     def go_on(self):
         """Closing the program stops the work on the features. The next start goes on with it."""
+        self.clear_parts()
         for v in self.store.videos():
             if "gaps" not in v["facts"] and self.proxy_file(v["id"]).exists():
                 with suppress(ValueError):      # the features say what is wrong with the file
@@ -152,7 +157,8 @@ class Work(Sheets):
         try:
             self.make_features(video)
         except Exception as e:                  # shown on the page, next to the video
-            self.errors[video] = why(e)
+            diary.error(e, "features")
+            self.errors[video] = explain(e) or why(e)
 
     def computer(self) -> list[tuple[str, bool, str]]:
         from ..features.bench import doctor
@@ -168,7 +174,9 @@ class Work(Sheets):
                      else say("damaged. Close the program and put a copy from labels/backup in "
                               "its place")))
         from .again import old_copies
+        from .house import space
         old = len(old_copies(self))
+        rows.append(space(self))
         return [*rows, (say("blurred copies"), not old,
                         say("{n} came from an older version, which missed more faces. Do not "
                             "share them", n=old) if old else say("made by this version"))]
@@ -179,7 +187,7 @@ class Work(Sheets):
             raise ValueError(say("this download is running already"))
         self.getting[what] = {"state": "working", "done": 0, "total": 0, "tell": ""}
 
-    def get(self, what: str):
+    def get(self, what: str, *more):
         row = self.getting[what]
         try:
             if what == "weights":
@@ -188,6 +196,14 @@ class Work(Sheets):
             elif what == "copies":
                 from .again import all_again
                 all_again(self, lambda done, total: row.update(done=done, total=total))
+            elif what == "ffmpeg":
+                from .house import get_ffmpeg
+                get_ffmpeg()
+                self.errors.clear()
+                self.go_on()
+            elif what == "folder":
+                from .house import move_to
+                move_to(self, more[0], lambda done, total: row.update(done=done, total=total))
             else:
                 blur.fetch_detector(DETECTOR)
             row["state"] = "ready"
@@ -195,6 +211,7 @@ class Work(Sheets):
                 self.errors.clear()             # the videos that had to wait for the model
                 self.go_on()
         except Exception as e:                  # shown on the page
+            diary.error(e, f"get {what}")
             row.update(state="failed", tell=why(e))
 
     # ---- from anywhere on this computer into the data folder ----
@@ -267,6 +284,7 @@ class Work(Sheets):
                 os.replace(blurred, self.raw / target)
                 self.arriving[target] = ("ready", say("not blurred"))
         except Exception as e:                  # shown on the page, next to the file
+            diary.error(e, "bringing in")
             self.arriving[target] = ("failed", why(e))
             self._origin(target, None)
         else:
@@ -373,9 +391,9 @@ class Work(Sheets):
     def viewing_copy(source: Path, copy: Path):
         try:
             make_proxy(source, copy)
-        except subprocess.CalledProcessError as e:
-            raise ValueError(say("ffmpeg could not make the viewing copy of {name}. Is there "
-                                 "enough free space?", name=source.name)) from e
+        except ValueError as e:
+            raise ValueError(say("the viewing copy of {name} could not be made: {why}",
+                                 name=source.name, why=why(e))) from e
         there, all_ = len(frame_times(copy)), len(frame_times(source))
         # Where pictures are missing, the last good one would stand still, and that gets timed.
         if there < .99 * all_:

@@ -1,21 +1,52 @@
 """The `stepclock` command. Run `stepclock --help` for the list."""
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-from .words import day
+from . import place
+from .app.trouble import explain
+from .words import Listed, Said, day, iso, known, of_computer, say, tell
+
+LANGUAGE = "en"         # of what a command prints. main() sets it
+OPEN: list = []         # the studies that this command opened, so that main() can close them
+
+
+def put(*texts, **where):
+    """Print our own sentences in the language of the person."""
+    print(*(str(tell(t, LANGUAGE)) for t in texts), **where)
+
+
+def _as_json(a, data) -> bool:
+    if a.json:
+        print(json.dumps(data, ensure_ascii=False, indent=1, default=str))
+    return a.json
+
+
+# These may begin a study in the present folder. All others need one that is there.
+BEGIN = {"app", "add", "job", "demo", "features", "scan", "scout", "blur", "bench", "parts"}
+
+
+def _folder(a) -> Path:
+    a.data = str(place.study(a.data, a.command in BEGIN, lambda t: put(t, file=sys.stderr)))
+    return Path(a.data)
 
 
 def _work(a):
     from .app.work import Work
-    return Work(a.data, encoder=a.encoder, weights=_weights(a), dev=_dev(a.dev), batch=a.batch)
+    work = Work(_folder(a), encoder=a.encoder, weights=_weights(a), dev=_dev(a.dev), batch=a.batch)
+    OPEN.append(work.store)
+    place.remember(work.root)
+    return work
 
 
 def _weights(a):
     from .features.weights import find
-    return a.weights or find(a.encoder)
+    here = find(a.encoder)
+    beside = Path(a.data or ".").resolve().parent / here       # next to the study, from anywhere
+    return a.weights or (beside if beside.exists() and not here.exists() else here)
 
 
 def _dev(wanted):
@@ -35,8 +66,9 @@ def _encoder(name: str) -> str:
 def doctor(a):
     from .features.bench import doctor
     rows = doctor(_weights(a))
-    for name, ok, text in rows:
-        print(f"{'ok  ' if ok else 'MISS'}  {name:8} {text}")
+    if not _as_json(a, [{"name": n, "ok": bool(ok), "tell": t} for n, ok, t in rows]):
+        for name, ok, text in rows:
+            put(f"{'ok  ' if ok else 'MISS'} ", f"{name:8}", text)
     return 0 if all(ok for _, ok, _ in rows) else 1
 
 
@@ -201,8 +233,8 @@ def add(a):
     asked = work.doubts(a.path, **given)
     if asked and not (a.sure and a.who):
         for _, text in asked:
-            print(text)
-        print("Nothing was added. If yes, run it again with --sure --who and your initials.")
+            put(text)
+        put(say("Nothing was added. If yes, run it again with --sure --who and your initials."))
         return 1
     facts = {"agreed": ", ".join(n for n, _ in asked), "agreed_by": a.who} if asked else {}
     id_ = work.add(a.path, **given, facts=facts)
@@ -221,16 +253,17 @@ def features(a):
 
 def learn(a):
     r = _work(a).learn(a.job, a.method, a.rounds)
-    print(f"run {r['run']}: learned from {r['learned_from']} repeats, found {r['repeats_found']}")
+    put(say("Run {run}: learned from {learned_from} repeats and found {repeats_found}.",
+            **{k: r[k] for k in ("run", "learned_from", "repeats_found")}))
 
 
 def exam(a):
     work = _work(a)
     work.store.job(a.job)
     if not a.sure:
-        print("The exam opens once for these repeats, and nobody can take it back.")
-        if input("Type the name of the job to open it: ").strip() != a.job:
-            print("the exam stays closed")
+        put(say("The exam opens once for these repeats, and nobody can take it back."))
+        if _typed(say("Type {word} to go on", word=a.job)) != a.job:
+            put(say("The exam stays closed."))
             return 1
     print(work.exam(a.job, a.rounds, a.allow_seen, a.anyway))
     return 0
@@ -244,13 +277,16 @@ def ready(a):
         change_needs(work, a.job, needs(work, a.job) | {
             k: v for k, v in given.items() if v is not None}, a.who)
     r = work.ready(a.job)
-    print(f"{r['job']}, version {r['version']}")
+    if _as_json(a, r):
+        return 0 if r["ready"] else 1
+    put(say("{job}, version {version}", job=r["job"], version=r["version"]))
     for row in r["rows"]:
-        print(f"{'ok  ' if row['ok'] else 'open'}  {row['name']}: {row['tell']}")
+        put("ok   " if row["ok"] else "open ", say("{name}: {tell}", name=row["name"],
+                                                   tell=row["tell"]))
     for video, start, end in r["again"]:
-        print(f"      Second labelling: video {video}, from {start // 60}:{start % 60:02d} "
-              f"to {end // 60}:{end % 60:02d}")
-    print(f"Next: {r['next']}")
+        put("     ", say("Label again in video {v}, from {a} to {b}.", v=video,
+                         a=f"{start // 60}:{start % 60:02d}", b=f"{end // 60}:{end % 60:02d}"))
+    put(say("Next: {tell}", tell=r["next"]))
     return 0 if r["ready"] else 1
 
 
@@ -309,12 +345,14 @@ def compare(a):
     c = _work(a).compare(a.before, a.after)
     def number(x, form=".2f"):
         return "-" if x is None else format(x, form)
+    if _as_json(a, c):
+        return
     print(f"{'step':30} {'before':>8} {'after':>8} {'change':>8} {'± s':>6}")
     for r in [*c["steps"], {"name": "whole repeat", **c["whole"]}]:
         print(f"{r['name'][:30]:30} {number(r['before']):>8} {number(r['after']):>8} "
               f"{number(r['difference'], '+.2f'):>8} {number(r['range']):>6}")
-    print("The change is larger than its uncertainty." if c["certain"] else
-          "The change may be chance. More repeats would tell.")
+    put(say("The change is larger than its uncertainty.") if c["certain"] else
+        say("The change may be chance. More repeats would tell."))
 
 
 def stopwatch(a):
@@ -390,18 +428,23 @@ def pilot(a):
 
 
 def retention(a):
-    print("Video | Consent | Review by | Status")
     store = _work(a).store
     if a.days:
         store.change_setting("keep_days", a.days, a.who)
+    if _as_json(a, {"days": store.setting("keep_days", 30), "videos": store.retention(),
+                    "deleted": [{"day": iso(g["made"]), "consent": g["item"], "who": g["who"],
+                                 **g["new"]} for g in store.notes("deleted")]}):
+        return
+    put(Listed([say("Video"), say("Consent"), say("Review by"), say("Status")], " | "))
     for item in store.retention():
         print("{video} | {consent} | {deadline} | {status}".format(**item))
-    print(f"A video is due after {store.setting('keep_days', 30)} days, or on the agreed date if "
-          "that comes first.")
+    put(say("A video is due after {days} days, or on the agreed date if that comes first.",
+            days=store.setting("keep_days", 30)))
     for gone in store.notes("deleted"):
-        print(f"Deleted on {day(gone['made'])}: {gone['item']}, {gone['new']['videos']} videos, "
-              f"{gone['new']['files']} files" + (f", by {gone['who']}" if gone["who"] else ""))
-    print("No files changed. Check original footage and exported copies separately.")
+        put(say("Deleted on {day}: {consent}, {videos} videos, {files} files, by {who}",
+                day=day(gone["made"]), consent=gone["item"], videos=gone["new"]["videos"],
+                files=gone["new"]["files"], who=gone["who"] or say("nobody named")))
+    put(say("No files changed. Check original footage and exported copies separately."))
 
 
 def forget(a):
@@ -409,24 +452,27 @@ def forget(a):
     videos = [v for v in work.store.videos()
               if v["consent"] == a.consent and a.video in (None, v["id"])]
     if not videos:
-        print(f"no video has the consent number {a.consent}"
-              + (f" and the number {a.video}" if a.video else ""))
+        put(say("No video has the consent number {consent} and the number {video}.",
+                consent=a.consent, video=a.video) if a.video else
+            say("No video has the consent number {consent}.", consent=a.consent))
         return 1
-    print(f"This deletes {len(videos)} videos with all their files, labels and times. It cannot "
-          "be undone.")
+    put(say("This deletes {n} videos with all their files, labels and times. It cannot be "
+            "undone.", n=len(videos)))
     for v in videos:
-        print(f"  video {v['id']}: {v['path']}, {(v['seconds'] or 0) / 60:.0f} minutes, "
-              f"{len(work.store.numbers_of(v['id']))} repeats")
+        put(" ", say("video {id}: {path}, {minutes:.0f} minutes, {n} repeats", id=v["id"],
+                     path=v["path"], minutes=(v["seconds"] or 0) / 60,
+                     n=len(work.store.numbers_of(v["id"]))))
     if exports := work.store.notes("export"):
-        print("These sheets were saved or downloaded. Stepclock cannot reach them:")
+        put(say("These sheets were saved or downloaded. Stepclock cannot reach them:"))
         for e in exports:
             print(f"  {day(e['made'])}  {e['new']['file']}")
-    if input("Type the consent number to go on: ").strip() != a.consent:
-        print("nothing was deleted")
+    if _typed(say("Type {word} to go on", word=a.consent)) != a.consent:
+        put(say("Nothing was deleted."))
         return 1
     gone = work.store.forget(a.consent, work.files_of, a.who, a.video)
-    print(f"deleted {gone['videos']} videos and {gone['files']} files")
-    print("The study keeps one line about it: `stepclock retention` shows it.")
+    put(say("Deleted {videos} videos and {files} files.", videos=gone["videos"],
+            files=gone["files"]))
+    put(say("The study keeps one line about it: `stepclock retention` shows it."))
     return 0
 
 
@@ -439,18 +485,23 @@ def held(a):
         _new_file(a.out, a.force).write_text(text + "\n", encoding="utf-8")
 
 
+def _typed(question) -> str:
+    return input(f"{tell(question, LANGUAGE)}: ").strip()
+
+
 def _new_file(path, force) -> Path:
     """A sheet that somebody approved or changed by hand must not go without a word."""
     path = Path(path)
     if path.exists() and not force:
-        raise ValueError(f"{path} is there already. Name another file, or add --force")
+        raise ValueError(say("{path} is there already. Name another file, or add --force",
+                             path=str(path)))
     return path
 
 
 def app(a):
     if a.window:                        # the window comes first, everything slow after it
         from .app.opening import in_window
-        in_window(lambda: _work(a), a.port, a.data)
+        in_window(lambda: _work(a), a.port, _folder(a))
         return
     from .app.launch import start
     start(_work(a), a.port, a.open)
@@ -618,86 +669,101 @@ def paper(a):
     print(f"{len(files)} files in {out}. Start with {files[-1].name}")
 
 
-def parser():
-    p = argparse.ArgumentParser(prog="stepclock", description="Times each step of a repeated job.")
-    sub = p.add_subparsers(dest="command", required=True)
+def list_(a):
+    """Every number that another command asks for."""
+    store = _work(a).store
+    data = {
+        "videos": [{"id": v["id"], "file": v["path"], "minutes": round((v["seconds"] or 0) / 60, 1),
+                    "worker": v["worker"], "consent": v["consent"]} for v in store.videos()],
+        "jobs": [{"job": j, "version": store.job(j).version, "steps": len(store.job(j).steps),
+                  "repeats": len(store.repeats(None, j, approved=1)),
+                  "approved_by": store.approved_by(j)} for j in store.jobs()],
+        "runs": [{"id": r["id"], "job": j, "kind": r["kind"], "day": iso(r["made"]),
+                  "method": (r["scores"] or {}).get("method"), "file": r["file"]}
+                 for j in store.jobs(hidden=True) for r in store.runs(j)]}
+    if _as_json(a, data):
+        return
+    for name, title in (("videos", say("Videos")), ("jobs", say("Jobs")), ("runs", say("Runs"))):
+        put(title)
+        for r in data[name]:
+            print("  " + "  ".join(f"{k} {v}" if k not in ("file", "job") else str(v)
+                                   for k, v in r.items() if v is not None))
 
-    def in_language(c):
-        from .words import languages
-        c.add_argument("--language", default="en", choices=languages(),
-                       help="of the file. All but English are machine translations so far")
 
-    def command(f, name, text, data="data"):
-        c = sub.add_parser(name, help=text, description=text)
+def version(_) -> str:
+    from .app.diary import versions
+    return ", ".join(f"{k} {v}" for k, v in versions().items()
+                     if k in ("Stepclock", "Python", "torch"))
+
+
+class _Version(argparse.Action):
+    def __call__(self, parser, *_):
+        print(version(None))
+        parser.exit()
+
+
+class _Groups:
+    """Adds commands, and remembers under which heading the help shows each of them."""
+    def __init__(self, sub):
+        self.sub, self.shown, self.title = sub, {}, ""
+
+    def begin(self, title):
+        self.title = title
+        self.shown[title] = []
+
+    def plain(self, f, name, text):
+        c = self.sub.add_parser(name, description=text)
         c.set_defaults(run=f)
-        c.add_argument("--data", default=data, help="the data folder")
-        c.add_argument("--encoder", default="vitl", type=_encoder,
-                       metavar="{vitl,vitl2,vitb,tiny}",
-                       help="vitl2 is the older model, which Meta offers under the MIT licence. "
-                            "tiny is a stand-in that needs no weights. +fit, +areas or +384 behind "
-                            "the name shows the picture in another way, for tests")
-        c.add_argument("--weights", help="the weight file, if it lies outside the folder weights")
-        c.add_argument("--dev", help="cuda, mps, xpu or cpu, chosen for you if left out")
-        c.add_argument("--rounds", type=int, default=300, help="training rounds")
-        if name != "bench":
-            c.add_argument("--batch", type=int, default=8, help="windows at a time on the GPU")
+        self.shown[self.title].append((name, text))
         return c
 
-    c = sub.add_parser("split", help="Draw the split of 18, or of 23 to 28, factories once")
-    c.set_defaults(run=factory_split)
-    c.add_argument("factories", nargs="+")
-    c.add_argument("--out", default="splits/factories.json")
-    c = command(benchmark, "benchmark", "Compare methods across held-out factories")
-    c.add_argument("--split", default="splits/factories.json")
-    c.add_argument("--method", choices=["matching", "average of matches", "step model"],
-                   help="with calibrate: the method that did best on the tuning factories")
-    c.add_argument("--part", choices=["tune", "calibrate", "exam"], default="tune")
-    c = sub.add_parser("paper", help="Every table and figure of the paper from the saved results")
-    c.set_defaults(run=paper)
-    c.add_argument("exam", nargs="?", help="data/runs/factories-exam-<commit>.json")
-    c.add_argument("calibration", nargs="?", help="data/runs/factories-calibrate-<commit>.json")
-    c.add_argument("--out", default="data/paper")
-    c.add_argument("--made-up", action="store_true", help="try it on results drawn at random")
-    command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights")
-    command(get_weights, "weights", "Get the video model from Meta, 5.2 GB, and keep 0.6 GB")
-    command(slim, "slim", "Keep only the part of the weights file that is used")
-    c = command(bench, "bench", "Measure how fast this computer makes features")
-    c.set_defaults(rounds=10)
-    c.add_argument("--models", nargs="+", default=["vitb", "vitl"],
-                   choices=["vitb", "vitl", "tiny"])
-    c.add_argument("--batch", dest="batch_sizes", type=int, nargs="+", default=[1, 8])
-    c = command(list_parts, "parts", "List every package and model inside, with its terms")
-    c.add_argument("--out", default="data/runs", help="folder for the two files")
-    c.add_argument("--sale", action="store_true", help="fail while something is open")
+    def command(self, f, name, text, data=None, uses="", json=False):
+        """uses: the options that change what this command does. The others are read as well, so
+        that an older script still runs, but the help does not name them."""
+        c = self.plain(f, name, text)
+
+        def option(flag, help_, **more):
+            there = flag[2:] in uses.split()
+            c.add_argument(flag, help=help_ if there else argparse.SUPPRESS, **more)
+        c.add_argument("--data", default=data, help="the data folder. Left out: the one here, or "
+                                                    "the study that was open last")
+        option("--encoder", "vitl2 is the older model, which Meta offers under the MIT licence. "
+               "tiny is a stand-in that needs no weights. +fit, +areas or +384 behind the name "
+               "shows the picture in another way, for tests", default="vitl", type=_encoder,
+               metavar="{vitl,vitl2,vitb,tiny}")
+        option("--weights", "the weight file, if it lies outside the folder weights")
+        option("--dev", "cuda, mps, xpu or cpu, chosen for you if left out")
+        option("--rounds", "training rounds", type=int, default=300)
+        if name != "bench":
+            option("--batch", "windows at a time on the GPU", type=int, default=8)
+        if json:
+            c.add_argument("--json", action="store_true", help="for another program")
+        return c
+
+    def text(self) -> str:
+        wide = max(len(n) for rows in self.shown.values() for n, _ in rows)
+        return "\n".join(line for title, rows in self.shown.items() for line in
+                         ["", title, *(f"  {n:<{wide}}  {t}" for n, t in rows)])
+
+
+def _in_language(c):
+    from .words import languages
+    c.add_argument("--language", default="en", choices=languages(),
+                   help="of the file. All but English are machine translations so far")
+
+
+def _every_day(to):
+    command = to.command
+    c = command(app, "app", "Open the page for labelling and review",
+                uses="encoder weights dev batch")
+    c.add_argument("--port", type=int, default=8321)
+    c.add_argument("--open", action="store_true", help="also open it in the browser")
+    c.add_argument("--window", action="store_true",
+                   help="in a window of its own, on Windows. Closing it stops the program")
     command(demo, "demo", "Run everything on a made-up video, without a GPU", data="data-demo")
-    c = sub.add_parser("blur", help="Blur faces before import and strip sound and metadata")
-    c.set_defaults(run=blur)
-    c.add_argument("file", help="original video outside the data folder")
-    c.add_argument("--data", default="data")
-    c.add_argument("--detector", default="weights/yunet.onnx", help="local YuNet ONNX model")
-    c = command(blur_again, "blur-again", "Find copies that an older version blurred")
-    c.add_argument("--go", action="store_true", help="blur them again. All labels stay")
-    c = command(cover, "cover", "Cover a face that the blur missed. All labels stay")
-    c.add_argument("file", help="name of the blurred copy, such as video.blurred.mp4")
-    c.add_argument("--from", dest="start", type=float, required=True, help="first second")
-    c.add_argument("--to", dest="end", type=float, required=True, help="last second")
-    c.add_argument("--area", default="0,0,100,100",
-                   help="left,top,width,height in percent. Left out: the whole picture")
-    c.add_argument("--go", action="store_true", help="do it. Without this, it only checks")
-    c = sub.add_parser("detector", help="Get the face detector that blurring needs, 0.2 MB")
-    c.set_defaults(run=get_detector)
-    c.add_argument("--out", default="weights/yunet.onnx")
-    c = command(scout, "scout", "One contact sheet for each clip, to look for a good job")
-    c.add_argument("files", nargs="+")
-    c.add_argument("--every", type=float, default=2.0, help="seconds between two pictures")
-    c = command(scan, "scan", "Check feature coverage and find unlabelled motion cycles")
-    c.add_argument("files", nargs="+")
+    command(list_, "list", "Videos, jobs and runs with their numbers", json=True)
     c = command(job, "job", "Save a step sheet")
     c.add_argument("file")
-    c = command(rate, "rate", "Show or enter the rating and the allowance of each step")
-    c.add_argument("job")
-    c.add_argument("file", nargs="?", help="what this command shows, saved and changed by you")
-    c.add_argument("--who", default="", help="your initials")
     c = command(add, "add", "Add a video that lies in the data folder")
     c.add_argument("path", help="for example raw/video.mp4")
     c.add_argument("--consent", required=True, help="consent number, or the public data set")
@@ -707,36 +773,31 @@ def parser():
     c.add_argument("--delete-after", help="the agreed date, such as 2027-06-30")
     c.add_argument("--sure", action="store_true", help="yes to every question about this video")
     c.add_argument("--who", default="", help="your initials, with --sure")
-    c = command(features, "features", "Turn videos into features. Safe to stop and start again")
-    c.add_argument("videos", nargs="*", type=int)
-    c.add_argument("--again", action="store_true", help="make them again, also if they are there")
-    c = command(app, "app", "Open the page for labelling and review")
-    c.add_argument("--port", type=int, default=8321)
-    c.add_argument("--open", action="store_true", help="also open it in the browser")
-    c.add_argument("--window", action="store_true",
-                   help="in a window of its own, on Windows. Closing it stops the program")
-    c = command(learn, "learn", "Train on your labels and time the rest of the videos")
+    c = command(learn, "learn", "Train on your labels and time the rest of the videos",
+                uses="rounds dev")
     c.add_argument("job")
     c.add_argument("--method", choices=["step model", "matching"],
                    help="if left out: what the exam tested, or the step model before an exam")
-    c = command(exam, "exam", "Open the exam once: passed, not yet, or not suitable")
+    c = command(ready, "ready", "What is still missing before the exam", json=True)
+    c.add_argument("job")
+    for name, words in (("learn", "to learn from"), ("tune", "for tuning"), ("exam", "for the "
+                        "exam"), ("second", "labelled a second time")):
+        c.add_argument(f"--{name}", type=int, help=f"ask for this many repeats {words}")
+    c.add_argument("--who", default="", help="your initials, to change these numbers")
+    c = command(exam, "exam", "Open the exam once: passed, not yet, or not suitable",
+                uses="rounds dev")
     c.add_argument("job")
     c.add_argument("--sure", action="store_true", help="do not ask for the name of the job")
     c.add_argument("--allow-seen", action="store_true",
                    help="accept exam labels that were made after a model had run")
     c.add_argument("--anyway", action="store_true",
                    help="open it although the ready list is not complete")
-    c = command(ready, "ready", "What is still missing before the exam")
+    c = command(sheet, "sheet", "Write the sheet as .xlsx, .pdf, .html, .csv or .json")
     c.add_argument("job")
-    for name, words in (("learn", "to learn from"), ("tune", "for tuning"), ("exam", "for the "
-                        "exam"), ("second", "labelled a second time")):
-        c.add_argument(f"--{name}", type=int, help=f"ask for this many repeats {words}")
-    c.add_argument("--who", default="", help="your initials, to change these numbers")
-    c = command(skips, "skips", "Was a step skipped? How often that question was right")
-    c.add_argument("--use", type=float, help="ask only when the order without the step fits "
-                   "better by more than this")
-    c.add_argument("--who", default="", help="your initials, to change it")
-    command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
+    c.add_argument("--out")
+    c.add_argument("--form", help="an Excel form of your firm, with marks such as {mean_1}")
+    c.add_argument("--force", action="store_true", help="replace a file of this name")
+    _in_language(c)
     c = command(line, "line", "Compare several jobs as the stations of one line")
     c.add_argument("stations", nargs="*", help="job, or job:2 for two people side by side, or "
                    "name=cut@70+trim@30:1.5 for a station with a name and two jobs")
@@ -751,10 +812,9 @@ def parser():
     c.add_argument("--who", default="", help="your initials, to save the line")
     c.add_argument("--out", help="an Excel file with a chart, or a PDF")
     c.add_argument("--force", action="store_true", help="replace a file of this name")
-    in_language(c)
-    c = command(find, "find", "Tell which state of the study a printed sheet stands for")
-    c.add_argument("mark", help="the letters at the foot of the sheet, such as 1A2B3-C4D5E")
-    c = command(compare, "compare", "Two studies side by side, with the range of the difference")
+    _in_language(c)
+    c = command(compare, "compare", "Two studies side by side, with the range of the difference",
+                json=True)
     for name in ("before", "after"):
         c.add_argument(name, help="job, job@1 for version 1, job~name for a stopwatch study, or "
                        "job#shift=early for the videos of one shift")
@@ -764,13 +824,12 @@ def parser():
                    "seconds for each step")
     c.add_argument("--name")
     c.add_argument("--who", default="", help="your initials")
-    c = command(sheet, "sheet", "Write the sheet as .xlsx, .pdf, .html, .csv or .json")
+    c = command(rate, "rate", "Show or enter the rating and the allowance of each step")
     c.add_argument("job")
-    c.add_argument("--out")
-    c.add_argument("--form", help="an Excel form of your firm, with marks such as {mean_1}")
-    c.add_argument("--force", action="store_true", help="replace a file of this name")
-    in_language(c)
-    c = command(retention, "retention", "List deletion dates, and what was deleted before")
+    c.add_argument("file", nargs="?", help="what this command shows, saved and changed by you")
+    c.add_argument("--who", default="", help="your initials")
+    c = command(retention, "retention", "List deletion dates, and what was deleted before",
+                json=True)
     c.add_argument("--days", type=int, choices=range(1, 3651), metavar="1 to 3650",
                    help="keep videos this long, in place of 30 days")
     c.add_argument("--who", default="", help="your initials, with --days")
@@ -778,6 +837,41 @@ def parser():
     c.add_argument("consent")
     c.add_argument("--out", help="also write it to this file, to hand it over")
     c.add_argument("--force", action="store_true", help="replace a file of this name")
+    c = command(forget, "forget", "Remove videos and labels for one consent number")
+    c.add_argument("consent")
+    c.add_argument("--video", type=int, help="only this one")
+    c.add_argument("--who", help="your initials, for the record of the deletion")
+
+
+def _check(to):
+    plain, command = to.plain, to.command
+    command(doctor, "doctor", "Check Python, GPU, ffmpeg, disk and weights",
+            uses="encoder weights", json=True)
+    command(get_weights, "weights", "Get the video model from Meta, 5.2 GB, and keep 0.6 GB",
+            uses="encoder")
+    c = plain(get_detector, "detector", "Get the face detector that blurring needs, 0.2 MB")
+    c.add_argument("--out", default="weights/yunet.onnx")
+    c = command(features, "features", "Turn videos into features. Safe to stop and start again",
+                uses="encoder weights dev batch")
+    c.add_argument("videos", nargs="*", type=int)
+    c.add_argument("--again", action="store_true", help="make them again, also if they are there")
+    c = plain(blur, "blur", "Blur faces before import and strip sound and metadata")
+    c.add_argument("file", help="original video outside the data folder")
+    c.add_argument("--data", default="data")
+    c.add_argument("--detector", default="weights/yunet.onnx", help="local YuNet ONNX model")
+    c = command(blur_again, "blur-again", "Find copies that an older version blurred",
+                uses="encoder weights dev batch")
+    c.add_argument("--go", action="store_true", help="blur them again. All labels stay")
+    c = command(cover, "cover", "Cover a face that the blur missed. All labels stay",
+                uses="encoder weights dev batch")
+    c.add_argument("file", help="name of the blurred copy, such as video.blurred.mp4")
+    c.add_argument("--from", dest="start", type=float, required=True, help="first second")
+    c.add_argument("--to", dest="end", type=float, required=True, help="last second")
+    c.add_argument("--area", default="0,0,100,100",
+                   help="left,top,width,height in percent. Left out: the whole picture")
+    c.add_argument("--go", action="store_true", help="do it. Without this, it only checks")
+    c = command(find, "find", "Tell which state of the study a printed sheet stands for")
+    c.add_argument("mark", help="the letters at the foot of the sheet, such as 1A2B3-C4D5E")
     c = command(pilot, "pilot", "Compare a reviewed video to independent stopwatch readings")
     c.add_argument("job")
     c.add_argument("video", type=int)
@@ -789,37 +883,98 @@ def parser():
     c.add_argument("--json", action="store_true", help="all numbers, for another program")
     c.add_argument("--force", action="store_true", help="replace the PDF if it is there")
     c.add_argument("--who", default="", help="your initials, to set the limit")
-    c = command(cameras, "cameras", "Compare two synchronised views using development labels")
+    c = command(skips, "skips", "Was a step skipped? How often that question was right")
+    c.add_argument("--use", type=float, help="ask only when the order without the step fits "
+                   "better by more than this")
+    c.add_argument("--who", default="", help="your initials, to change it")
+    command(retire_exam, "retire-exam", "Move known exam repeats to learn").add_argument("job")
+    c = command(bench, "bench", "Measure how fast this computer makes features", uses="dev")
+    c.set_defaults(rounds=10)
+    c.add_argument("--models", nargs="+", default=["vitb", "vitl"],
+                   choices=["vitb", "vitl", "tiny"])
+    c.add_argument("--batch", dest="batch_sizes", type=int, nargs="+", default=[1, 8])
+    command(slim, "slim", "Keep only the part of the weights file that is used",
+            uses="encoder weights")
+    c = command(list_parts, "parts", "List every package and model inside, with its terms",
+                uses="encoder")
+    c.add_argument("--out", default="data/runs", help="folder for the two files")
+    c.add_argument("--sale", action="store_true", help="fail while something is open")
+
+
+def _research(to):
+    plain, command = to.plain, to.command
+    c = command(scout, "scout", "One contact sheet for each clip, to look for a good job")
+    c.add_argument("files", nargs="+")
+    c.add_argument("--every", type=float, default=2.0, help="seconds between two pictures")
+    c = command(scan, "scan", "Check feature coverage and find unlabelled motion cycles",
+                uses="encoder weights dev batch")
+    c.add_argument("files", nargs="+")
+    c = command(cameras, "cameras", "Compare two synchronised views using development labels",
+                uses="rounds dev")
     c.add_argument("job")
     c.add_argument("head", type=int)
     c.add_argument("fixed", type=int)
-    c = command(forget, "forget", "Remove videos and labels for one consent number")
-    c.add_argument("consent")
-    c.add_argument("--video", type=int, help="only this one")
-    c.add_argument("--who", help="your initials, for the record of the deletion")
     c = command(labels, "labels", "Prepare a local public-dataset annotation package")
     c.add_argument("job")
     c.add_argument("--dataset", required=True)
-    c = command(selection, "selection", "Compare random and high-doubt labelling in simulation")
+    c = plain(factory_split, "split", "Draw the split of 18, or of 23 to 28, factories once")
+    c.add_argument("factories", nargs="+")
+    c.add_argument("--out", default="splits/factories.json")
+    c = command(benchmark, "benchmark", "Compare methods across held-out factories",
+                uses="encoder rounds dev")
+    c.add_argument("--split", default="splits/factories.json")
+    c.add_argument("--method", choices=["matching", "average of matches", "step model"],
+                   help="with calibrate: the method that did best on the tuning factories")
+    c.add_argument("--part", choices=["tune", "calibrate", "exam"], default="tune")
+    c = plain(paper, "paper", "Every table and figure of the paper from the saved results")
+    c.add_argument("exam", nargs="?", help="data/runs/factories-exam-<commit>.json")
+    c.add_argument("calibration", nargs="?", help="data/runs/factories-calibrate-<commit>.json")
+    c.add_argument("--out", default="data/paper")
+    c.add_argument("--made-up", action="store_true", help="try it on results drawn at random")
+    c = command(selection, "selection", "Compare random and high-doubt labelling in simulation",
+                uses="rounds dev")
     c.add_argument("--noise", type=float, default=1.25)
     c.add_argument("--jobs", type=int, default=5)
     c.set_defaults(rounds=100)
-    c = command(curve, "curve", "What each label buys, on made-up jobs")
+    c = command(curve, "curve", "What each label buys, on made-up jobs", uses="rounds dev")
     c.set_defaults(rounds=150)
     c.add_argument("--jobs", type=int, default=5)
     c.add_argument("--plot", help="save a chart as SVG")
     c.add_argument("--noise", type=float, default=1.0)
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="stepclock", description="Times each step of a repeated job.",
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action=_Version, nargs=0, help="of Stepclock, Python and torch")
+    p.add_argument("--in", dest="language_here", metavar="LANGUAGE",
+                   help="what a command prints, such as de. Left out: as the computer")
+    sub = p.add_subparsers(dest="command", metavar="command", required=True)
+    add = _Groups(sub)
+    for title, group in (("Every day", _every_day), ("Check and repair", _check),
+                         ("Research", _research)):
+        add.begin(title)
+        group(add)
+    p.epilog = add.text() + "\n\nMore about one of them: stepclock ready --help"
     return p
 
 
 def main(argv=None) -> int:
+    global LANGUAGE
     a = parser().parse_args(argv)
+    LANGUAGE = known(a.language_here or os.environ.get("STEPCLOCK_LANGUAGE") or of_computer())
     try:
         return a.run(a) or 0
     except (ValueError, KeyError, OSError, RuntimeError) as e:
-        print(f"stepclock: {e.args[0] if isinstance(e, KeyError) else e}", file=sys.stderr)
+        why = e.args[0] if isinstance(e, KeyError) or e.args and isinstance(e.args[0], Said) else e
+        put("stepclock:", why, file=sys.stderr)
+        if (more := explain(why)) and more != why:
+            put(more, file=sys.stderr)
     except subprocess.CalledProcessError as e:
-        print(f"stepclock: {Path(e.cmd[0]).name} failed", file=sys.stderr)
+        put("stepclock:", say("{program} failed", program=Path(e.cmd[0]).name), file=sys.stderr)
+    finally:
+        while OPEN:
+            OPEN.pop().close()
     return 2
 
 

@@ -54,7 +54,7 @@ def test_from_a_video_to_its_removal(ffmpeg_video, tmp_path, capsys, monkeypatch
     capsys.readouterr()
     assert cli.main(["retention", "--days", "14", "--who", "QA", *d]) == 0
     said = capsys.readouterr().out
-    assert "after 14 days" in said and "C-7, 1 videos" in said
+    assert "after 14 days" in said and "C-7, 1 video," in said
 
 
 def test_a_sheet_never_replaces_a_file_without_a_word(tmp_path, capsys):

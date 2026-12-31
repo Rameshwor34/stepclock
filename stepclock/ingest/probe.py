@@ -1,12 +1,12 @@
 """Read what a video file is, without decoding it."""
 import hashlib
 import json
-import subprocess
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
 from ..words import say
+from . import program
 
 
 @dataclass(frozen=True)
@@ -22,17 +22,19 @@ class Video:
 
 
 def _ffprobe(path, *args) -> str:
-    r = subprocess.run(["ffprobe", "-v", "error", *args, str(path)], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
-    if r.returncode:
-        raise ValueError(say("cannot read {name} as a video: {why}",
-                             name=Path(path).name, why=r.stderr.strip()[:200]))
-    return r.stdout
+    return program.run(["ffprobe", "-v", "error", *args, str(path)], path,
+                       program.size_limit(path), broken=True)
 
 
 def fingerprint(path) -> str:
     with open(path, "rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def length(path) -> float:
+    """What the file says about its length, without reading it whole. 0 if it says nothing."""
+    d = json.loads(_ffprobe(path, "-show_entries", "format=duration", "-of", "json"))
+    return float(d.get("format", {}).get("duration") or 0)
 
 
 def frame_times(path) -> list[float]:

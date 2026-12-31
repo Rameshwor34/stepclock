@@ -212,7 +212,7 @@ test("nobody can approve before someone has entered the rating and the allowance
   $("rate-form").elements.pieces.value = "2";
   $("rate-form").elements.operation.value = "Paint a block";
   $("rate-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
-  await until("the name of the person", () => /RP on 20/.test($("rated").textContent));
+  await until("the name of the person", () => /RP on \d+ \w+ 20/.test($("rated").textContent));
   assert.match($("planning").textContent, /minutes per piece.*pieces per hour.*Adds value/s);
   assert.match($("stats").querySelector("tbody tr").textContent, /1\.10/);
   $("approve").click();

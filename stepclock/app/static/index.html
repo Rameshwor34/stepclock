@@ -291,6 +291,14 @@
       <details id="computer">
         <summary>This computer</summary>
         <ul id="computer-rows" class="checks"></ul>
+        <div class="bar">
+          <button id="look-newer">Look for a newer version</button>
+          <a id="fault-report" class="button" href="/report.txt" download>Save a report file</a>
+          <button id="other-folder">Move the study to another folder</button>
+        </div>
+        <p id="newer-said" class="hint" role="status"></p>
+        <p class="hint">The report holds versions, settings and errors. It holds no video, names, times or file names.
+          Read it, then decide who gets it.</p>
       </details>
     </section>
 
@@ -462,6 +470,12 @@
         <label>Logo for the sheets, PNG or JPG <input id="own-logo" type="file" accept="image/png,image/jpeg"></label>
         <label>Your own Excel form, with marks such as {mean_1} <input id="own-form" type="file" accept=".xlsx"></label>
         <p id="own-said" class="hint"></p>
+        <div class="bar">
+          <button id="set-pin">Ask for a PIN before approving</button>
+          <button id="drop-pin" hidden>Stop asking for the PIN</button>
+        </div>
+        <p class="hint">The PIN also guards the exam. It helps when one person labels and another approves. It does not
+          protect the files of the study from other programs.</p>
       </details>
     </section>
   </main>

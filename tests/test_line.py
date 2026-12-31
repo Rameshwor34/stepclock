@@ -73,7 +73,7 @@ def test_a_station_counts_seconds_for_one_piece(work):
     s = station(work, "press", 1)
     assert s["seconds"] == pytest.approx((1.12 + 6.15) / 2)
     assert s["value"]["adds value"] == pytest.approx(6.15 / 2)
-    assert s["approved"].startswith("RP on 20") and station(work, "cut", 1)["approved"] is None
+    assert s["approved"].startswith("RP on ") and station(work, "cut", 1)["approved"] is None
     with pytest.raises(KeyError, match="weld"):
         station(work, "weld", 1)
 

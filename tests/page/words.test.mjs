@@ -24,7 +24,8 @@ async function until(what, ready) {
 }
 
 function left(text) {
-  return text.replace(SAME, "").match(/[A-Za-z]{2,}/g) ?? [];
+  // The server writes a day in the language of the page. tests/test_words.py looks at that.
+  return text.replace(/\b\d+ [A-Z][a-z]+ 20\d\d\b/g, "").replace(SAME, "").match(/[A-Za-z]{2,}/g) ?? [];
 }
 
 /** All words on the page, also in parts that are closed, and in what a screen reader says. */

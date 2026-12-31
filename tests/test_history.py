@@ -14,7 +14,7 @@ from stepclock.app.work import Work
 from stepclock.line import lines
 from stepclock.repeats import Repeat
 from stepclock.sheet import parse
-from stepclock.words import day
+from stepclock.words import iso
 
 OLD = sorted(Path("tests/studies").glob("*.sql"))
 LAST = Path("tests/studies/0.2.0b.sql")       # with the second layout
@@ -145,7 +145,7 @@ def test_an_approval_has_a_date_and_stays_readable_after_a_change(work, web):
     work.rate("a_job", RATED, "QA")
     work.store.review(2, note="=new lamp", who="AA")
     assert web.post("/jobs/a_job/approve", json={"who": "RP"}).status_code == 200
-    today = f"{date.today()}"
+    today = f"{date.today().day} {date.today():%B %Y}"
     book, before = work.workbook("a_job"), work.pdf("a_job")
     assert book.worksheets[1]["G3"].value == " =new lamp"
     assert f"RP on {today}" in book.worksheets[0]["A2"].value and before
@@ -195,7 +195,7 @@ def test_waiting_guesses_are_named_before_an_approval_and_on_the_sheet(work, web
     assert web.post("/jobs/a_job/approve", json={"who": "RP", "sure": ["waiting"]}
                     ).status_code == 200
     facts = {r[0].value: r[1].value for r in work.workbook("a_job")["Method"].iter_rows()}
-    assert facts["Found by the program and not checked"].startswith("1 repeats")
+    assert facts["Found by the program and not checked"].startswith("1 repeat.")
 
 
 # ---- decisions about repeats ----
@@ -205,7 +205,7 @@ def test_the_record_says_who_accepted_a_repeat_and_when(work, web):
     assert web.patch(f"/repeats/{n}", json={"approved": True, "who": "BB"}).status_code == 200
     [row] = work.store.notes("repeat", n)
     assert (row["who"], row["old"], row["new"]) == ("BB", {"approved": 0}, {"approved": 1})
-    assert day(row["made"]) == str(date.today()) and row["account"] is not None
+    assert iso(row["made"]) == str(date.today()) and row["account"] is not None
 
 
 def test_a_review_is_written_whole_or_not_at_all(work, monkeypatch):

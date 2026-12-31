@@ -6,6 +6,7 @@ usual other order of the same steps is a variant, and it names the job whose ste
 """
 import re
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 from pathlib import Path
 
 import yaml
@@ -110,9 +111,65 @@ def parse(d: dict) -> JobSheet:
                     beside, str(d.get("lane") or "").strip(), variant)
 
 
+WORDS = {"job", "version", "repeat_starts", "steps", "odd_when", "beside", "lane", "variant_of"}
+STEP_WORDS = {"id", "name", "ends", "may_skip", "times", "after", "short"}
+# Windows keeps these names for itself, so a file such as con.xlsx cannot be written.
+RESERVED = {"con", "prn", "aux", "nul", *(f"{k}{n}" for k in ("com", "lpt") for n in range(1, 10))}
+LONGEST = {"job": 60, "name": 80, "ends": 300, "repeat_starts": 300, "short": 20, "lane": 80,
+           "odd_when": 300}
+
+
+def _known(given, words, where: str):
+    """A misspelt word would be left out without a sound, and a step would count as required."""
+    for w in given:
+        if w not in words:
+            near = get_close_matches(str(w), words, 1)
+            raise SheetError(say("{where}: the word '{word}' is not known. Did you mean '{near}'?",
+                                 where=where, word=w, near=near[0]) if near else
+                             say("{where}: the word '{word}' is not known", where=where, word=w))
+
+
+def _short(value, key: str, where: str):
+    if len(str(value)) > LONGEST[key]:
+        raise SheetError(say("{where}: '{word}' has room for {n} letters", where=where, word=key,
+                             n=LONGEST[key]))
+
+
+def fit(sheet: JobSheet) -> JobSheet:
+    """What a new sheet must keep to. A sheet from before these rules can still be read."""
+    if sheet.job in RESERVED:
+        raise SheetError(say("Windows keeps the name {job} for itself. Choose another one",
+                             job=sheet.job))
+    for key in ("job", "repeat_starts", "lane"):
+        _short(getattr(sheet, key), key, sheet.job[:20])
+    for text in sheet.odd_when:
+        _short(text, "odd_when", sheet.job)
+    seen: dict[str, int] = {}
+    for s in sheet.steps:
+        where = say("step {id}", id=s.id)
+        for key in ("name", "ends", "short"):
+            _short(getattr(s, key), key, where)
+        twin = seen.setdefault(s.name.casefold(), s.id)
+        if twin != s.id:
+            raise SheetError(say("steps {one} and {two} have the same name. Tables could not tell "
+                                 "them apart", one=twin, two=s.id))
+    if sheet.steps[-1].may_skip:
+        raise SheetError(say("The last step must mark the end of the repeat."))
+    return sheet
+
+
+def new(d: dict) -> JobSheet:
+    """A sheet that a person writes now: every word is checked."""
+    sheet = parse(d)
+    _known(d, WORDS, say("the step sheet"))
+    for s in d["steps"]:
+        _known(s, STEP_WORDS, say("step {id}", id=s.get("id", "?")))
+    return fit(sheet)
+
+
 def load(path) -> JobSheet:
     try:
-        return parse(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+        return new(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
     except yaml.YAMLError as e:
         raise SheetError(say("{name} is not written as a step sheet: {e}",
                              name=Path(path).name, e=e)) from e

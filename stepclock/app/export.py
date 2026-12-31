@@ -26,7 +26,7 @@ from ..times import (
     study,
     whole_repeat,
 )
-from ..words import Listed, Said, note, say, tell
+from ..words import Day, Listed, Said, note, say, tell
 from .results import Book
 
 __all__ = ["ENOUGH", "NO_ERRORS", "few_people", "step_statistics", "whole_repeat", "workbook"]
@@ -75,9 +75,10 @@ def _head(ws, row, names, widths):
 
 
 def _safe(text) -> str:
-    """Text from people must stay text. A leading = would make it a formula."""
+    """Text from people must stay text. Excel reads these signs as the start of a formula, some of
+    them only when the table was saved as CSV and opened again."""
     text = str(text)
-    return " " + text if text.startswith("=") else text
+    return " " + text if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
 
 
 def _quoted(text) -> str:
@@ -371,7 +372,7 @@ def _finish(book, end, method, w, sheet):
     """Print settings, protection without a password, and who made the file and when."""
     made = method.get("made") or datetime.now().astimezone()
     foot = " · ".join(str(x) for x in (
-        f"Stepclock {__version__}", f"{made:%Y-%m-%d %H:%M}", method.get("mark")) if x)
+        f"Stepclock {__version__}", w(Day(made, True)), method.get("mark")) if x)
     for ws in book:
         ws.page_setup.orientation = "landscape"
         ws.page_setup.paperSize = (ws.PAPERSIZE_LETTER if method.get("paper") == "letter"
