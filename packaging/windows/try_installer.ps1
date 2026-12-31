@@ -43,6 +43,8 @@ Start-Sleep 2
 
 # The way a person starts it: the last line of start.cmd, with the made-up study.
 Must ((Get-Content "$app\start.cmd" -Raw) -match "pythonw\.exe -m stepclock\.app\.desktop") "a double click starts the window"
+& "$home_\env\Scripts\python.exe" -c "import importlib.util as u, stepclock.app.window as w; print('window package:', bool(u.find_spec('webview'))); raise SystemExit(not w.possible())"
+Must ($LASTEXITCODE -eq 0) "WebView2 is here, so there can be a window"
 $own = Start-Process "$home_\env\Scripts\pythonw.exe" "-m stepclock.app.desktop --data data-demo --encoder tiny --port 8398" -PassThru
 $null = $own.Handle       # without this line PowerShell forgets the exit code
 function Window { Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Stepclock" } | Select-Object -First 1 }

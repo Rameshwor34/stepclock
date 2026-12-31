@@ -22,7 +22,8 @@ class Video:
 
 
 def _ffprobe(path, *args) -> str:
-    r = subprocess.run(["ffprobe", "-v", "error", *args, str(path)], capture_output=True, text=True)
+    r = subprocess.run(["ffprobe", "-v", "error", *args, str(path)], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
     if r.returncode:
         raise ValueError(say("cannot read {name} as a video: {why}",
                              name=Path(path).name, why=r.stderr.strip()[:200]))

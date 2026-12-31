@@ -28,7 +28,8 @@ def comment(path) -> str:
     """The note that a video carries."""
     return subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment",
                            "-of", "default=nw=1:nk=1", str(path)], capture_output=True,
-                          text=True, encoding="utf-8", errors="replace").stdout.strip()
+                          stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+                          errors="replace").stdout.strip()
 
 
 def _listen(stream, rows: Queue, said: list[str]):

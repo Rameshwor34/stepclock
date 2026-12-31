@@ -599,3 +599,15 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Faults found on the way.** In the German PDF the note at the foot took two lines, and the first lay on top of the line above. It showed only by eye. A line that is too long is now drawn smaller. Bengali looked right at first sight, but the signs around the letters stood in the wrong places and part of a word hung too high. It showed only in a picture of the page. The PDF now uses a program that shapes letters, and a test watches it.
 
 **Word to know: localisation.** Fitting a program to a place: its language, its numbers and the words its people use at work.
+
+## 54. Learning that never ended
+
+**What.** No program that Stepclock starts shares its input any more. The container gets the languages and the fonts.
+
+**Why.** The new page test pressed Learn on Windows and waited for ever. Stepclock asks `git` which version of the code it is. `git` got the same input as Stepclock, and a thread was reading from it. On Windows the second program then stops until the first one has finished reading. A double click has no such input, but a start from another program can have one.
+
+**How we found it.** Waiting longer did not help, so it was not slow. A list of what each thread was doing showed `git` at once.
+
+**What GitHub found.** The installer check asked for a window on a computer without WebView2. The program opened the browser there, as it should. The check now installs WebView2 first and says so if it is missing.
+
+**Word to know: deadlock.** Two parts wait for each other, and neither can go on.

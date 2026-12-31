@@ -152,7 +152,7 @@ test("no text is left out of the review, the learning and the list of this compu
   await $("computer").ontoggle();
   await until("the list", () => $("computer-rows").children.length > 3);
   // Versions, and the name of a graphics card.
-  const rows = [...$("computer-rows").children].filter((li) => !/^\S+: [\d.+a-z]+$/.test(li.textContent));
+  const rows = [...$("computer-rows").children].filter((li) => !/^\S+: ([\d.+a-z]+|NVIDIA .+)$/.test(li.textContent));
   assert.deepEqual(left(rows.map((li) => li.textContent).join(" ")), []);
 });
 

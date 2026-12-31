@@ -67,6 +67,8 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.13" }
       - run: choco install ffmpeg -y --no-progress
+      # Part of Windows 11, but not of every test computer. Without it the program opens the browser.
+      - run: choco install webview2-runtime -y --no-progress
       - run: packaging\windows\build.ps1
         shell: powershell
       - run: packaging\windows\try_installer.ps1

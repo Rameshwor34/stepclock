@@ -1,5 +1,7 @@
 """What can be checked about the installer without Windows. GitHub installs it for real."""
+import ast
 import re
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -25,6 +27,28 @@ def test_everything_the_installed_scripts_use_is_copied_by_the_build():
         assert name in copied, name
     used = set(re.findall(r'\$App "([^"*]+)"', text("first_start.ps1")))
     assert used == {"uv.exe", "version.txt", "requirements.txt", "constraints.txt"}
+
+
+def test_the_container_gets_every_file_of_the_program():
+    """.dockerignore names what may come in. The languages and their fonts were forgotten."""
+    let_in = [r[1:].rstrip("/") for r in Path(".dockerignore").read_text().split() if r[0] == "!"]
+    files = [f.as_posix() for f in Path("stepclock").rglob("*")
+             if f.is_file() and f.suffix != ".pyc" and "egg-info" not in str(f)]
+    assert len(files) > 60
+    assert not [f for f in files if not any(fnmatch(f, r.replace("**/", "*")) for r in let_in)]
+
+
+def test_no_started_program_shares_the_input_of_stepclock():
+    """On Windows a program stops for good if it gets an input from which another thread reads.
+    git did, and learning never ended."""
+    shared = []
+    for f in Path("stepclock").rglob("*.py"):
+        shared += [f"{f.name}, line {node.lineno}"
+                   for node in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
+                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                   and getattr(node.func.value, "id", "") == "subprocess"
+                   and not {"stdin", "input"} & {k.arg for k in node.keywords}]
+    assert not shared
 
 
 def test_the_installed_program_starts_in_its_own_window():

@@ -391,9 +391,9 @@ def benchmark(a):
     if not commit or commit.endswith("+"):
         raise ValueError("commit the split and all code before running this benchmark")
     subprocess.run(["git", "ls-files", "--error-unmatch", "--", a.split], check=True,
-                   stdout=subprocess.DEVNULL)
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     if a.part == "exam" and not subprocess.check_output(
-            ["git", "tag", "--points-at", "HEAD"], text=True).strip():
+            ["git", "tag", "--points-at", "HEAD"], text=True, stdin=subprocess.DEVNULL).strip():
         raise ValueError("tag the frozen commit before opening the factory exam")
     work = _work(a)
     out = work.runs / f"factories-{a.part}-{commit}.json"

@@ -12,7 +12,8 @@ PART = 320.0
 
 
 def _ffmpeg(*args):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], check=True,
+                   stdin=subprocess.DEVNULL)
 
 
 def parts(seconds: float, least: float = 1.0) -> list[tuple[float, float | None]]:

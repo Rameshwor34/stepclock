@@ -8,6 +8,10 @@
 !stepclock/made_up_box.yaml
 !stepclock/app/static/
 !stepclock/app/static/*
+!stepclock/languages/
+!stepclock/languages/*
+!stepclock/fonts/
+!stepclock/fonts/*
 !configs/
 !configs/jobs/
 !configs/jobs/made_up_box.yaml
