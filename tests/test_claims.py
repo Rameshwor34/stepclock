@@ -129,3 +129,20 @@ def test_the_numbers_beside_the_drawn_study_come_from_that_study():
 def test_the_one_way_in_from_the_network_is_not_hidden(name):
     assert "phone" in words(name) and re.search("until you|only when you|only after you",
                                                 words(name))
+
+
+def test_the_security_page_names_every_place_the_program_connects_to():
+    said = text("SECURITY.md")
+    code = "\n".join(f.read_text(encoding="utf-8") for d in ("ingest", "features", "app")
+                     for f in (ROOT / "stepclock" / d).glob("*.py"))
+    hosts = set(re.findall(r"https://([a-z0-9.-]+\.[a-z]+)/", code))
+    assert "dl.fbaipublicfiles.com" in hosts
+    assert {h for h in hosts if f"`{h}`" not in said} == set()
+
+
+def test_the_page_for_employers_keeps_its_promises():
+    """What it says the program cannot do must not appear in what the program can do."""
+    said = words("docs/WORKERS.md")
+    assert "comparing workers" in said and "stepclock forget" in said and "Blurring is not" in said
+    from stepclock.practice import FACTS, Rule
+    assert not {"worker", "name", "person"} & {*FACTS, *vars(Rule())}

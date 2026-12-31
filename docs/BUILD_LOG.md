@@ -507,3 +507,35 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Limits.** The copies are on the same disk. A broken or stolen laptop takes them along, so copy the folder to an encrypted drive as well.
 
 **Word to know: backup.** A copy that you can go back to.
+
+## 46. What only an engineer can judge
+
+**What.** The page now asks for the rating and the allowance of each step, and keeps them. It also asks which steps a machine paces, how often an optional step happens, how many pieces one repeat finishes, and what adds value. The sheets answer with standard minutes for a piece and pieces per hour.
+
+**Why.** A planner cannot use a mean in seconds. The rating used to live only in the Excel file, so the next export lost it, and nobody could see who had chosen it.
+
+**A fault found on the way.** An optional step was added in full, as if it happened every time. If a box is changed once in five repeats and that takes 15 seconds, the program booked 15 seconds on every repeat. Work study books 3. It was wrong since the first Excel sheet, and only jobs with an optional step were affected.
+
+**How it works.** Standard time = mean x how often in one repeat x rating x (1 + allowance). Where a step is missing, that repeat counts as 0 seconds, so the range also holds the doubt about how often it happens. The formulas in Excel were computed by another program and give the same numbers.
+
+**Word to know: takt.** The time that may pass between two finished pieces if the customer is to get enough. `stepclock line` compares the stations of a line with it.
+
+## 47. Knowing what is inside
+
+**What.** One command lists every package, model and program that Stepclock is made of, with its licence. It writes a file in the CycloneDX format, which other programs can read, and a text with all licences.
+
+**Why.** A company asks for this before it installs anything, and the EU will require it from makers of software. It also protects the author: some parts may not be sold with a closed program.
+
+**What it found.** The package that writes the blurred video says BSD, but it brings a video encoder along that is under the GPL. And Meta does not say which terms cover the default video model. So there is now a second model, V-JEPA 2, which Meta offers under the MIT licence.
+
+**Checked how.** The file passes the official check of the format. For the second model, both programs that can run it were filled with the same random numbers and gave exactly the same output. Nobody has loaded the trained file here yet, or compared the two models on real work.
+
+**Word to know: SBOM.** A software bill of materials, the list of ingredients of a program.
+
+## 48. People before cameras
+
+**What.** A page for employers says what the program is for, what it keeps, what to settle first, and gives a notice for the workers.
+
+**Why.** Video of people at work is personal data, also with blurred faces. A worker often cannot freely say no, so a signed consent alone may not be enough. The page asks for the number of the consent or of the notice.
+
+**Word to know: purpose.** What data was collected for. Using it for something else, such as judging a person, is a new purpose and needs a new answer to every question.

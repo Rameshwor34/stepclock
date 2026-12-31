@@ -11,9 +11,9 @@ stepclock/              the repository
     metrics/  edges.py  timing.py  bootstrap.py  ranges.py  ordered.py  curve.py
     app/      api.py  work.py  again.py  db.py  export.py  pdf.py  guard.py  phone.py
               opening.py  launch.py  window.py  desktop.py  static/
-    a study   sheet.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
+    a study   sheet.py  practice.py  line.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
     factories factories.py  two_people.py  selection.py  paper.py  paper_figures.py
-    the rest  cli.py  demo.py  synthetic.py  licences.py
+    the rest  cli.py  demo.py  synthetic.py  licences.py  parts.py
   packaging/windows/    the installer
   configs/jobs/         the step sheets
   splits/               who is in the exam, from phase 4 on
@@ -47,6 +47,12 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **Copies know who blurred them.** Each blurred copy carries the number of the blur that made it. When the blur gets better, `stepclock blur-again` finds the older ones. A new copy keeps every time stamp, so labels, approval and exam stay, and the viewing copy and the features are made again.
 
+**The rating belongs to the study.** It used to live only in the Excel file, so every export lost it. Each entry is now a row with a name and a date, and older rows stay. New steps need new ratings. A sheet without one says that 1.00 and 12% are placeholders, and nobody can approve it.
+
+**Optional steps count for their share.** A box that is changed in every fifth repeat adds a fifth of its time. How often it happens is itself a guess from the video, so repeats without the step count as 0 seconds in the range. If an engineer states how often, the sheet uses that number instead.
+
+**Two video models.** `vitl` is V-JEPA 2.1. `vitl2` is V-JEPA 2, whose terms are clear. Hugging Face names its parts differently, so `weights.py` renames them. With the same random numbers inside, Meta's code and the code of Hugging Face gave exactly the same output. Features of one model never mix with those of the other, because the name of the model is in every file.
+
 **The window comes first.** PyTorch takes many seconds to load. `opening.py` loads nothing slow, shows the window with the step it is at, and only then loads the program next to it.
 
 **The paper is built, not written.** `stepclock paper` makes every table and figure from two saved files. It computes the numbers again and stops if they differ from what the study wrote down. The same files give the same bytes. Results that do not say where they come from count as made-up, and then every file says so in its name and its text.
@@ -63,6 +69,7 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 | `job` | step sheet with its version, and who approved the times |
 | `repeat` | video, job, version, kind (normal, odd, unfinished), use (learn, tune, exam, work), first or second labelling, made by a person or a model |
 | `edge` | repeat, step, second, doubt, who, when, which run. **Rows are never changed**, a database rule refuses it |
+| `practice` | rating, allowance and the other entries of an engineer, who and when. **Rows are never changed** |
 | `run` | model or exam, the labels it used, its scores, the git commit |
 
 An edge with step 0 is the start of a repeat. Any other step number means that this step ends here. The next one begins at the same moment.
@@ -96,10 +103,12 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `POST /jobs/{id}/learn` | Trains on the approved repeats and times the rest, with the method that the exam tested |
 | `GET /jobs/{id}/ready` | What is missing before the exam |
 | `POST /jobs/{id}/exam` | Opens the exam. Once, and only when nothing is missing |
-| `POST /jobs/{id}/approve` | An engineer approves the times |
+| `GET /jobs/{id}/practice` | Rating, allowance and the rest, and who entered them |
+| `PUT /jobs/{id}/practice` | Enters them. The sheet is a draft again |
+| `POST /jobs/{id}/approve` | An engineer approves the times. Refused without a rating |
 | `GET /jobs/{id}/summary` | The reviewed counts and per-step statistics shown beside the video |
 | `GET /jobs/{id}/sheet.xlsx` | Standard times with live formulas, their ranges, every repeat, the errors in the exam, and how they were made |
-| `GET /jobs/{id}/sheet.pdf` | Printable summary of the same approved repeats, with default rating and allowance |
+| `GET /jobs/{id}/sheet.pdf` | Printable summary of the same approved repeats, with the same rating and allowance |
 | `GET /jobs/{id}/clip/{edge}` | The two seconds around one edge |
 | `GET /phone` | Is a phone allowed to send a video now? |
 | `POST /phone` | Allows it. Only then a second server listens in the local network |

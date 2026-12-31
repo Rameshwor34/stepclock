@@ -27,11 +27,20 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - The ready list names exam clips that show the same footage as a clip for learning.
 - Closing the program no longer stops the features for good. The next start goes on with them.
 - Each start of the page keeps a copy of your labels in `labels/backup`, the ten newest. `stepclock forget` reaches them too.
+- **Rating and allowance** on the page: a rating and an allowance for each step, steps that a machine paces, how often an optional step happens, pieces per repeat, and what adds value. The sheets show who entered them, standard minutes per piece and pieces per hour.
+- `stepclock line` compares several jobs as the stations of one line against the takt, with a chart in Excel.
+- `--encoder vitl2` uses V-JEPA 2, a video model with clear terms.
+- `stepclock parts` lists every package and model inside with its licence, and what is open before a sale.
+- [Before you film people at work](docs/WORKERS.md), with a notice for workers.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
 
+### Changed
+- Nobody can approve a sheet before someone has entered the rating and the allowance.
+
 ### Repaired
 - Faces of more than about 700 pixels, as in a close 4K video, could stay unblurred. **Blur such videos again and check them.**
+- An optional step was added to the standard time as if it happened in every repeat. It now counts for its share.
 - The 95% range over factories held the truth only about 83 times in 100 with 5 factories. It now does so about 95 times.
 - Another web page in the same browser could have opened the one-time exam. Such requests are refused.
 - A second person could see the first person's times for a moment before the second labelling.

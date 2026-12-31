@@ -18,6 +18,7 @@ Stepclock times each step of a repeated job from video. You label a few repeats 
 | **Tested with random weights only** | V-JEPA 2.1 ViT-B on CPU and an RTX 5060 Laptop GPU |
 | **Trained ViT-L** | A 180.03-second public clip yielded 1,350 rows of 1,024 finite numbers. See [Windows setup](docs/WINDOWS.md) |
 | **Not tried yet** | A blind human-labelled factory exam or workshop pilot |
+| **Terms of the video model** | Meta publishes none for V-JEPA 2.1, the default. `--encoder vitl2` uses the older V-JEPA 2, which is under the MIT licence. It has not been compared on real work |
 | **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped internal steps. No validation on factory mistakes yet |
 | **Started** | A Windows app: an installer, a window of its own, choosing a video on the page and sending one from a phone. Tested by programs, not yet by people |
 | **Not built yet** | Real fixed-camera pilot, public label release and field benchmark |
@@ -109,7 +110,9 @@ stepclock sheet your_job --out data/runs/study.pdf
 
 In PowerShell, `*` is not expanded for programs, so use `stepclock scout (Get-ChildItem data\raw\*.mp4)`.
 
-In Review, choose **PDF sheet** for a printable summary using rating 1.00 and allowance 12%. Choose **Excel sheet** to enter your own values and inspect each repeat. Changes in Excel stay in that file. Export again after corrections or approval.
+In Review, **Rating and allowance** asks for what only an engineer can judge: the pace of each step, the allowance, which steps a machine paces, how often an optional step happens, how many pieces one repeat finishes, and what adds value. The sheets then give standard minutes for a piece and pieces per hour. Nobody can approve a sheet before that. **PDF sheet** is the printable summary. **Excel sheet** shows every repeat and lets you try other values, which stay in that file.
+
+`stepclock line cut press:2 pack --takt 60 --out line.xlsx` puts several jobs side by side as the stations of one line. It names the slowest, says which stations fit the takt, and says so when the range of a time is too wide to tell.
 
 Use **N** to select a pending edge. If a prediction spans two repeats, pause at their boundary and press **S**. Check every edge of both new proposals before accepting. The split places provisional edges in proportion to the original guess. Press **D** to dismiss a false detection. The original prediction remains in the database. Use **X** for a genuine odd repeat so it stays visible in the exclusions.
 
@@ -124,6 +127,7 @@ Use **N** to select a pending edge. If a prediction spans two repeats, pause at 
 
 ## Field study and data handling
 
+- Read [Before you film people at work](docs/WORKERS.md): what the program is for, what it keeps, a notice for workers and what to settle first.
 - Follow the [one-page pilot checklist](docs/PILOT.md). Use `stepclock pilot your_job 1 data/watch.csv` for a paired stopwatch comparison.
 - `stepclock retention` lists the earlier of the agreed deletion date and 30 days from registration. It makes no changes. Check originals and exports separately. Deleting a registered video makes affected sheets drafts again.
 - `stepclock labels your_job --dataset Voxel51/Egocentric_10K_subset` prepares a local JSON file under the study's runs folder. It includes the current step sheet, public clip names, split, label source, seconds, reasons and both rounds where available. Use the exact dataset identifier as the consent field when registering public clips. Check free text, data terms and permissions before sharing. This command never publishes a file.
@@ -140,7 +144,7 @@ All labels are in `data/labels/stepclock.sqlite`. Each start of the page puts a 
 - **An engineer decides.** The program never guesses the rating, and every sheet is a draft until a person approves it. A later correction makes it a draft again.
 - **Corrections add, they do not replace.** The old value of an edge always stays. You can remove a whole label that you made by mistake, but none that belongs to an opened exam.
 - **The exam is honest.** Exam labels must be made before a model runs, and the exam opens once. The command line can be told to go on anyway, and then the report says so.
-- **Consent comes first.** No video goes in without a consent number, and `stepclock forget C-001` removes its registered videos with their labels, features, contact sheets and every model that learned from them. It reaches only the data folder.
+- **People are told first.** No video goes in without the number of a consent or a notice, and `stepclock forget C-001` removes its registered videos with their labels, features, contact sheets and every model that learned from them. It reaches only the data folder.
 - **It stays on the laptop.** The server only answers the same computer, and nothing is uploaded. The one exception is off until you switch it on: a phone on the same Wi-Fi may send a video to the laptop. See [SECURITY.md](SECURITY.md).
 
 ## Tests
@@ -155,6 +159,6 @@ Optional browser test on Windows with Edge installed: `pip install playwright`, 
 
 ## Credit and rights
 
-The video model is [V-JEPA 2.1](https://github.com/facebookresearch/vjepa2) by Meta. Its code is MIT. It is downloaded when you need it and is not part of this repository. Which terms cover its weights is not stated there. The step model follows [MS-TCN](https://arxiv.org/abs/1903.01945).
+The video model is [V-JEPA 2.1](https://github.com/facebookresearch/vjepa2) by Meta. Its code is MIT. It is downloaded when you need it and is not part of this repository. Which terms cover its weights is not stated there. The older V-JEPA 2, `--encoder vitl2`, comes [from Meta on Hugging Face](https://huggingface.co/facebook/vjepa2-vitl-fpc64-256) under the MIT licence. `stepclock parts` lists every package and model inside with its terms, and what is still open before a sale. The step model follows [MS-TCN](https://arxiv.org/abs/1903.01945).
 
 There is no licence file yet, so all rights stay with the author, Rameshwor Poudel.
