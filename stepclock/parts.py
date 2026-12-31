@@ -6,6 +6,7 @@ It names what is still open. Whether something may be sold is a question for a l
 """
 import re
 from importlib import metadata
+from pathlib import Path
 from typing import Any
 
 from packaging.requirements import Requirement
@@ -83,6 +84,8 @@ def others() -> list[dict]:
             {"name": "YuNet face detector", "licence": "MIT", "version": "2023mar",
              "type": "machine-learning-model", "tell": "",
              "from": "https://github.com/opencv/opencv_zoo"},
+            {"name": "Noto Sans Bengali and Devanagari", "licence": "OFL-1.1", "version": "2022",
+             "type": "file", "from": "https://github.com/notofonts", "tell": ""},
             {"name": "FFmpeg program", "licence": "LGPL-2.1-or-later or GPL-2.0-or-later",
              "version": "as installed", "type": "application", "from": "https://ffmpeg.org",
              "tell": "Installed by the user and started as a program of its own"}]
@@ -146,6 +149,9 @@ def notices() -> str:
     lines = [f"Stepclock {__version__} uses the work of others. Their names and terms follow.", ""]
     lines += [f"{o['name']} ({o['from']}): {o['licence'] or 'no terms published'}"
               for o in others()]
+    font = Path(__file__).parent / "fonts" / "OFL.txt"
+    lines += ["", "=" * 78, "Noto Sans Bengali and Devanagari: OFL-1.1", "=" * 78,
+              font.read_text(encoding="utf-8").strip()]
     for p in _brought():
         lines += ["", "=" * 78, f"{p['name']} {p['version']}: {p['licence']}", "=" * 78]
         texts = [f for f in p["dist"].files or []

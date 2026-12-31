@@ -2,6 +2,8 @@
 import json
 from urllib.parse import urlsplit
 
+from ..words import SPOKEN, tell, why
+
 HEADERS = {
     "content-security-policy": "default-src 'self'; img-src 'self' data:; form-action 'self'; "
                                "base-uri 'none'; frame-ancestors 'none'",
@@ -19,4 +21,6 @@ def from_elsewhere(request) -> bool:
 
 
 def detail(e) -> str:
-    return json.dumps({"detail": str(e)})
+    """What went wrong, in the language of the page that asked."""
+    text = why(e) if isinstance(e, BaseException) else e
+    return json.dumps({"detail": tell(text, SPOKEN.get())})

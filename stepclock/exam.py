@@ -15,6 +15,7 @@ from .repeats import Repeat, row, spans, to_path
 from .sheet import JobSheet
 from .steps.dtw import Warp
 from .steps.model import StepModel
+from .words import Listed, say, tell
 
 FAR = 1e6       # seconds between two videos, so that their repeats never meet
 
@@ -106,7 +107,7 @@ def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=
     """
     learn = [r for v in videos for r in v["learn"]]
     if not learn or not any(v["tune"] for v in videos):
-        raise ValueError("the exam needs repeats to learn from and repeats to tune with")
+        raise ValueError(say("the exam needs repeats to learn from and repeats to tune with"))
     seen = [_before_exam(v) for v in videos]
     methods: dict = {"matching": Warp.train([(v["x"], v["learn"]) for v in seen if v["learn"]])}
     if len(sheet.steps) > 1:
@@ -135,6 +136,14 @@ def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=
             "label_minutes": spent, "learned_from": len(learn), "model": methods[chosen]}
 
 
+def percent(x):
+    return say("{x:.1f}%", x=float(x))
+
+
+def seconds(x):
+    return say("{x:.2f} s", x=float(x))
+
+
 def decide(s: dict, average: float, label_minutes: float):
     """The limits of the roadmap. Returns (name, value, verdict) for each row, and the worst."""
     def grade(value, good, fair):
@@ -146,64 +155,88 @@ def decide(s: dict, average: float, label_minutes: float):
         found = "again"
     better = 1 - s["inner_median"] / average if average > 0 else math.nan
     rows = [
-        ("Repeats found", f"{s['found']} of {s['of']}, {s['false']} false", found),
-        ("Error in the time of one repeat", f"{s['repeat_error_pct']:.1f}%",
+        (say("Repeats found"), say("{found} of {all}, {false} false", found=s["found"],
+                                   all=s["of"], false=s["false"]), found),
+        (say("Error in the time of one repeat"), percent(s["repeat_error_pct"]),
          grade(s["repeat_error_pct"], 5, 8)),
-        ("Step edge, median error", f"{s['edge_median']:.2f} s", grade(s["edge_median"], .5, .8)),
-        ("Against the plain average", f"{100 * better:.0f}% better",
+        (say("Step edge, median error"), seconds(s["edge_median"]),
+         grade(s["edge_median"], .5, .8)),
+        (say("Against the plain average"), say("{better:.0f}% better", better=100 * better),
          "pass" if better >= .25 else "again" if better > 0 else "stop"),
-        ("Video you had to label", f"{label_minutes:.0f} min", grade(label_minutes, 30, 45)),
+        (say("Video you had to label"), say("{minutes:.0f} min", minutes=float(label_minutes)),
+         grade(label_minutes, 30, 45)),
     ]
     order = ["pass", "again", "stop"]
     return rows, max((v for *_, v in rows), key=order.index)
 
 
-def report(result: dict, sheet: JobSheet, noise: float | None) -> str:
-    word = {"pass": "PASS", "again": "ONE MORE WEEKEND", "stop": "STOP"}[result["verdict"]]
-    out = [f"# Exam of {sheet.job}, version {sheet.version}: {word}", ""]
+VERDICT = {"pass": say("PASS"), "again": say("ONE MORE WEEKEND"), "stop": say("STOP")}
+GRADE = {"pass": say("pass"), "again": say("again"), "stop": say("stop")}
+METHOD = {"matching": say("matching"), "step model": say("step model"),
+          "plain average": say("plain average")}
+
+
+def _table(*rows) -> list:
+    head, *rest = (Listed(["| ", Listed(r, " | "), " |"], "") for r in rows)
+    return [head, "|" + "---|" * len(rows[0]), *rest]
+
+
+def report(result: dict, sheet: JobSheet, noise: float | None, language="en") -> str:
+    out: list = [say("# Exam of {job}, version {version}: {verdict}", job=sheet.job,
+                     version=sheet.version, verdict=VERDICT[result["verdict"]]), ""]
     if noise is None:
-        out += ["Your own noise floor is unknown. Label some repeats again, a day later.", ""]
+        out += [say("Your own noise floor is unknown. Label some repeats again, a day later."), ""]
     elif noise > .3:
-        out += [f"**Your two labellings differ by {noise:.2f} s in the median, more than 0.3 s. "
-                "Fix the step sheet first, not the model.**", ""]
+        out += [say("**Your two labellings differ by {noise:.2f} s in the median, more than "
+                    "{most:.1f} s. Fix the step sheet first, not the model.**", noise=float(noise),
+                    most=.3), ""]
     else:
-        out += [f"Your two labellings differ by {noise:.2f} s in the median.", ""]
+        out += [say("Your two labellings differ by {noise:.2f} s in the median.",
+                    noise=float(noise)), ""]
     chosen = result["exam"][result["chosen"]]
-    wrong = [f"{sheet.names[k]} comes out {abs(p):.0f}% too {'long' if p > 0 else 'short'}"
+    wrong = [say("{step} comes out {p:.0f}% too long", step=sheet.names[k], p=abs(p)) if p > 0 else
+             say("{step} comes out {p:.0f}% too short", step=sheet.names[k], p=abs(p))
              for k, p in chosen["step_error_pct"].items()
              if abs(p) > 10 and abs(chosen["step_error_s"][k]) > .1]
     if wrong:
-        out += [f"**Do not trust every step time yet: {', '.join(wrong)}.** The five limits below "
-                "do not see this, because the whole repeat can still be right.", ""]
-    out += [f"Method: {result['chosen']}, picked on the tuning repeats before the exam was read. "
-            f"It learned from {result['learned_from']} repeats.", "",
-            "| Measure | Result | Verdict |", "|---|---|---|",
-            *(f"| {a} | {b} | {c} |" for a, b, c in result["rows"]), "", "## All methods", "",
-            "| Method | Found | False | Repeat time | Edges inside, median | Edge, worst tenth |",
-            "|---|---|---|---|---|---|"]
+        out += [say("**Do not trust every step time yet: {wrong}.** The five limits below do not "
+                    "see this, because the whole repeat can still be right.",
+                    wrong=Listed(wrong)), ""]
+    out += [say("Method: {method}, picked on the tuning repeats before the exam was read. It "
+                "learned from {n} repeats.", method=METHOD.get(result["chosen"], result["chosen"]),
+                n=result["learned_from"]), "",
+            *_table((say("Measure"), say("Result"), say("Verdict")),
+                    *((a, b, GRADE[c]) for a, b, c in result["rows"])), "",
+            say("## All methods"), ""]
+    rows = []
     for name, s in result["exam"].items():
-        found = [f"{s['found']} of {s['of']}", s["false"], f"{s['repeat_error_pct']:.1f}%"]
+        found = [say("{found} of {all}", found=s["found"], all=s["of"]), s["false"],
+                 percent(s["repeat_error_pct"])]
         if name == "plain average":             # it was told where each repeat starts and ends
-            found = ["given", "given", "given"]
-        out.append("| " + " | ".join(map(str, [name, *found, f"{s['inner_median']:.2f} s",
-                                               f"{s['edge_worst_tenth']:.2f} s"])) + " |")
+            found = [say("given")] * 3
+        rows.append((METHOD.get(name, name), *found, seconds(s["inner_median"]),
+                     seconds(s["edge_worst_tenth"])))
+    out += _table((say("Method"), say("Found"), say("False"), say("Repeat time"),
+                   say("Edges inside, median"), say("Edge, worst tenth")), *rows)
     if chosen["in_pauses"]:
-        where = ", ".join(f"{t:.0f} s" for t in chosen["in_pauses"])
-        out += ["", f"It found {len(chosen['in_pauses'])} more in a pause between your exam "
-                f"repeats, starting at {where}. Nobody labelled that pause, so they count neither "
-                "way. Look whether they are real."]
-    out += ["", "## Is each step time right?", "",
-            "| Step | Mean error | Known within | Share |", "|---|---|---|---|"]
+        out += ["", say("It found {n} more in a pause between your exam repeats, starting at "
+                        "{where}. Nobody labelled that pause, so they count neither way. Look "
+                        "whether they are real.", n=len(chosen["in_pauses"]),
+                        where=Listed([say("{t:.0f} s", t=float(t)) for t in chosen["in_pauses"]]))]
     known = {k: time_error([o[k] for o in chosen["step_offs"]])["range"] for k in sheet.names}
-    out += [f"| {sheet.names[k]} | {chosen['step_error_s'][k]:+.2f} s | "
-            f"{'one repeat only' if known[k] is None else f'±{known[k]:.2f} s'} | {p:+.0f}% |"
-            for k, p in chosen["step_error_pct"].items()]
-    out += ["", f"{chosen['misbooked_pct']:.1f}% of the time is booked on the wrong step."]
-    out += ["", "## Always early or always late?", "", "| Edge | Mean error |", "|---|---|"]
-    names = {0: "Start of the repeat"} | {k: f"End of {v}" for k, v in sheet.names.items()}
-    bias = chosen["bias"]
-    out += [f"| {names[k]} | {v:+.2f} s |" for k, v in bias.items()]
-    return "\n".join(out) + "\n"
+    out += ["", say("## Is each step time right?"), "", *_table(
+        (say("Step"), say("Mean error"), say("Known within"), say("Share")),
+        *((sheet.names[k], say("{x:+.2f} s", x=float(chosen["step_error_s"][k])),
+           say("one repeat only") if known[k] is None else say("±{x:.2f} s", x=float(known[k])),
+           say("{p:+.0f}%", p=float(p))) for k, p in chosen["step_error_pct"].items()))]
+    out += ["", say("{p:.1f}% of the time is booked on the wrong step.",
+                    p=float(chosen["misbooked_pct"]))]
+    names = {0: say("Start of the repeat")} | {k: say("End of {step}", step=v)
+                                               for k, v in sheet.names.items()}
+    out += ["", say("## Always early or always late?"), "", *_table(
+        (say("Edge"), say("Mean error")),
+        *((names[k], say("{x:+.2f} s", x=float(v))) for k, v in chosen["bias"].items()))]
+    return "\n".join(tell(out, language)) + "\n"
 
 
 def compare(x, learn, test_x, truth, sheet, counts=(1, 3, 5, 10), rounds=300, dev="cpu",
@@ -214,9 +247,9 @@ def compare(x, learn, test_x, truth, sheet, counts=(1, 3, 5, 10), rounds=300, de
     """
     learn = [r for r in learn if r.kind == "normal"]
     if not counts or min(counts) < 1 or max(counts) > min(10, len(learn)):
-        raise ValueError("need enough normal learning repeats for each count (maximum 10)")
+        raise ValueError(say("need enough normal learning repeats for each count (maximum 10)"))
     if not any(r.kind == "normal" for r in truth):
-        raise ValueError("need normal evaluation repeats")
+        raise ValueError(say("need normal evaluation repeats"))
     out = []
     for c in counts:
         rs = learn[:c]
@@ -261,7 +294,7 @@ def learning_curve(x, learn, exam, sheet: JobSheet, counts=(1, 3, 5, 10), rounds
                    transfer=None):
     """Internal edge errors for one video with disjoint learning and evaluation stretches."""
     if any(min(r.end, t.end) > max(r.start, t.start) for r in learn for t in exam):
-        raise ValueError("learning and evaluation repeats overlap")
+        raise ValueError(say("learning and evaluation repeats overlap"))
     rows = compare(x, learn, x, exam, sheet, counts, rounds, dev, transfer)
     return [{k: v["inner_median"] if isinstance(v, dict) else v for k, v in result.items()
              if k != "labelled means"} for result in rows]      # those have no edges

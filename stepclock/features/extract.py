@@ -16,6 +16,7 @@ import torch
 from .. import FPS, HZ
 from ..ingest import cut
 from ..ingest.probe import begins, probe
+from ..words import say
 from .weights import address, read
 
 # The official code, at one fixed commit, so an update there cannot change your numbers.
@@ -72,7 +73,8 @@ def encoder(name: str, weights=None, dev="cuda"):
     if name == "tiny":
         return Tiny().eval().to(dev)
     if weights is None or not Path(weights).exists():
-        raise FileNotFoundError(f"no weights at {weights}. Get them from {address(name)}")
+        raise FileNotFoundError(say("no weights at {weights}. Get them from {address}",
+                                    weights=weights, address=address(name)))
     net = network(name)
     net.load_state_dict(read(weights, name))
     net = net.eval().to(dev)
@@ -119,7 +121,7 @@ def frames(path, start=0.0, seconds=None):
         said = log.read(300).decode(errors="replace").strip()
         log.close()
     if failed:
-        raise RuntimeError(f"ffmpeg failed on {path}: {said}")
+        raise RuntimeError(say("ffmpeg failed on {path}: {said}", path=path, said=said))
 
 
 def _windows(stream, limit):
@@ -156,7 +158,7 @@ def features(net, path, start=0.0, seconds=None, batch=8) -> np.ndarray:
         stream = frames(path, 0, None if limit is None else seconds + 1)
         first = next(stream, None)
         if first is None:
-            raise RuntimeError(f"no pictures in {path}")
+            raise RuntimeError(say("no pictures in {path}", path=path))
         stream = chain([first] * (LEAD + 1), stream)
 
     out: list[np.ndarray] = []
@@ -208,8 +210,9 @@ def extract_video(net, name, path, folder, batch=8, tell=lambda text: None, stem
         tell(f"{path.name}: part {i + 1} of {len(todo)}")
     whole = np.concatenate([np.load(f) for f in files])
     if len(whole) < seconds * HZ - max(2, .01 * seconds * HZ):
-        raise ValueError(f"{path.name} is damaged: only the first {len(whole) / HZ:.0f} of "
-                         f"{seconds:.0f} seconds can be read")
+        raise ValueError(say("{name} is damaged: only the first {there:.0f} of {seconds:.0f} "
+                             "seconds can be read",
+                             name=path.name, there=len(whole) / HZ, seconds=seconds))
     _save(out, whole)
     for f in files:
         f.unlink()

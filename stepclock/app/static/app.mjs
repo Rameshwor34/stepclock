@@ -1,9 +1,11 @@
 import { Labeller, clock, nearest, reviewQueue, shown } from "./labels.mjs";
+import { brief, language, num, remember, t, useLanguage } from "./words.mjs";
 
 const $ = (id) => document.getElementById(id);
 const PICTURE = 1 / 15;         // the program reads 15 pictures a second
 const HALF = 30;                // seconds that the strip shows on each side
 const player = $("player");
+const languages = await useLanguage();          // before anything here writes a text
 let mode = "label", jobs = [], job = null, repeats = [], queue = [], current = null;
 let labeller = null, stopAt = null;
 
@@ -15,7 +17,7 @@ async function ask(path, method = "GET", body) {
     body: body && JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    throw new Error(typeof data.detail === "string" ? data.detail : "Some of this is not filled in");
+    throw new Error(typeof data.detail === "string" ? data.detail : t("Some of this is not filled in"));
   }
   return data;
 }
@@ -43,7 +45,7 @@ const now = () => Math.round(player.currentTime * 1000) / 1000;
 
 function who() {
   const w = $("who").value.trim();
-  if (!w) { $("who").focus(); throw new Error("Type your initials first, so later you know who decided"); }
+  if (!w) { $("who").focus(); throw new Error(t("Type your initials first, so later you know who decided")); }
   localStorage.setItem("who", w);
   return w;
 }
@@ -57,25 +59,25 @@ function jump(t) {
 // ---- loading ----
 async function loadVideos() {
   const list = await ask("/videos");
-  options($("video"), list.map((v) => [v.id, `${v.id}  ${v.path}${v.state === "ready" ? "" : `  (${v.state})`}`]));
+  options($("video"), list.map((v) => [v.id, `${v.id}  ${v.path}${v.state === "ready" ? "" : `  (${v.state === "failed" ? t("failed") : t("working")})`}`]));
   if (!list.length) await firstStart();
   return list;
 }
 
 async function firstStart() {
-  const missing = (await ask("/computer")).filter((r) => !r.ok && (GET[r.name] || r.name === "ffmpeg"));
+  const missing = (await ask("/computer")).filter((r) => !r.ok && (GET[r.id] || r.id === "ffmpeg"));
   if (missing.length) {
     $("computer").open = true;
-    return say("Welcome. First get what is missing. It is listed under This computer.");
+    return say(t("Welcome. First get what is missing. It is listed under This computer."));
   }
-  say("No video yet. Choose one below the player.");
+  say(t("No video yet. Choose one below the player."));
   $("add").open = true;
 }
 
 async function loadJobs() {
   jobs = await ask("/jobs");
   options($("job"), jobs.map((j) => [j.job, j.job.replaceAll("_", " ")]));
-  if (!jobs.length) say("Choose New job to define the steps and their end cues.");
+  if (!jobs.length) say(t("Choose New job to define the steps and their end cues."));
 }
 
 function useVideo() {
@@ -88,8 +90,8 @@ function useJob() {
   job = jobs.find((j) => j.job === $("job").value) ?? null;
   if (!job) return;
   labeller = new Labeller(job.steps);
-  $("starts").textContent = `A repeat starts: ${job.repeat_starts}`;
-  options($("reason"), [...job.odd_when, "something else"].map((x) => [x, x]));
+  $("starts").textContent = t("A repeat starts: {cue}", { cue: job.repeat_starts });
+  options($("reason"), [...job.odd_when.map((x) => [x, x]), ["something else", t("something else")]]);
   $("pdf").href = `/jobs/${job.job}/sheet.pdf`;
   $("sheet").href = `/jobs/${job.job}/sheet.xlsx`;
   drawSteps();
@@ -128,19 +130,19 @@ function drawPlaces(places) {
   $("look").hidden = !places.length;
   $("places").replaceChildren(...places.map((p) => {
     const step = job.steps.find((s) => s.id === p.step);
-    const what = p.step === 0 ? "start of the repeat" : step ? `end of ${step.name}` : "a repeat";
-    const li = make("li", `About ${clock(p.at).slice(0, -3)}, ${what}: ${p.why} `);
-    const go = make("button", "Go there", { type: "button" });
+    const what = p.step === 0 ? t("start of the repeat") : step ? t("end of {step}", { step: step.name }) : t("a repeat");
+    const li = make("li", `${t("About {at}, {what}: {why}", { at: clock(p.at).slice(0, -3), what, why: p.why })} `);
+    const go = make("button", t("Go there"), { type: "button" });
     go.onclick = () => jump(p.at - 2);
     li.append(go);
     if (p.edge) {
-      const here = make("button", "My edge is here", { type: "button" });
+      const here = make("button", t("My edge is here"), { type: "button" });
       here.onclick = safely(async () => {
         await ask(`/edges/${p.edge}`, "PATCH", { seconds: now(), who: who() });
         const { places } = await ask(`/videos/${video()}/look-again?job=${job.job}&round=${$("round").value}`);
         await refresh();
         if (places.some((q) => q.at === p.at && q.step === p.step)) {
-          throw new Error("Only the person who made this labelling can answer here. Check your initials");
+          throw new Error(t("Only the person who made this labelling can answer here. Check your initials"));
         }
       });
       li.append(here);
@@ -153,43 +155,45 @@ function drawPlaces(places) {
 let plan = null;
 function drawPlan(state) {
   plan = state;
-  $("progress").textContent = state.opened ? "First test: the exam was opened"
-    : `First test: ${state.rows.slice(0, 4).map((r) => `${r.name.toLowerCase()} ${r.have} of ${r.need}`).join(" · ")}`;
+  $("progress").textContent = state.opened ? t("First test: the exam was opened")
+    : `${t("First test")}: ${state.rows.slice(0, 4).map((r) => t("{name} {have} of {need}", r)).join(" · ")}`;
   $("plan-rows").replaceChildren(...state.rows.map((r) =>
     make("li", `${r.name}: ${r.tell}`, { className: r.ok ? "ok" : "" })));
   $("again").textContent = state.again.map(([v, a, b]) =>
-    `Label again in video ${v}, from ${clock(a).slice(0, -3)} to ${clock(b).slice(0, -3)}.`).join(" ");
+    t("Label again in video {v}, from {a} to {b}.", { v, a: clock(a).slice(0, -3), b: clock(b).slice(0, -3) })).join(" ");
   $("open-exam").disabled = !state.ready;
 }
 
-const VALUES = [["adds value", "Adds value"], ["needed", "Needed, adds no value"], ["waste", "Waste"], ["", "Not said"]];
+const VALUES = [["adds value", t("Adds value")], ["needed", t("Needed, adds no value")], ["waste", t("Waste")],
+  ["", t("Not said")]];
 
 function drawSummary({ approved_by, normal, excluded, steps, total, error_unknown, practice }) {
-  const status = approved_by ? `Approved by ${approved_by}` : "Draft";
-  $("totals").textContent = `${status} · ${normal} normal repeats · ${excluded} excluded`;
-  const seconds = (v) => v == null ? "–" : v.toFixed(2);
-  const within = (s) => s.range == null ? "–" : `±${s.range.toFixed(2)}`;
+  const status = approved_by ? t("Approved by {who}", { who: approved_by }) : t("Draft");
+  $("totals").textContent = [status, t("{n} normal repeats", { n: normal }), t("{n} excluded", { n: excluded })].join(" · ");
+  const seconds = (v) => v == null ? "–" : num(v, 2);
+  const within = (s) => s.range == null ? "–" : `±${num(s.range, 2)}`;
   const rows = steps.map((s) => {
     const tr = make("tr");
     tr.classList.toggle("short", s.needed === null || s.n < s.needed);
     const values = [s.name, seconds(s.standard), within(s), s.n, s.needed ?? "–", seconds(s.mean), seconds(s.median),
-      s.spread_pct == null ? "–" : s.spread_pct.toFixed(1), s.n && s.per < 1 ? s.per.toFixed(2) : "1",
-      s.by === "machine" ? "machine" : s.rating.toFixed(2), `${+(100 * s.allowance).toFixed(1)}%`];
+      s.spread_pct == null ? "–" : num(s.spread_pct, 1), s.n && s.per < 1 ? num(s.per, 2) : "1",
+      s.by === "machine" ? t("machine") : num(s.rating, 2), `${brief(100 * s.allowance, 1)}%`];
     tr.append(...values.map((v) => make("td", v)));
     return tr;
   });
   const sum = make("tr");
-  sum.append(...["Whole repeat", seconds(total.standard), within(total), "", "", "", "", "", "", "", ""].map((v) => make("td", v)));
+  sum.append(...[t("Whole repeat"), seconds(total.standard), within(total), "", "", "", "", "", "", "", ""].map((v) => make("td", v)));
   rows.push(sum);
   $("untested").hidden = !error_unknown;
-  $("untested").textContent = `How sure these times are is unknown: ${error_unknown}.`;
-  table($("stats"), ["Step", "Standard, s", "Within, ± s", "Have", "Need", "Mean, s", "Median, s", "Spread, %", "Per repeat",
-    "Rating", "Allowance"], rows);
-  $("rated").textContent = `Rating and allowance: ${practice.said}.`;
+  $("untested").textContent = error_unknown ? t("How sure these times are is unknown: {why}.", { why: error_unknown }) : "";
+  table($("stats"), [t("Step"), t("Standard, s"), t("Within, ± s"), t("Have"), t("Need"), t("Mean, s"), t("Median, s"), t("Spread, %"), t("Per repeat"),
+    t("Rating"), t("Allowance")], rows);
+  $("rated").textContent = t("Rating and allowance: {said}.", practice);
   $("rated").classList.toggle("question", !practice.who);
   const split = VALUES.map(([key, name]) => [name, total.value[key || "not said"]]).filter(([, share]) => share);
-  $("planning").textContent = total.pieces_per_hour ? [`${total.minutes_per_piece.toFixed(3)} standard minutes per piece`,
-    `${total.pieces_per_hour.toFixed(0)} pieces per hour`,
+  $("planning").textContent = total.pieces_per_hour ? [
+    t("{n} standard minutes per piece", { n: num(total.minutes_per_piece, 3) }),
+    t("{n} pieces per hour", { n: num(total.pieces_per_hour, 0) }),
     ...split.map(([name, share]) => `${name} ${Math.round(100 * share)}%`)].join(" · ") : "";
 }
 
@@ -201,7 +205,7 @@ function drawSteps() {
     const b = make("button");
     b.append(make("kbd", s.id), make("span", s.name),
       make("span", s.id in labeller.ends ? clock(labeller.ends[s.id]) : ""),
-      make("small", `ends: ${s.ends}`));
+      make("small", t("ends: {cue}", { cue: s.ends })));
     b.classList.toggle("next", next?.id === s.id);
     b.onclick = () => mark(s.id);
     const li = make("li");
@@ -211,7 +215,9 @@ function drawSteps() {
   $("begin").classList.toggle("next", labeller.start === null);
 }
 
-const times = (r) => r.edges.slice(1).map((e, i) => (e.seconds - r.edges[i].seconds).toFixed(2));
+const SPLIT = { learn: t("learning"), tune: t("tuning"), exam: t("the exam"), work: "" };
+const KIND = { odd: t("odd"), unfinished: t("unfinished") };
+const times = (r) => r.edges.slice(1).map((e, i) => num(e.seconds - r.edges[i].seconds, 2));
 
 function table(target, head, rows) {
   const tr = make("tr");
@@ -226,7 +232,7 @@ function drawLabels() {
   if (!job) return;
   const rows = repeats.map((r) => {
     const tr = make("tr");
-    const remove = make("button", "Remove");
+    const remove = make("button", t("Remove"));
     remove.onclick = safely(async (e) => {
       e.stopPropagation();
       await ask(`/repeats/${r.id}`, "DELETE");
@@ -235,39 +241,42 @@ function drawLabels() {
     const last = make("td");
     last.append(remove);
     const byStep = Object.fromEntries(r.edges.slice(1).map((e, i) => [e.step, times(r)[i]]));
-    tr.append(make("td", clock(r.start)), make("td", r.kind === "normal" ? r.split : r.kind),
+    tr.append(make("td", clock(r.start)), make("td", r.kind === "normal" ? SPLIT[r.split] : KIND[r.kind]),
       ...job.steps.map((s) => make("td", byStep[s.id] ?? "")), last);
     tr.onclick = () => jump(r.start);
     return tr;
   });
-  table($("labels"), ["Start", "For", ...job.steps.map((s) => `${s.id}, s`), ""], rows);
+  table($("labels"), [t("Start"), t("For"), ...job.steps.map((s) => `${s.id}, s`), ""], rows);
 }
 
-const edgeName = (e) => e.step === 0 ? "Start of the repeat"
-  : `End of ${job.steps.find((s) => s.id === e.step).name}`;
+const stepName = (id) => job.steps.find((s) => s.id === id)?.name ?? id;
+const edgeName = (e) => e.step === 0 ? t("Start of the repeat") : t("End of {step}", { step: stepName(e.step) });
+// The program keeps this one in English, because it lies in the study and not only on the page.
+const doubted = (reason) => Number(reason?.match(/^Check for step (\d+): /)?.[1]) || null;
+const question = (id) => t("Check for step {id}: {step}", { id, step: stepName(id) });
 
 function drawQueue() {
   if (!job) return;
-  table($("queue"), ["Edge", "At", "Doubt, s"], queue.slice(0, 200).map((e) => {
+  table($("queue"), [t("Edge"), t("At"), t("Doubt, s")], queue.slice(0, 200).map((e) => {
     const tr = make("tr");
-    const note = e.repeat.reason?.startsWith("Check for step ") ? e.repeat.reason : "";
+    const step = doubted(e.repeat.reason), note = step ? question(step) : "";
     const label = make("td", edgeName(e));
     if (note) label.append(make("small", note, { className: "question" }));
     tr.append(label, make("td", clock(e.seconds)),
-      make("td", e.doubt === null ? (e.source === "person" ? "set by you" : "") : e.doubt.toFixed(2),
+      make("td", e.doubt === null ? (e.source === "person" ? t("set by you") : "") : num(e.doubt, 2),
         { className: "doubt" }));
     tr.classList.toggle("current", e.id === current?.id);
     tr.onclick = () => choose(e);
     return tr;
   }));
   const left = new Set(queue.map((e) => e.repeat.id)).size;
-  const reason = current?.repeat.reason ?? "";
-  $("question").textContent = reason.startsWith("Check for step ")
-    ? reason + ". Was it skipped? Review before accepting." : reason;
+  const reason = current?.repeat.reason ?? "", step = doubted(reason);
+  $("question").textContent = step
+    ? t("{question}. Was it skipped? Review before accepting.", { question: question(step) }) : reason;
   $("divide").disabled = $("dismiss").disabled = !current;
-  $("now").textContent = current ? `${edgeName(current)}, at ${clock(current.seconds)}`
-    : left ? `${left} repeats to check. The most doubtful edge comes first.`
-      : "Nothing to check. Press Learn after you have labelled some repeats.";
+  $("now").textContent = current ? t("{edge}, at {at}", { edge: edgeName(current), at: clock(current.seconds) })
+    : left ? t("{n} repeats to check. The most doubtful edge comes first.", { n: left })
+      : t("Nothing to check. Press Learn after you have labelled some repeats.");
 }
 
 function drawStrip() {
@@ -314,7 +323,7 @@ const mark = safely(async (id) => {
 const begin = safely(async () => {
   if (!$("round").value) {
     $("round").focus();
-    throw new Error("Choose first or second labelling. A second labelling hides the first one");
+    throw new Error(t("Choose first or second labelling. A second labelling hides the first one"));
   }
   labeller.begin(now());
   drawSteps();
@@ -363,8 +372,8 @@ const revise = (split) => safely(async () => {
   const at = split ? now() : null;
   const id = current.repeat.id;
   player.pause();
-  const prompt = split ? `Split this guess at ${clock(at)}? Check both new sets of edges.`
-    : "Remove this false detection from the review queue?";
+  const prompt = split ? t("Split this guess at {at}? Check both new sets of edges.", { at: clock(at) })
+    : t("Remove this false detection from the review queue?");
   if (!window.confirm(prompt)) return;
   const { proposals } = await ask(`/repeats/${id}/revise`, "POST", { who: who(), at });
   current = null;
@@ -374,9 +383,9 @@ const revise = (split) => safely(async () => {
 const divide = revise(true), dismiss = revise(false);
 
 const openExam = safely(async () => {
-  if (!window.confirm("The exam opens once for these repeats. Open it now?")) return;
+  if (!window.confirm(t("The exam opens once for these repeats. Open it now?"))) return;
   $("open-exam").disabled = true;
-  say("The exam is running. This can take a few minutes.");
+  say(t("The exam is running. This can take a few minutes."));
   const { report } = await ask(`/jobs/${job.job}/exam`, "POST");
   $("report").textContent = report;
   $("report").hidden = false;
@@ -385,26 +394,27 @@ const openExam = safely(async () => {
 });
 
 const learn = safely(async () => {
-  const blind = plan && !plan.opened && plan.rows.some((r) => r.name === "Exam" && !r.ok);
-  if (blind && !window.confirm("The exam repeats are not all labelled yet. Exam labels that you "
-    + "make after learning do not count, because they are not blind. Learn anyway?")) return;
+  const blind = plan && !plan.opened && plan.rows.some((r) => r.id === "Exam" && !r.ok);
+  if (blind && !window.confirm(
+    t("The exam repeats are not all labelled yet. Exam labels that you make after learning do not count, because they are not blind. Learn anyway?"))) return;
   $("learn").disabled = true;
-  say("Learning from your labels. This can take a minute.");
+  say(t("Learning from your labels. This can take a minute."));
   try {
     const r = await ask(`/jobs/${job.job}/learn`, "POST", {});
     current = null;
     await refresh();
-    say(`Learned from ${r.learned_from} repeats and found ${r.repeats_found} more. Check them below.`);
+    say(t("Learned from {learned_from} repeats and found {repeats_found} more. Check them below.", r));
   } finally { $("learn").disabled = false; }
 });
 const approve = safely(async () => {
   const r = await ask(`/jobs/${job.job}/approve`, "POST", { who: who() });
   await refresh();
-  say(`The sheet now says: approved by ${r.approved_by}.`);
+  say(t("The sheet now says: approved by {approved_by}.", r));
 });
 
 // ---- rating and allowance ----
 const FACTS = ["operation", "workplace", "conditions", "filmed", "allowance_from"];
+const RATE = [t("Step"), t("Done"), t("Rating, %"), t("Allowance, %"), t("Once in … repeats"), t("Value")];
 const percent = (share) => String(+(100 * share).toFixed(2));
 
 function rateRow(step, rule) {
@@ -416,15 +426,17 @@ function rateRow(step, rule) {
     return e;
   };
   const rating = input("rating", percent(rule.rating), { required: true });
-  const by = select("by", [["hand", "by hand"], ["machine", "machine"]], rule.by);
+  const by = select("by", [["hand", t("by hand")], ["machine", t("machine")]], rule.by);
   by.onchange = () => { rating.disabled = by.value === "machine"; if (rating.disabled) rating.value = "100"; };
   by.onchange();
-  const every = step.may_skip ? input("every", rule.every ?? "", { min: 1, placeholder: "as in the video" }) : "";
+  const every = step.may_skip ? input("every", rule.every ?? "", { min: 1, placeholder: t("as in the video") }) : "";
   const cells = [step.name, by, rating, input("allowance", percent(rule.allowance), { required: true }), every,
     select("value", VALUES, rule.value)];
   const tr = make("tr");
   tr.append(...cells.map((c) => { const td = make("td"); td.append(c); return td; }));
-  for (const e of tr.querySelectorAll("[name]")) e.setAttribute("aria-label", `${step.name}: ${e.name}`);
+  tr.querySelectorAll("[name]").forEach((e) => {
+    e.setAttribute("aria-label", `${step.name}: ${RATE[[...tr.children].indexOf(e.parentElement)]}`);
+  });
   return tr;
 }
 
@@ -433,7 +445,7 @@ const rate = safely(async () => {
   const now = await ask(`/jobs/${job.job}/practice`);
   const form = $("rate-form");
   const rule = { rating: 1, allowance: .12, by: "hand", every: null, value: "" };
-  table($("rate-steps"), ["Step", "Done", "Rating, %", "Allowance, %", "Once in … repeats", "Value"],
+  table($("rate-steps"), RATE,
     job.steps.map((s) => rateRow(s, now.steps[s.id] ?? rule)));
   form.elements.pieces.value = now.pieces;
   for (const f of FACTS) form.elements[f].value = now.facts[f] ?? "";
@@ -455,7 +467,7 @@ $("rate-form").onsubmit = async (e) => {
       facts: Object.fromEntries(FACTS.map((f) => [f, form.elements[f].value.trim()]).filter(([, v]) => v)) } });
     $("rate-dialog").close();
     await refresh();
-    say("Saved. The sheet is a draft until someone approves it.");
+    say(t("Saved. The sheet is a draft until someone approves it."));
   } catch (error) { $("rate-error").textContent = error.message; }
 };
 
@@ -469,11 +481,11 @@ function appendStep() {
     input.setAttribute("aria-label", placeholder);
     return input;
   };
-  const remove = make("button", "Remove", { type: "button" });
+  const remove = make("button", t("Remove"), { type: "button" });
   remove.onclick = () => { if (stepList.childElementCount > 1) row.remove(); };
   const optional = make("label");
-  optional.append(make("input", undefined, { type: "checkbox", name: "optional" }), " Optional");
-  row.append(field("name", "Step name", 80), field("ends", "Visible end cue", 300), optional, remove);
+  optional.append(make("input", undefined, { type: "checkbox", name: "optional" }), ` ${t("Optional")}`);
+  row.append(field("name", t("Step name"), 80), field("ends", t("Visible end cue"), 300), optional, remove);
   stepList.append(row);
   return row.querySelector("input");
 }
@@ -484,9 +496,10 @@ function openSheet(sheet) {
   player.pause();
   form.reset();
   $("job-error").textContent = "";
-  $("job-title").textContent = sheet ? "Change the steps" : "Create a step sheet";
-  $("job-note").textContent = sheet ? `This becomes version ${sheet.version + 1}. Labels of version `
-    + `${sheet.version} are kept but no longer count, so you label again.` : "";
+  $("job-title").textContent = sheet ? t("Change the steps") : t("Create a step sheet");
+  $("job-note").textContent = sheet
+    ? t("This becomes version {next}. Labels of version {now} are kept but no longer count, so you label again.",
+      { next: sheet.version + 1, now: sheet.version }) : "";
   form.elements.code.readOnly = Boolean(sheet);
   stepList.replaceChildren();
   if (sheet) {
@@ -505,7 +518,7 @@ function openSheet(sheet) {
   dialog.showModal();
 }
 $("new-job").onclick = () => openSheet(null);
-$("edit-job").onclick = () => { if (job) openSheet(job); else say("Choose New job first."); };
+$("edit-job").onclick = () => { if (job) openSheet(job); else say(t("Choose New job first.")); };
 $("append-step").onclick = () => appendStep().focus();
 $("cancel-job").onclick = () => dialog.close();
 $("job-form").onsubmit = async (e) => {
@@ -519,8 +532,8 @@ $("job-form").onsubmit = async (e) => {
   }));
   $("save-job").disabled = true;
   try {
-    if (!changing && jobs.some((j) => j.job === code)) throw new Error("That job code is already in use.");
-    if (steps.at(-1).may_skip) throw new Error("The last step must mark the end of the repeat.");
+    if (!changing && jobs.some((j) => j.job === code)) throw new Error(t("That job code is already in use."));
+    if (steps.at(-1).may_skip) throw new Error(t("The last step must mark the end of the repeat."));
     await ask(`/jobs/${code}`, "PUT", {
       job: code, version: changing ? changing.version + 1 : 1, repeat_starts: data.get("starts").trim(), steps,
       odd_when: data.get("reasons").split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
@@ -531,8 +544,8 @@ $("job-form").onsubmit = async (e) => {
     mode = "label";
     await useJob();
     await setMode(mode);
-    if (!video()) say("Add a reviewed video below the player to start labelling.");
-    else if (changing) say(`Saved as version ${changing.version + 1}. Label the repeats again.`);
+    if (!video()) say(t("Add a reviewed video below the player to start labelling."));
+    else if (changing) say(t("Saved as version {n}. Label the repeats again.", { n: changing.version + 1 }));
   } catch (error) { $("job-error").textContent = error.message; }
   finally { $("save-job").disabled = false; }
 };
@@ -562,7 +575,7 @@ $("round").onchange = safely(async () => {
   const second = $("round").value === "2";
   if (job) labeller = new Labeller(job.steps);
   $("mode-review").disabled = second;
-  $("mode-review").title = second ? "Review shows the first labelling" : "";
+  $("mode-review").title = second ? t("Review shows the first labelling") : "";
   await refresh();
 });
 player.ontimeupdate = player.onseeked = drawStrip;
@@ -575,11 +588,11 @@ async function drawWaiting() {
     const li = make("li");
     li.append(make("strong", f.name));
     if (f.state === "ready") {
-      const use = make("button", "Use this one", { type: "button" });
+      const use = make("button", t("Use this one"), { type: "button" });
       use.onclick = () => { $("add-form").elements.path.value = f.path; $("add-form").elements.consent.focus(); };
-      li.append(make("a", "Watch", { href: `/files/${encodeURIComponent(f.name)}`, target: "_blank", className: "button" }), use);
+      li.append(make("a", t("Watch"), { href: `/files/${encodeURIComponent(f.name)}`, target: "_blank", className: "button" }), use);
     }
-    const tell = f.state === "blurring" ? "Blurring. This can take several minutes." : f.tell;
+    const tell = f.state === "blurring" ? t("Blurring. This can take several minutes.") : f.tell;
     if (tell) li.append(make("small", tell, { className: f.state === "failed" ? "question" : "hint" }));
     return li;
   }));
@@ -595,12 +608,12 @@ $("bring-form").onsubmit = safely(async (e) => {
   const file = $("pick").files[0];
   if (!file) return;
   $("bring").disabled = true;
-  say("Copying the video. Keep this page open.");
+  say(t("Copying the video. Keep this page open."));
   try {
     const where = new URLSearchParams({ name: file.name, blur: $("hide").checked });
     const r = await fetch(`/files?${where}`, { method: "POST", body: file });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The video could not be copied");
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : t("The video could not be copied"));
     say("");
     $("bring-form").reset();
     await followWaiting();
@@ -633,30 +646,30 @@ $("phone").ontoggle = safely(async () => {
 });
 
 // What the program can download by itself, with one click of the person at the page.
-const GET = { weights: ["weights", "Get the video model"],
-  "face detector": ["detector", "Get the face detector (0.2 MB)"],
-  "blurred copies": ["copies", "Blur them again (all labels stay)"] };
+const GET = { weights: ["weights", t("Get the video model")],
+  "face detector": ["detector", t("Get the face detector (0.2 MB)")],
+  "blurred copies": ["copies", t("Blur them again (all labels stay)")] };
 
 async function followDownload(what, line) {
   for (;;) {
     const d = await ask(`/computer/${what}`);
-    if (d.state === "failed") throw new Error(`${d.tell}. Click again to go on where it stopped`);
+    if (d.state === "failed") throw new Error(t("{why}. Click again to go on where it stopped", { why: d.tell }));
     if (d.state !== "working") return;
-    const far = what === "copies" ? ` ${d.done} of ${d.total} videos`
-      : ` ${(d.done / 1e9).toFixed(2)} of ${(d.total / 1e9).toFixed(2)} GB`;
-    line.replaceChildren(d.total ? make("progress", "", { max: 1, value: d.done / d.total }) : "", d.total ? far : " Starting");
+    const far = what === "copies" ? t("{done} of {total} videos", d)
+      : t("{done} of {total} GB", { done: num(d.done / 1e9, 2), total: num(d.total / 1e9, 2) });
+    line.replaceChildren(d.total ? make("progress", "", { max: 1, value: d.done / d.total }) : "", ` ${d.total ? far : t("Starting")}`);
     await new Promise((r) => setTimeout(r, 1000));
   }
 }
 
 const drawComputer = safely(async () => {
   if (!$("computer").open) return;
-  $("computer-rows").replaceChildren(make("li", "Looking. This can take a moment."));
+  $("computer-rows").replaceChildren(make("li", t("Looking. This can take a moment.")));
   const rows = await ask("/computer");
   $("computer-rows").replaceChildren(...rows.map((r) => {
     const li = make("li", `${r.name}: ${r.tell}`, { className: r.ok ? "ok" : "" });
-    if (r.ok || !GET[r.name]) return li;
-    const [what, words] = GET[r.name];
+    if (r.ok || !GET[r.id]) return li;
+    const [what, words] = GET[r.id];
     const button = make("button", words, { type: "button" }), line = make("small", "");
     const get = (order) => safely(async () => {
       button.disabled = true;
@@ -684,10 +697,10 @@ $("add-form").onsubmit = safely(async (e) => {
   await useVideo();
   const wait = setInterval(safely(async () => {
     const v = await ask(`/videos/${id}`);
-    if (v.state === "working") return say("You can label now. The features are still being made.");
+    if (v.state === "working") return say(t("You can label now. The features are still being made."));
     clearInterval(wait);
     await loadVideos();
-    say(v.state === "ready" ? "The features are ready." : v.error);
+    say(v.state === "ready" ? t("The features are ready.") : v.error);
   }), 2000);
 });
 
@@ -698,11 +711,14 @@ const keys = {
 document.addEventListener("keydown", (e) => {
   if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.matches("input, select, textarea")) return;
-  let f = keys[mode][e.key] ?? keys[mode][e.key.toLowerCase()];
+  // On a keyboard with other letters, such as a Bengali one, the place of the key counts.
+  const other = /^(?:Key|Digit)(.)$/.exec(e.code ?? "")?.[1].toLowerCase();
+  const key = e.key.length === 1 && e.key > "~" && other ? other : e.key;
+  let f = keys[mode][key] ?? keys[mode][key.toLowerCase()];
   if (e.key === " ") f = play;
   if (e.key === "ArrowLeft") f = () => move(e.shiftKey ? -1 : -PICTURE);
   if (e.key === "ArrowRight") f = () => move(e.shiftKey ? 1 : PICTURE);
-  if (mode === "label" && /^[1-9]$/.test(e.key)) f = () => mark(Number(e.key));
+  if (mode === "label" && /^[1-9]$/.test(key)) f = () => mark(Number(key));
   if (!f) return;
   e.preventDefault();
   f();
@@ -717,6 +733,12 @@ document.addEventListener("keydown", (e) => {
   requestAnimationFrame(tick);
 })();
 
+options($("language"), languages.map((l) => [l.code, l.name]));
+$("language").value = language;
+$("language").onchange = () => { remember($("language").value); location.reload(); };
+const { note } = languages.find((l) => l.code === language) ?? {};
+$("translated").textContent = note ?? "";
+$("translated").hidden = !note;
 $("who").value = localStorage.getItem("who") ?? "";
 await safely(async () => {
   await loadJobs();

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import torch
 
+from ..words import say
 from .extract import CLIP, FPS, HOP, SIZE, precision
 from .weights import FROM, KNOWN, address, trusted
 
@@ -52,17 +53,21 @@ def doctor(weights, folder=".") -> list[tuple[str, bool, str]]:
         p = torch.cuda.get_device_properties(0)
         rows.append(("gpu", True, f"{p.name}, {p.total_memory / 1e9:.1f} GB"))
     else:
-        rows.append(("gpu", False, "torch sees no GPU. A plain 'pip install torch' on Windows "
-                     "gives the CPU version. Install it with the index address in docs/WINDOWS.md"))
+        rows.append(("gpu", False, say(
+            "torch sees no GPU. A plain 'pip install torch' on Windows gives the CPU version. "
+            "Install it with the index address in docs/WINDOWS.md")))
     ff = shutil.which("ffmpeg") and shutil.which("ffprobe")
-    rows.append(("ffmpeg", bool(ff), "found" if ff else
-                 "not found: winget install ffmpeg, then open a new window"))
-    rows.append(("disk", free > 100, f"{free:.0f} GB free, 100 GB is the comfortable limit"))
+    rows.append(("ffmpeg", bool(ff), say("found") if ff else
+                 say("not found: winget install ffmpeg, then open a new window")))
+    rows.append((say("disk"), free > 100,
+                 say("{free:.0f} GB free, 100 GB is the comfortable limit", free=free)))
     if not weights.exists():
-        rows.append(("weights", False, "not there yet"
-                     + (f", {FROM[name]}: {address(name)}" if name in FROM else "")))
+        rows.append((say("weights"), False, say(
+            "not there yet, {origin}: {address}", origin=FROM[name], address=address(name))
+            if name in FROM else say("not there yet")))
     elif name in KNOWN and not trusted(weights, name):
-        rows.append(("weights", False, "the checksum differs from the known one: download again"))
+        rows.append((say("weights"), False,
+                     say("the checksum differs from the known one: download again")))
     else:
-        rows.append(("weights", True, str(weights)))
+        rows.append((say("weights"), True, str(weights)))
     return rows

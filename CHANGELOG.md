@@ -35,6 +35,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - `stepclock cover` hides a face that the blur missed: you name the seconds and the area. All labels and times stay.
 - **Change steps** saves a new version of a step sheet.
 - A website with a playable demo and a guide.
+- The page, the Excel sheets, the PDF and all messages in German, Spanish, Turkish and Bengali. A machine translated them, and the program says so until a native speaker has checked them.
+- Step names in Bengali, Nepali or Hindi print correctly in the PDF.
 
 ### Changed
 - Nobody can approve a sheet before someone has entered the rating and the allowance.

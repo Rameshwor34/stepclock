@@ -10,12 +10,16 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .sheet import JobSheet
+from .words import say
 
-NOBODY = "Nobody has entered a rating or an allowance yet. 1.00 and 12% are placeholders"
-VALUES = {"adds value": "Adds value", "needed": "Needed, adds no value", "waste": "Waste"}
-FACTS = {"operation": "Operation or part", "workplace": "Workplace and machine",
-         "conditions": "Conditions and tools", "filmed": "Filmed on",
-         "allowance_from": "Where the allowance comes from"}
+NOBODY = say("Nobody has entered a rating or an allowance yet. {rating:.2f} and 12% are "
+             "placeholders", rating=1.)
+VALUES = {"adds value": say("Adds value"), "needed": say("Needed, adds no value"),
+          "waste": say("Waste")}
+BY = {"hand": say("hand"), "machine": say("machine")}
+FACTS = {"operation": say("Operation or part"), "workplace": say("Workplace and machine"),
+         "conditions": say("Conditions and tools"), "filmed": say("Filmed on"),
+         "allowance_from": say("Where the allowance comes from")}
 
 
 @dataclass(frozen=True)
@@ -51,7 +55,8 @@ class Practice:
 
     @property
     def said(self) -> str:
-        return f"{self.who} on {(self.made or '')[:10]}" if self.who else NOBODY
+        return say("{who} on {day}", who=self.who, day=(self.made or "")[:10]
+                   ) if self.who else NOBODY
 
 
 def _number(value, low, high, words) -> float:
@@ -62,48 +67,52 @@ def _number(value, low, high, words) -> float:
 
 
 def _rule(step, given) -> Rule:
-    what = f"step {step.id}, {step.name}: "
+    what = say("step {id}, {name}: ", id=step.id, name=step.name)
     if not isinstance(given, dict):
-        raise ValueError("steps needs a rating and an allowance for each step number")
+        raise ValueError(say("steps needs a rating and an allowance for each step number"))
     if extra := set(given) - set(vars(Rule())):
-        raise ValueError(f"{what}{sorted(map(str, extra))[0]} is not known here")
+        raise ValueError(say("{what}{name} is not known here",
+                             what=what, name=sorted(map(str, extra))[0]))
     rule = Rule(**given)
     if rule.by not in ("hand", "machine"):
-        raise ValueError(f"{what}it is done by hand or machine")
-    rating = _number(rule.rating, .3, 2, f"{what}write the rating as 1.10 for 110%. It must lie "
-                                         "between 0.30 and 2.00")
+        raise ValueError(say("{what}it is done by hand or machine", what=what))
+    rating = _number(rule.rating, .3, 2, say("{what}write the rating as 1.10 for 110%. It must lie "
+                                             "between 0.30 and 2.00", what=what))
     if rule.by == "machine" and rating != 1:
-        raise ValueError(f"{what}a machine sets the pace here, so the rating stays 1.00")
-    allowance = _number(rule.allowance, 0, 1, f"{what}write the allowance as 0.12 for 12%. It must "
-                                              "lie between 0 and 1")
+        raise ValueError(say("{what}a machine sets the pace here, so the rating stays 1.00",
+                             what=what))
+    allowance = _number(rule.allowance, 0, 1, say("{what}write the allowance as 0.12 for 12%. It "
+                                                  "must lie between 0 and 1", what=what))
     every = rule.every
     if every is not None:
         if not step.may_skip:
-            raise ValueError(f"{what}it is part of every repeat. Only an optional step can happen "
-                             "now and then")
-        every = _number(every, 1, 1e6, f"{what}once in how many repeats? Write 1 or more")
+            raise ValueError(say("{what}it is part of every repeat. Only an optional step can "
+                                 "happen now and then", what=what))
+        every = _number(every, 1, 1e6, say("{what}once in how many repeats? Write 1 or more",
+                                           what=what))
     if rule.value and rule.value not in VALUES:
-        raise ValueError(f"{what}the value is one of: {', '.join(VALUES)}")
+        raise ValueError(say("{what}the value is one of: {values}",
+                             what=what, values=", ".join(VALUES)))
     return Rule(rating, allowance, rule.by, every, rule.value)
 
 
 def parse(d: Any, sheet: JobSheet) -> Practice:
     """Check what a person entered. Everything that is left out keeps its placeholder."""
     if not isinstance(d, dict) or not isinstance(d.get("steps") or {}, dict):
-        raise ValueError("write it as steps, pieces and facts, with the steps by their number")
+        raise ValueError(say("write it as steps, pieces and facts, with the steps by their number"))
     known = {str(s.id): s for s in sheet.steps}
     given = {str(k): v for k, v in (d.get("steps") or {}).items()}
     for k in given:
         if k not in known:
-            raise ValueError(f"{sheet.job} has no step {k}")
+            raise ValueError(say("{job} has no step {k}", job=sheet.job, k=k))
     pieces = d.get("pieces", 1)
     if type(pieces) is not int or not 1 <= pieces <= 10_000:
-        raise ValueError("pieces must be a whole number: how many one repeat finishes")
+        raise ValueError(say("pieces must be a whole number: how many one repeat finishes"))
     facts = d.get("facts") or {}
     if not isinstance(facts, dict) or set(facts) - set(FACTS):
-        raise ValueError(f"facts can be: {', '.join(FACTS)}, and not "
-                         f"{', '.join(sorted(set(facts) - set(FACTS)))}"
-                         if isinstance(facts, dict) else "facts needs a name for each line")
+        raise ValueError(say("facts can be: {these}, and not {those}", these=", ".join(FACTS),
+                             those=", ".join(sorted(set(facts) - set(FACTS))))
+                         if isinstance(facts, dict) else say("facts needs a name for each line"))
     return Practice({s.id: _rule(s, given.get(k) or {}) for k, s in known.items()}, pieces,
                     {k: str(v).strip()[:300] for k, v in facts.items() if str(v or "").strip()})
 

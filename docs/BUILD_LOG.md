@@ -583,3 +583,19 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **Why.** On a screen of 1366 pixels, a common laptop, the table ended before these two columns. The row for the whole repeat looked empty. No test saw it, because jsdom knows no layout. The check in Edge now asks whether both columns can be seen.
 
 **Word to know: viewport.** The part of a page that the screen shows.
+
+## 53. Other languages
+
+**What.** The page, the Excel sheets, the PDF and every message can speak German, Spanish, Turkish and Bengali. A list at the top of the page changes the language at once.
+
+**Why these four.** They follow the likely buyers. Germany has the largest industry in the EU, and works councils there read such sheets too. Spanish opens the factories of Mexico and Spain. Turkey and Bangladesh sew clothes for the world, and garment factories pay and plan by standard minutes. That is a judgement and not a survey.
+
+**How it works.** Each text stands in the code in English and is looked up in a file at the last moment. Numbers are kept apart from the words, so a translation may put them elsewhere, and German gets its decimal comma. The database stays English.
+
+**How nothing is left out.** Reading 549 texts by eye is no proof. So the tests use a made-up language in which every letter is a dot. A letter that is still there was forgotten. The test found several texts that reading had missed, one of them on the labelling page.
+
+**What it does not prove.** A test can see that a text is translated, not that it is right. A machine wrote all four, and no native speaker has read them. The program says that on the page, in each Excel sheet and at the foot of the PDF, until someone has. Nobody has looked at the page in a browser in these languages either, so a long German word may still sit badly.
+
+**A fault found on the way.** Bengali looked right at first sight, but the signs around the letters stood in the wrong places and part of a word hung too high. It showed only in a picture of the page. The PDF now uses a program that shapes letters, and a test watches it.
+
+**Word to know: localisation.** Fitting a program to a place: its language, its numbers and the words its people use at work.

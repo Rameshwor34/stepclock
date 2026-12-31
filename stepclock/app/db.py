@@ -14,6 +14,7 @@ import numpy as np
 
 from ..repeats import Repeat
 from ..sheet import JobSheet, parse
+from ..words import say
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS video (
@@ -103,8 +104,9 @@ class Store:
         """Copy everything into the folder `backup`. None if the newest copy says the same."""
         old = self.copies()
         if not self.healthy():
-            raise ValueError("the file with your labels is damaged. Close the program and put a "
-                             f"copy in its place. Newest copy: {old[-1] if old else 'none'}")
+            raise ValueError(say(
+                "the file with your labels is damaged. Close the program and put a copy in its "
+                "place. Newest copy: {copy}", copy=str(old[-1]) if old else say("none")))
         self.backups.mkdir(parents=True, exist_ok=True)
         new = self.backups / f"{self.name}.{datetime.now(UTC):%Y%m%dT%H%M%S.%fZ}.sqlite"
         part = new.with_suffix(".part")
@@ -139,12 +141,13 @@ class Store:
     def add_video(self, *, path, sha256, fps, seconds, camera, factory, worker, consent,
                   delete_after=None) -> int:
         if not str(consent).strip():
-            raise ValueError("a video needs a consent number, or the name of its public data set")
+            raise ValueError(say("a video needs a consent number, or the name of its public data "
+                                 "set"))
         if delete_after:
             try:
                 delete_after = date.fromisoformat(delete_after).isoformat()
             except ValueError as exc:
-                raise ValueError("delete-after needs a date like 2027-06-30") from exc
+                raise ValueError(say("delete-after needs a date like 2027-06-30")) from exc
         self.new_to_study(sha256)
         return self._add("video", id=self._new_number("video"), path=str(path),
                          sha256=sha256, fps=fps, seconds=seconds,
@@ -154,7 +157,7 @@ class Store:
     def new_to_study(self, sha256):
         old = self._all("SELECT id FROM video WHERE sha256 = ?", sha256)
         if old:
-            raise ValueError(f"this video was already added as number {old[0]['id']}")
+            raise ValueError(say("this video was already added as number {id}", id=old[0]["id"]))
 
     def _new_number(self, table: str) -> int:
         """One that no exam or model run remembers, also if its video or repeat is deleted."""
@@ -175,7 +178,7 @@ class Store:
     def video(self, id_) -> dict:
         found = self._all("SELECT * FROM video WHERE id = ?", id_)
         if not found:
-            raise KeyError(f"no video {id_}")
+            raise KeyError(say("no video {id}", id=id_))
         return found[0]
 
     def retention(self, today=None):
@@ -223,8 +226,9 @@ class Store:
         old = self._all("SELECT sheet FROM job WHERE id = ? AND version = ?", sheet.job,
                         sheet.version)
         if old and old[0]["sheet"] != text:
-            raise ValueError(f"{sheet.job} version {sheet.version} exists with other words. "
-                             "Raise the version number, so old and new labels do not mix")
+            raise ValueError(say("{job} version {version} exists with other words. Raise the "
+                                 "version number, so old and new labels do not mix",
+                                 job=sheet.job, version=sheet.version))
         if not old:
             self._add("job", id=sheet.job, version=sheet.version, sheet=text, made=_now())
 
@@ -234,7 +238,7 @@ class Store:
     def job(self, job: str) -> JobSheet:
         r = self._all("SELECT sheet FROM job WHERE id = ? ORDER BY version DESC LIMIT 1", job)
         if not r:
-            raise KeyError(f"no job {job}")
+            raise KeyError(say("no job {job}", job=job))
         return parse(json.loads(r[0]["sheet"]))
 
     def approve_job(self, job: str, who: str):
@@ -254,7 +258,7 @@ class Store:
     def add_practice(self, job: str, entered: dict, who: str) -> int:
         """Rating, allowance and the rest. Older entries stay, so everyone can see what changed."""
         if not who.strip():
-            raise ValueError("type your initials, so that the sheet says who rated")
+            raise ValueError(say("type your initials, so that the sheet says who rated"))
         id_ = self._add("practice", job=job, version=self.job(job).version,
                         entered=json.dumps(entered, ensure_ascii=False), who=who.strip(),
                         made=_now())
@@ -273,14 +277,16 @@ class Store:
         sheet = self.job(job)
         times = [r.start, *(r.ends[k] for k in sorted(r.ends))]
         if not r.ends or not set(r.ends) <= set(sheet.names):
-            raise ValueError(f"the steps of {job} are {sorted(sheet.names)}")
+            raise ValueError(say("the steps of {job} are {numbers}",
+                                 job=job, numbers=sorted(sheet.names)))
         long = self.video(video)["seconds"] or 0
         if not all(0 <= t <= long + 1 for t in times):          # not a number is refused here too
-            raise ValueError(f"each edge must lie inside the video, between 0 and {long:.0f} s")
+            raise ValueError(say("each edge must lie inside the video, between 0 and {long:.0f} s",
+                                 long=long))
         if any(b <= a for a, b in zip(times, times[1:])):
-            raise ValueError("each step must end after it starts")
+            raise ValueError(say("each step must end after it starts"))
         if r.kind == "normal" and not sheet.required <= set(r.ends):
-            raise ValueError("a normal repeat has every step. Mark this one odd or unfinished")
+            raise ValueError(say("a normal repeat has every step. Mark this one odd or unfinished"))
         with self.lock, self.db:
             if source == "person":
                 self._free(video, job, round, r)
@@ -321,13 +327,14 @@ class Store:
         """A moment belongs to one repeat. Guesses that nobody approved do not count."""
         for id_, other in self.repeats(video, job, round=round, approved=1):
             if id_ != but and min(r.end, other.end) - max(r.start, other.start) > MEET:
-                raise ValueError(f"the repeat from {other.start:.1f} to {other.end:.1f} s is "
-                                 "labelled already. Remove it first, or move its edges")
+                raise ValueError(say("the repeat from {start:.1f} to {end:.1f} s is labelled "
+                                     "already. Remove it first, or move its edges",
+                                     start=other.start, end=other.end))
 
     def repeat_row(self, id_: int) -> dict:
         found = self._all("SELECT * FROM repeat WHERE id = ?", id_)
         if not found:
-            raise KeyError(f"no repeat {id_}")
+            raise KeyError(say("no repeat {id}", id=id_))
         return found[0]
 
     def edges(self, repeat: int) -> list[dict]:
@@ -336,7 +343,7 @@ class Store:
     def edge(self, id_: int) -> dict:
         found = self._all("SELECT * FROM edge WHERE id = ?", id_)
         if not found:
-            raise KeyError(f"no edge {id_}")
+            raise KeyError(say("no edge {id}", id=id_))
         return found[0]
 
     def history(self, repeat: int, step: int) -> list[dict]:
@@ -350,7 +357,8 @@ class Store:
         long = self.video(self.repeat_row(old["repeat"])["video"])["seconds"] or 0
         after = min((t for k, t in now.items() if k > old["step"]), default=long + 1)
         if not before < seconds < after:
-            raise ValueError(f"this edge must stay between {before:.2f} and {after:.2f} seconds")
+            raise ValueError(say("this edge must stay between {before:.2f} and {after:.2f} seconds",
+                                 before=before, after=after))
         row = self.repeat_row(old["repeat"])
         if row["approved"]:
             now[old["step"]] = seconds
@@ -378,8 +386,8 @@ class Store:
         for run in self.runs(row["job"]):
             second = row["round"] == 2 and row["split"] == "exam" and row["made"] < run["made"]
             if run["kind"] == "exam" and (repeat in run["labels"] or second):
-                raise ValueError("this label belongs to an opened exam, so it stays. If the repeat "
-                                 "was unusual, mark it odd")
+                raise ValueError(say("this label belongs to an opened exam, so it stays. If the "
+                                     "repeat was unusual, mark it odd"))
         self._changed(row["job"])
         with self.lock, self.db:
             self.db.execute("DELETE FROM repeat WHERE id = ?", (repeat,))
@@ -387,18 +395,18 @@ class Store:
     def revise_guess(self, repeat, who, at=None):
         """Dismiss an unapproved prediction or split it into two proposals for review."""
         if not who.strip():
-            raise ValueError("initials required")
+            raise ValueError(say("initials required"))
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
             old = self.repeat_row(repeat)
             if (old["source"] != "model" or old["approved"] or old["split"] != "work"
                     or old["version"] != self.job(old["job"]).version
                     or self._all("SELECT 1 FROM dismissed WHERE original = ?", repeat)):
-                raise ValueError("only a pending model guess can be dismissed or split")
+                raise ValueError(say("only a pending model guess can be dismissed or split"))
             edges = self.edges(repeat)
             start, end = edges[0]["seconds"], edges[-1]["seconds"]
             if at is not None and not start < at < end:
-                raise ValueError("place the playhead inside this repeat")
+                raise ValueError(say("place the playhead inside this repeat"))
             self.db.execute("INSERT INTO dismissed VALUES (?,?,?,?)",
                             (repeat, who.strip(), at, _now()))
             if at is None:
@@ -479,13 +487,13 @@ class Store:
             exams = [r for r in self.runs(job) if r["kind"] == "exam"]
             known = {i for r in exams if not self.unfinished(r) for i in r["labels"]}
             if not ids:
-                raise ValueError("there are no exam repeats yet")
+                raise ValueError(say("there are no exam repeats yet"))
             if ids <= known:
-                raise ValueError("an exam opens once, and this one was opened before")
+                raise ValueError(say("an exam opens once, and this one was opened before"))
             if ids & known:
-                raise ValueError(f"{len(ids & known)} exam repeats are known already. Use only new "
-                                 "ones: run `stepclock retire-exam`, which moves the old ones to "
-                                 "learn")
+                raise ValueError(say("{n} exam repeats are known already. Use only new ones: "
+                                     "run `stepclock retire-exam`, which moves the old ones to "
+                                     "learn", n=len(ids & known)))
             for r in exams:
                 if self.unfinished(r) and set(r["labels"]) == ids:
                     return r["id"]
@@ -504,13 +512,13 @@ class Store:
             self.db.execute("BEGIN IMMEDIATE")
             for factory in factories:
                 if self._all("SELECT 1 FROM factory_exam WHERE factory = ?", factory):
-                    raise ValueError(f"factory {factory} was opened before")
+                    raise ValueError(say("factory {factory} was opened before", factory=factory))
                 self.db.execute("INSERT INTO factory_exam VALUES (?,?,?)",
                                 (factory, commit, _now()))
             for job, labels in selected.items():
                 if any(labels.intersection(r["labels"]) for r in self.runs(job)
                        if r["kind"] == "exam"):
-                    raise ValueError(f"exam labels for {job} were opened before")
+                    raise ValueError(say("exam labels for {job} were opened before", job=job))
                 ids[job] = self.db.execute(
                     "INSERT INTO run (job, version, kind, labels, scores, git, made) "
                     "VALUES (?, ?, 'exam', ?, '{}', ?, ?)",

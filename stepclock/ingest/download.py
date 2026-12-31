@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx
 
+from ..words import say
 from .probe import fingerprint
 
 AGAIN = {408, 425, 429, 500, 502, 503, 504}     # the server says: try later
@@ -45,12 +46,14 @@ def fetch(web, url, out, tell=lambda done, total: None, tries=8) -> list:
                 elif r.status_code in AGAIN:
                     why = f"the server answered {r.status_code}"
                 else:
-                    raise OSError(f"the server answered {r.status_code} for {url}")
+                    raise OSError(say("the server answered {code} for {url}",
+                                      code=r.status_code, url=url))
         except httpx.TransportError as e:
             why = str(e) or type(e).__name__
         failed = 0 if done > before else failed + 1
         if failed == tries:
-            raise OSError(f"{failed} tries brought nothing new from {url}: {why}")
+            raise OSError(say("{n} tries brought nothing new from {url}: {why}",
+                              n=failed, url=url, why=why))
         time.sleep(min(2 ** max(0, failed - 1), 30))
 
 
@@ -65,7 +68,7 @@ def to_file(web, url, path, sha256=None, tell=lambda done, total: None) -> Path:
         fetch(web, url, f, tell)
     if sha256 and fingerprint(part) != sha256:
         part.unlink()
-        raise ValueError(f"the checksum of {path.name} differs from the known one, so it was "
-                         "thrown away. Try again")
+        raise ValueError(say("the checksum of {name} differs from the known one, so it was thrown "
+                             "away. Try again", name=path.name))
     os.replace(part, path)
     return path

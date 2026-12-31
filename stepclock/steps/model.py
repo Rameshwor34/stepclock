@@ -7,6 +7,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from ..repeats import UNKNOWN, Repeat, from_path, row
+from ..words import say
 from .decode import edge_doubt, transitions, viterbi
 from .skips import question
 
@@ -59,11 +60,12 @@ class StepModel:
               trained_on=(), augment=False):
         """runs and tune are lists of (features, one label for each row)."""
         if steps < 2:       # one repeat after the other would look like a single long one
-            raise ValueError("the step model needs at least two steps. Time this job by matching")
+            raise ValueError(say("the step model needs at least two steps. Time this job by "
+                                 "matching"))
         runs = [_crop(x, y) for x, y in runs if (np.asarray(y) != UNKNOWN).any()]
         tune = [_crop(x, y) for x, y in tune if (np.asarray(y) != UNKNOWN).any()]
         if not runs:
-            raise ValueError("training needs at least one labelled repeat")
+            raise ValueError(say("training needs at least one labelled repeat"))
         torch.manual_seed(seed)
         rows = np.concatenate([x for x, _ in runs]).astype(np.float32)
         mean, std = rows.mean(0), rows.std(0) + 1e-3

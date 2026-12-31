@@ -7,9 +7,11 @@ import importlib.util
 import sys
 from pathlib import Path
 
+from ..words import of_computer, say, tell
+
 WEBVIEW2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 ICON = Path(__file__).parent / "static" / "stepclock.ico"
-STILL = "Stepclock is still working. If you close it now, that work is lost. Close it anyway?"
+STILL = say("Stepclock is still working. If you close it now, that work is lost. Close it anyway?")
 
 
 def possible() -> bool:
@@ -40,7 +42,7 @@ def show(url: str | None, folder: Path, busy=lambda: False, load=None, closed=No
     w = webview.create_window("Stepclock", url, html=html, width=1320, height=880,
                               min_size=(520, 560), text_select=True, zoomable=True)
     if w is None:
-        raise RuntimeError("Windows did not open the window. Use --open for the browser")
+        raise RuntimeError(say("Windows did not open the window. Use --open for the browser"))
 
     def closing():
         w.confirm_close = busy()
@@ -50,4 +52,4 @@ def show(url: str | None, folder: Path, busy=lambda: False, load=None, closed=No
     # The page remembers the initials of the person. They stay in the data folder.
     webview.start(load and (lambda: load(w)), private_mode=False,
                   storage_path=str(folder / "window"), icon=str(ICON),
-                  localization={"global.quitConfirmation": STILL})
+                  localization={"global.quitConfirmation": tell(STILL, of_computer())})

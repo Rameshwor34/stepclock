@@ -17,6 +17,8 @@ from typing import IO, cast
 
 import numpy as np
 
+from ..words import say
+
 EXACT = "bicubic+accurate_rnd+full_chroma_int"      # otherwise grey becomes a little yellow
 CLOCK = 90000           # steps in a second, as in phone videos
 SHOWN = re.compile(r"Parsed_showinfo.*\bpts: *(\S+) .*\bduration: *(\d+) .*\bs:(\d+)x(\d+)")
@@ -61,7 +63,7 @@ def reading(path):
         while row := rows.get():
             stamp, lasts, width, height = row
             if stamp == "NOPTS":
-                raise ValueError("video frame lacks a timestamp")
+                raise ValueError(say("video frame lacks a timestamp"))
             size = int(width) * int(height) * 3
             data = pipe.read(size)
             if len(data) < size:
@@ -70,8 +72,8 @@ def reading(path):
                    np.frombuffer(bytearray(data), np.uint8).reshape(int(height), int(width), 3),
                    Fraction(int(lasts), CLOCK))
         if program.wait():
-            raise ValueError("ffmpeg could not read this video to its end: "
-                             + (said[-1] if said else "no reason given"))
+            raise ValueError(say("ffmpeg could not read this video to its end: {why}",
+                                 why=said[-1] if said else say("no reason given")))
     try:
         yield frames()
     finally:

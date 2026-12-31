@@ -8,16 +8,21 @@ from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from ..metrics.timing import like_before, summary, time_error
-from ..practice import FACTS, VALUES, Practice, outputs
+from ..practice import BY, FACTS, VALUES, Practice, outputs
 from ..sheet import JobSheet
+from ..words import Said, note, say, tell
 
 BOLD, INPUT = Font(name="Calibri", bold=True), PatternFill("solid", fgColor="E8F0FE")
 HEAD, AMBER = PatternFill("solid", fgColor="E7ECE9"), PatternFill("solid", bgColor="FCE8C5")
-COLUMNS = ["Step", "Name", "Repeats", "Mean, s", "Median, s", "Spread, %", "Repeats needed",
-           "Rating", "Allowance", "Standard time, s", "Timed by the program", "Constant error, s",
-           "Within, ± s", "Like the one before", "Per repeat", "Done by", "Value"]
+SHEETS = say("Standard times"), say("Every repeat"), say("Errors in the exam"), say("Method")
+COLUMNS = [say("Step"), say("Name"), say("Repeats"), say("Mean, s"), say("Median, s"),
+           say("Spread, %"), say("Repeats needed"), say("Rating"), say("Allowance"),
+           say("Standard time, s"), say("Timed by the program"), say("Constant error, s"),
+           say("Within, ± s"), say("Like the one before"), say("Per repeat"), say("Done by"),
+           say("Value")]
+KINDS = {"normal": say("normal"), "odd": say("odd"), "unfinished": say("unfinished")}
 NO_ERRORS: dict[str, Any] = {"offs": None, "share": {}, "why": None}
-UNKNOWN = "not tested"
+UNKNOWN = say("not tested")
 
 
 def _head(ws, row, names, widths):
@@ -25,7 +30,8 @@ def _head(ws, row, names, widths):
         cell = ws.cell(row, c, name)
         cell.font, cell.fill = BOLD, HEAD
         cell.alignment = Alignment(wrap_text=True, vertical="top")
-        ws.column_dimensions[letter(c)].width = w
+        # Other languages have longer words, and a broken one is hard to read.
+        ws.column_dimensions[letter(c)].width = max([w, *(len(x) + 3 for x in name.split())])
 
 
 def _safe(text) -> str:
@@ -112,26 +118,41 @@ def whole_repeat(sheet, normal, errors=None, practice=None) -> dict:
     return out | {"range": time_error(total, offs, float(any(share.values())))["range"]}
 
 
-def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Workbook:
+def _rename(book, language):
+    """The names of the sheets, also where a formula points at them."""
+    names = {f"'{n}'!": f"'{tell(n, language)}'!" for n in SHEETS}
+    for ws, name in zip(book, SHEETS):
+        ws.title = tell(name, language)
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    for old, new in names.items():
+                        cell.value = cell.value.replace(old, new)
+
+
+def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None,
+             language="en") -> Workbook:
     """rows: [(repeat number, Repeat, worker code)]. The worker code only counts people."""
+    def w(text):
+        return tell(text, language)
     normal = [(i, r) for i, r, _ in rows if r.kind == "normal"]
     left_out = [(i, r) for i, r, _ in rows if r.kind != "normal"]
     people = {w for _, r, w in rows if r.kind == "normal"}
     errors = method.get("errors") or NO_ERRORS
     practice = method.get("practice") or Practice()
     book = Workbook()
-    one, two, four, three = (book.active, book.create_sheet("Every repeat"),
-                             book.create_sheet("Errors in the exam"), book.create_sheet("Method"))
-    one.title = "Standard times"
+    one, two, four, three = book.active, *(book.create_sheet(str(n)) for n in SHEETS[1:])
+    one.title = str(SHEETS[0])
 
     # ---- sheet 2: every repeat, the normal ones on top so that the formulas can point at them ----
     steps = [f"{s.id}. {s.name}, s" for s in sheet.steps]
-    _head(two, 1, ["Repeat", "Kind", "Starts at, s", *steps, "Standard time, s"],
+    _head(two, 1, w([say("Repeat"), say("Kind"), say("Starts at, s"), *steps,
+                     say("Standard time, s")]),
           [9, 12, 12] + [16] * (len(steps) + 1))
     # Leave row 2 empty when there are only excluded repeats.
     for n, (i, r) in enumerate(normal + left_out, 2 if normal else 3):
         times = r.step_times()
-        for c, value in enumerate([i, r.kind, round(r.start, 2),
+        for c, value in enumerate([i, w(KINDS[r.kind]), round(r.start, 2),
                                    *[round(times[s.id], 2) if s.id in times else None
                                      for s in sheet.steps]], 1):
             two.cell(n, c, value)
@@ -142,7 +163,7 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
 
     # ---- sheet 3: how far the program was off in each repeat of the exam ----
     offs = errors["offs"] or []
-    _head(four, 1, ["Repeat of the exam", *steps, "In the standard time, s"],
+    _head(four, 1, w([say("Repeat of the exam"), *steps, say("In the standard time, s")]),
           [12] + [16] * (len(steps) + 1))
     for n, o in enumerate(offs, 2):
         for c, value in enumerate([n - 1, *[round(o[s.id], 3) if s.id in o else None
@@ -150,26 +171,29 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
             four.cell(n, c, value)
         four.cell(n, 2 + len(steps), _weighed(sheet, n, 1, "K")).number_format = "0.000"
     if not offs:
-        four["A2"] = "Nothing here. " + _safe(errors["why"] or "The times were labelled by hand.")
+        four["A2"] = w(say("Nothing here. {why}", why=errors["why"] or say(
+            "The times were labelled by hand.")))
 
     # ---- sheet 1: the times ----
     one["A1"] = _safe(sheet.job.replace("_", " "))
     one["A1"].font = Font(name="Calibri", bold=True, size=14)
-    one["A2"] = (f"Approved by {_safe(approved_by)}" if approved_by
-                 else "DRAFT. No person has approved these times")
+    one["A2"] = w(say("Approved by {who}", who=approved_by) if approved_by
+                  else say("DRAFT. No person has approved these times"))
     one["A2"].font = Font(name="Calibri", bold=True, color="1B6B43" if approved_by else "B3261E")
-    one["A3"] = f"Step sheet version {sheet.version}. Times are for the job, not for a person."
+    one["A3"] = " ".join([w(say("Step sheet version {version}. Times are for the job, not for a "
+                                "person.", version=sheet.version)), note(language)]).strip()
     if len(people) == 1:
-        one["A4"] = "One person was filmed, so do not use as a target."
+        one["A4"] = w(ONE_PERSON)
         one["A4"].font = Font(name="Calibri", bold=True, color="8A5A00")
-    one["A5"] = (_safe(f"Rating and allowance: {practice.said}.")
-                 + " Try others in the blue cells. They stay in this file. Amber means "
-                 "too few repeats for a mean within 5%.")
-    one["A6"] = ("Within: the true standard time of the people filmed lies in this range with 95% "
-                 "confidence, if your rating is right. It is wider when slow repeats come in runs, "
-                 "which \"Like the one before\" shows, from 0 to 0.9."
-                 + (f" Not tested: {_safe(errors['why'])}." if errors["why"] else ""))
-    _head(one, 7, COLUMNS, [7, 26, 10, 10, 10, 10, 11, 9, 11, 12, 11, 11, 11, 11, 9, 9, 13])
+    one["A5"] = " ".join(w([rated(practice), say(
+        "Try others in the blue cells. They stay in this file. Amber means too few repeats for a "
+        "mean within 5%.")]))
+    one["A6"] = " ".join(w([say(
+        "Within: the true standard time of the people filmed lies in this range with 95% "
+        "confidence, if your rating is right. It is wider when slow repeats come in runs, which "
+        "\"Like the one before\" shows, from 0 to {most:.1f}.", most=.9),
+        *([say("Not tested: {why}.", why=errors["why"])] if errors["why"] else [])]))
+    _head(one, 7, w(COLUMNS), [7, 26, 10, 10, 10, 10, 11, 9, 11, 12, 11, 11, 11, 11, 9, 9, 13])
     for n, s in enumerate(sheet.steps, 8):
         c, rule = letter(3 + s.id), practice.rule(s.id)
         cells = f"'Every repeat'!${c}$2:${c}${max(last, 2)}"
@@ -187,9 +211,9 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
                 rule.rating, rule.allowance,
                 f'=IF(C{n}>0,D{n}*O{n}*H{n}*(1+I{n}),"")', share,
                 f"=AVERAGE({off})" if tested else "",
-                _within(n, cells, off, tested, share, seen), _like_before(c, last, seen),
+                w(_within(n, cells, off, tested, share, seen)), _like_before(c, last, seen),
                 1 / rule.every if rule.every else f"=C{n}/{seen}" if seen else 1,
-                rule.by, rule.value], 1):
+                w(BY[rule.by]), w(VALUES.get(rule.value, ""))], 1):
             one.cell(n, k, value)
         for k, form in {4: "0.00", 5: "0.00", 6: "0.0", 8: "0.00", 9: "0%", 10: "0.00",
                         11: "0%", 12: "+0.00;-0.00", 13: "0.00", 14: "0.00", 15: "0.00"}.items():
@@ -197,27 +221,27 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
         for k in (8, 9, 15):
             one.cell(n, k).fill = INPUT
     end = 7 + len(sheet.steps)
-    one.cell(end + 1, 2, "Whole repeat").font = BOLD
+    one.cell(end + 1, 2, w(say("Whole repeat"))).font = BOLD
     for k, value in {4: f"=SUMPRODUCT(D8:D{end},O8:O{end})", 10: f"=SUM(J8:J{end})"}.items():
         cell = one.cell(end + 1, k, value if normal else "")
         cell.font, cell.number_format = BOLD, "0.00"
-    cell = one.cell(end + 1, 13, _within_total(sheet, [r for _, r in normal], errors, practice,
-                                               len(offs), last, end))
+    cell = one.cell(end + 1, 13, w(_within_total(sheet, [r for _, r in normal], errors, practice,
+                                                 len(offs), last, end)))
     cell.font, cell.number_format = BOLD, "0.00"
     if not _stated(sheet, practice):
         one.cell(end + 1, 14, _like_before(letter(4 + len(sheet.steps)), last)
                  ).number_format = "0.00"
-    row = _planning(one, end + 1, practice, bool(normal))
+    row = _planning(one, end + 1, practice, bool(normal), language)
     one.conditional_formatting.add(f"A8:N{end}", FormulaRule(
         formula=["AND(ISNUMBER($G8),$C8<$G8)"], fill=AMBER))
     if left_out:
-        one.cell(row + 1, 1, f"{len(left_out)} odd or unfinished repeats are not in the means. "
-                             "They are at the bottom of the second sheet.")
+        one.cell(row + 1, 1, w(say("{n} odd or unfinished repeats are not in the means. They are "
+                                   "at the bottom of the second sheet.", n=len(left_out))))
     one.freeze_panes = "A8"
 
     # ---- sheet 4: how the numbers came about ----
-    facts = method_facts(sheet, method, approved_by)
-    _head(three, 1, ["What", "Value"], [36, 80])
+    facts = w(method_facts(sheet, method, approved_by))
+    _head(three, 1, w([say("What"), say("Value")]), [36, 80])
     for n, (a, b) in enumerate(facts, 2):
         three.cell(n, 1, a)
         three.cell(n, 2, _safe(b)).alignment = Alignment(wrap_text=True)
@@ -225,6 +249,7 @@ def workbook(sheet: JobSheet, rows, method: dict, approved_by: str | None) -> Wo
         ws.page_setup.orientation = "landscape"
         ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    _rename(book, language)
     return book
 
 
@@ -236,21 +261,21 @@ def _weighed(sheet, row, before, share=None) -> str:
     return "=" + "+".join(f"{letter(before + s.id)}{row}*{weight(7 + s.id)}" for s in sheet.steps)
 
 
-def _planning(ws, total, practice, some) -> int:
+def _planning(ws, total, practice, some, language) -> int:
     """Under the times: what a planner needs from them. Returns the last row that is used."""
     whole, pieces, row = f"$J${total}", f"$J${total + 1}", total
     lines: list[tuple[str, Any, str]] = [
-        ("Pieces per repeat", practice.pieces, "0"),
-        ("Standard minutes per piece", f"={whole}/60/{pieces}" if some else "", "0.000"),
-        ("Pieces per hour", f"=3600*{pieces}/{whole}" if some else "", "0.0")]
+        (say("Pieces per repeat"), practice.pieces, "0"),
+        (say("Standard minutes per piece"), f"={whole}/60/{pieces}" if some else "", "0.000"),
+        (say("Pieces per hour"), f"=3600*{pieces}/{whole}" if some else "", "0.0")]
     if some and any(r.value for r in practice.steps.values()):
-        lines += [(text, f'=SUMIF($Q$8:$Q${total - 1},"{value}",$J$8:$J${total - 1})/{whole}', "0%")
-                  for value, text in VALUES.items()]
+        lines += [(text, f'=SUMIF($Q$8:$Q${total - 1},"{tell(text, language)}",'
+                         f'$J$8:$J${total - 1})/{whole}', "0%") for text in VALUES.values()]
     for row, (name, value, form) in enumerate(lines, total + 1):
-        ws.cell(row, 2, name)
+        ws.cell(row, 2, tell(name, language))
         cell = ws.cell(row, 10, value)
         cell.number_format = form
-        if name == "Pieces per repeat":
+        if row == total + 1:
             cell.fill = INPUT
     return row
 
@@ -306,7 +331,7 @@ def _within_total(sheet, normal, errors, practice, tested, last, end) -> str:
     if len(normal) < 2:
         return ""
     if whole_repeat(sheet, normal, errors, practice)["range"] is None:
-        return UNKNOWN if errors["why"] else "too few"
+        return UNKNOWN if errors["why"] else say("too few")
     if _stated(sheet, practice):
         return f"=SUM(M8:M{end})"
     c = letter(4 + len(sheet.steps))
@@ -324,38 +349,47 @@ def _step_fact(sheet, exam):
     if not off:
         return []
     k = max(off, key=lambda k: abs(off[k]))
-    return [("Step time that was most wrong in the exam", f"{sheet.names[k]}, {off[k]:+.0f}%")]
+    return [(say("Step time that was most wrong in the exam"),
+             say("{step}, {off:+.0f}%", step=sheet.names[k], off=float(off[k])))]
 
 
-RANGE = ("The spread between the repeats, more where slow ones come in runs, the constant error "
-         "of the program in the exam, and how well the exam knows that error. Not in it: other "
-         "people, another camera, another day, your rating, and the person who made the labels")
+ONE_PERSON = say("One person was filmed, so do not use as a target.")
+RANGE = say("The spread between the repeats, more where slow ones come in runs, the constant error "
+            "of the program in the exam, and how well the exam knows that error. Not in it: other "
+            "people, another camera, another day, your rating, and the person who made the labels")
+
+
+def rated(practice) -> Said:
+    return say("Rating and allowance: {said}.", said=practice.said)
 
 
 def method_facts(sheet, method, approved_by):
     exam, noise = method.get("exam"), method.get("noise")
     practice = method.get("practice") or Practice()
     facts = [*[(FACTS[k], practice.facts[k]) for k in FACTS if k in practice.facts],
-             ("Rating and allowance", practice.said),
-             ("Step sheet", f"{sheet.job}, version {sheet.version}"),
-             ("A repeat starts", sheet.repeat_starts),
-             *[(f"Step {s.id} ends", s.ends) for s in sheet.steps],
-             ("Last model", method.get("run") or "none, all times were labelled by hand"),
-             ("Video features", method.get("encoder") or "none"),
-             ("Two labellings by hand differ by", f"{noise:.2f} s (median)" if noise is not None
-              else "not measured")]
+             (say("Rating and allowance"), practice.said),
+             (say("Step sheet"), say("{job}, version {version}", job=sheet.job,
+                                     version=sheet.version)),
+             (say("A repeat starts"), sheet.repeat_starts),
+             *[(say("Step {id} ends", id=s.id), s.ends) for s in sheet.steps],
+             (say("Last model"), method.get("run") or say("none, all times were labelled by hand")),
+             (say("Video features"), method.get("encoder") or say("none")),
+             (say("Two labellings by hand differ by"),
+              say("{x:.2f} s (median)", x=float(noise)) if noise is not None
+              else say("not measured"))]
     if exam:
         worst = max(exam["bias"].values(), key=abs, default=0)
-        facts += [("Exam", f"{exam['found']} of {exam['of']} unseen repeats found, "
-                           f"{exam['false']} false"),
-                  ("Edge error in the exam", f"{exam['edge_median']:.2f} s (median)"),
-                  ("Largest constant error of an edge", f"{worst:+.2f} s"),
+        facts += [(say("Exam"), say("{found} of {all} unseen repeats found, {false} false",
+                                    found=exam["found"], all=exam["of"], false=exam["false"])),
+                  (say("Edge error in the exam"),
+                   say("{x:.2f} s (median)", x=float(exam["edge_median"]))),
+                  (say("Largest constant error of an edge"), say("{x:+.2f} s", x=float(worst))),
                   *_step_fact(sheet, exam)]
     else:
-        facts.append(("Exam", "none yet, so the error of the model is unknown"))
+        facts.append((say("Exam"), say("none yet, so the error of the model is unknown")))
     why = (method.get("errors") or NO_ERRORS)["why"]
-    facts += [("What the range covers", RANGE)]
+    facts += [(say("What the range covers"), RANGE)]
     if why:
-        facts.append(("Why the range is missing", why))
-    facts.append(("Approved by", approved_by if approved_by else "nobody yet"))
+        facts.append((say("Why the range is missing"), why))
+    facts.append((say("Approved by"), approved_by if approved_by else say("nobody yet")))
     return facts

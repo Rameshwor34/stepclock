@@ -24,11 +24,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from ..words import SPOKEN, about, known, languages, say, tell, texts
 from .guard import HEADERS, detail, from_elsewhere
 
 STATIC = Path(__file__).parent / "static"
 OPEN = {"/": "phone.html", "/phone.mjs": "phone.mjs", "/sender.mjs": "sender.mjs",
-        "/style.css": "style.css"}
+        "/words.mjs": "words.mjs", "/style.css": "style.css"}
 PART = 8 * 1024 * 1024          # the most that one request may carry
 IDLE = 30 * 60                  # seconds without a visit, then it turns itself off
 PORT = 8322
@@ -46,7 +47,8 @@ def own_address() -> str:
             s.connect(("192.0.2.1", 9))             # an address that nobody has
             return s.getsockname()[0]
         except OSError:
-            raise ValueError("this laptop is in no network. Connect it to Wi-Fi first") from None
+            raise ValueError(say("this laptop is in no network. Connect it to Wi-Fi first")
+                             ) from None
 
 
 def certificate(host: str) -> tuple[bytes, bytes]:
@@ -100,7 +102,7 @@ class Phone:
 
     def transfer(self, id_: str) -> dict:
         if id_ not in self.transfers:
-            raise KeyError("no such transfer. Choose the video again")
+            raise KeyError(say("no such transfer. Choose the video again"))
         return self.transfers[id_]
 
     def add(self, id_: str, at: int, data: bytes) -> tuple[bool, int]:
@@ -111,7 +113,7 @@ class Phone:
             if at != here:
                 return False, here
             if here + len(data) > t["size"]:
-                raise ValueError("this is more than the phone announced")
+                raise ValueError(say("this is more than the phone announced"))
             with t["copy"].open("ab") as f:
                 f.write(data)
             return True, here + len(data)
@@ -120,7 +122,7 @@ class Phone:
         with self.lock:
             t = self.transfer(id_)
             if not t["whole"] and t["copy"].stat().st_size != t["size"]:
-                raise ValueError("the video is not complete yet")
+                raise ValueError(say("the video is not complete yet"))
             first, t["whole"] = not t["whole"], True
             return t | {"first": first}
 
@@ -160,7 +162,7 @@ class Phone:
                 return s
             except OSError:
                 s.close()
-        raise ValueError("no port is free for the phone")
+        raise ValueError(say("no port is free for the phone"))
 
     def _watch(self, server):
         while self.server is server:
@@ -207,13 +209,17 @@ def phone_app(phone: Phone) -> FastAPI:
     @app.middleware("http")
     async def guard(request: Request, answer):
         given = request.headers.get("x-code", "")
-        if request.url.path not in OPEN and not secrets.compare_digest(
+        SPOKEN.set(known(request.cookies.get("language")))
+        free = request.url.path in OPEN or request.url.path.startswith("/words")
+        if not free and not secrets.compare_digest(
                 given.encode(), phone.code.encode()):
-            r = JSONResponse({"detail": "Scan the picture on the laptop again"}, 403)
+            r = Response(detail(say("Scan the picture on the laptop again")), 403,
+                         media_type="application/json")
         elif request.method not in ("GET", "HEAD") and from_elsewhere(request):
-            r = JSONResponse({"detail": "this came from another site"}, 403)
+            r = Response(detail(say("this came from another site, so nothing was done")), 403,
+                         media_type="application/json")
         else:
-            if request.url.path not in OPEN:
+            if not free:
                 phone.touch()
             r = await answer(request)
         r.headers.update(HEADERS | {"cache-control": "no-store"})
@@ -227,7 +233,7 @@ def phone_app(phone: Phone) -> FastAPI:
 
     @app.exception_handler(KeyError)
     async def missing(_, e):
-        return Response(detail(e.args[0]), 404, media_type="application/json")
+        return Response(detail(e), 404, media_type="application/json")
 
     def give(name: str):
         # Without arguments, because FastAPI would take any argument from the address.
@@ -235,6 +241,14 @@ def phone_app(phone: Phone) -> FastAPI:
 
     for address, name in OPEN.items():
         app.get(address)(give(name))
+
+    @app.get("/words")
+    def every_language():
+        return [about(la) for la in languages()]
+
+    @app.get("/words/{language}")
+    def one_language(language: str):
+        return about(known(language)) | {"texts": texts(known(language))}
 
     @app.post("/begin")
     def begin(b: Begin):
@@ -246,7 +260,7 @@ def phone_app(phone: Phone) -> FastAPI:
         async for piece in request.stream():
             data += piece
             if len(data) > PART:
-                raise ValueError("this part is too large")
+                raise ValueError(say("this part is too large"))
         right, here = phone.add(id_, at, bytes(data))
         return JSONResponse({"at": here}, 200 if right else 409)
 
@@ -259,6 +273,6 @@ def phone_app(phone: Phone) -> FastAPI:
 
     @app.get("/state/{id_}")
     def state(id_: str):
-        return phone.state(id_)
+        return tell(phone.state(id_), SPOKEN.get())
 
     return app

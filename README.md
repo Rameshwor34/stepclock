@@ -72,6 +72,7 @@ flowchart LR
 | `stepclock/metrics` | Errors in seconds, standard time, repeats needed, range over factories |
 | `stepclock/app` | Page for labelling and review, API, database, Excel sheet |
 | `stepclock/exam.py` | Three methods against fixed limits: pass, one more weekend, or stop |
+| `stepclock/languages` | One file for each language, with the texts that a native speaker has checked kept apart |
 | `configs/jobs` | The step sheets. Each says what you *see* when a step ends |
 
 The [website](https://rameshwor34.github.io/stepclock/) shows the same steps with a drawn video that you can time yourself. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/BUILD_LOG.md](docs/BUILD_LOG.md) explains every step in plain words.
@@ -119,6 +120,8 @@ stepclock sheet your_job --out data/runs/study.pdf
 In PowerShell, `*` is not expanded for programs, so use `stepclock scout (Get-ChildItem data\raw\*.mp4)`.
 
 In Review, **Rating and allowance** asks for what only an engineer can judge: the pace of each step, the allowance, which steps a machine paces, how often an optional step happens, how many pieces one repeat finishes, and what adds value. The sheets then give standard minutes for a piece and pieces per hour. Nobody can approve a sheet before that. **PDF sheet** is the printable summary. **Excel sheet** shows every repeat and lets you try other values, which stay in that file.
+
+**Languages.** The page, the Excel sheets, the PDF and all messages come in English, German, Spanish, Turkish and Bengali. Choose one at the top of the page, or add `--language de` to `stepclock sheet` and `stepclock line`. The four translations were made by a machine and **no native speaker has checked them yet**. The program says so itself. The command line and these documents are in English only.
 
 `stepclock line cut press:2 pack --takt 60 --out line.xlsx` puts several jobs side by side as the stations of one line. It names the slowest, says which stations fit the takt, and says so when the range of a time is too wide to tell.
 

@@ -24,10 +24,13 @@ from ..practice import parse as parse_practice
 from ..repeats import Repeat, to_path
 from ..steps.dtw import Warp
 from ..steps.model import StepModel
+from ..words import Listed, say, tell, why
 from .db import Store
 
 KINDS = (".mp4", ".mov", ".m4v", ".mkv", ".avi")
 DETECTOR = "weights/yunet.onnx"
+METHODS = {"matching": say("matching"), "step model": say("step model"),
+           "plain average": say("plain average"), "an unknown method": say("an unknown method")}
 
 
 def git_commit() -> str | None:
@@ -48,7 +51,7 @@ def _alone(f):
     @functools.wraps(f)
     def one(self, *args, **kwargs):
         if not self.long.acquire(blocking=False):
-            raise ValueError("learning or an exam is running already. Wait until it is done")
+            raise ValueError(say("learning or an exam is running already. Wait until it is done"))
         try:
             return f(self, *args, **kwargs)
         finally:
@@ -76,9 +79,9 @@ class Work:
     def raw_path(self, path) -> Path:
         full = (self.root / path).resolve()
         if not full.is_relative_to(self.root):
-            raise ValueError("the video must lie inside the data folder")
+            raise ValueError(say("the video must lie inside the data folder"))
         if not full.is_file():
-            raise ValueError(f"no file {path} in the data folder")
+            raise ValueError(say("no file {path} in the data folder", path=path))
         return full
 
     def proxy_file(self, video: int) -> Path:
@@ -116,7 +119,7 @@ class Work:
         try:
             self.make_features(video)
         except Exception as e:                  # shown on the page, next to the video
-            self.errors[video] = str(e) or type(e).__name__
+            self.errors[video] = why(e)
 
     def computer(self) -> list[tuple[str, bool, str]]:
         from ..features.bench import doctor
@@ -125,18 +128,19 @@ class Work:
                 if r[0] != "weights" or self.encoder != "tiny"]     # tiny has nothing to load
         try:
             blur.detector(DETECTOR)
-            rows.append(("face detector", True, "ready"))
+            rows.append((say("face detector"), True, say("ready")))
         except ValueError as e:
-            rows.append(("face detector", False, str(e)))
+            rows.append((say("face detector"), False, why(e)))
         from .again import old_copies
         old = len(old_copies(self))
-        return [*rows, ("blurred copies", not old, f"{old} came from an older version, which "
-                        "missed more faces. Do not share them" if old else "made by this version")]
+        return [*rows, (say("blurred copies"), not old,
+                        say("{n} came from an older version, which missed more faces. Do not "
+                            "share them", n=old) if old else say("made by this version"))]
 
     def order(self, what: str):
         """Mark a download as begun. Two at the same time would write into one file."""
         if self.getting[what]["state"] == "working":
-            raise ValueError("this download is running already")
+            raise ValueError(say("this download is running already"))
         self.getting[what] = {"state": "working", "done": 0, "total": 0, "tell": ""}
 
     def get(self, what: str):
@@ -155,7 +159,7 @@ class Work:
                 self.errors.clear()             # the videos that had to wait for the model
                 self.go_on()
         except Exception as e:                  # shown on the page
-            row.update(state="failed", tell=str(e) or type(e).__name__)
+            row.update(state="failed", tell=why(e))
 
     # ---- from anywhere on this computer into the data folder ----
     def expect(self, name: str, hide=True, size=0) -> str:
@@ -163,16 +167,16 @@ class Work:
         given = Path(PureWindowsPath(name).name)        # without any folder, in either spelling
         stem = re.sub(r"[^A-Za-z0-9._-]+", "_", given.stem).strip("._")
         if given.suffix.lower() not in KINDS or not stem:
-            raise ValueError(f"choose a video file: {', '.join(KINDS)}")
+            raise ValueError(say("choose a video file: {kinds}", kinds=", ".join(KINDS)))
         target = f"{stem}.blurred.mp4" if hide else stem + given.suffix.lower()
         if (self.raw / target).exists() or self.arriving.get(target, ("",))[0] == "blurring":
-            raise ValueError(f"{target} is in the data folder already")
+            raise ValueError(say("{target} is in the data folder already", target=target))
         if hide:
             blur.detector(DETECTOR)
         # The copy and its blurred version are there together for a while.
         if shutil.disk_usage(self.root).free < 2 * size + 1e9:
-            raise ValueError("there is not enough free space on this disk")
-        self.arriving[target] = ("blurring", "copying")
+            raise ValueError(say("there is not enough free space on this disk"))
+        self.arriving[target] = ("blurring", say("copying"))
         return target
 
     def bring_in(self, temporary: Path, target: str, hide=True):
@@ -182,13 +186,14 @@ class Work:
             if hide:
                 pictures, faces = blur.blur_video(temporary, blurred, DETECTOR)
                 os.replace(blurred, self.raw / target)
-                self.arriving[target] = ("ready", f"faces in {faces} of {pictures} pictures")
+                self.arriving[target] = ("ready", say("faces in {faces} of {pictures} pictures",
+                                                      faces=faces, pictures=pictures))
             else:
                 probe(temporary)
                 os.replace(temporary, self.raw / target)
-                self.arriving[target] = ("ready", "not blurred")
+                self.arriving[target] = ("ready", say("not blurred"))
         except Exception as e:                  # shown on the page, next to the file
-            self.arriving[target] = ("failed", str(e) or type(e).__name__)
+            self.arriving[target] = ("failed", why(e))
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -235,13 +240,13 @@ class Work:
         try:
             make_proxy(source, copy)
         except subprocess.CalledProcessError as e:
-            raise ValueError(f"ffmpeg could not make the viewing copy of {source.name}. Is there "
-                             "enough free space?") from e
+            raise ValueError(say("ffmpeg could not make the viewing copy of {name}. Is there "
+                                 "enough free space?", name=source.name)) from e
         there, all_ = len(frame_times(copy)), len(frame_times(source))
         # Where pictures are missing, the last good one would stand still, and that gets timed.
         if there < .99 * all_:
-            raise ValueError(f"{all_ - there} of {all_} pictures of {source.name} are damaged. "
-                             "Copy the video again")
+            raise ValueError(say("{n} of {all} pictures of {name} are damaged. Copy the "
+                                 "video again", n=all_ - there, all=all_, name=source.name))
 
     def make_features(self, video: int, tell=lambda text: None) -> Path:
         out = self.feature_file(video)
@@ -261,8 +266,8 @@ class Work:
     def x(self, video: int) -> np.ndarray:
         f = self.feature_file(video)
         if not f.exists():
-            raise ValueError(f"video {video} has no {self.encoder} features yet. "
-                             "Run `stepclock features` first")
+            raise ValueError(say("video {video} has no {encoder} features yet. Run `stepclock "
+                                 "features` first", video=video, encoder=self.encoder))
         return np.load(f).astype(np.float32)
 
     # ---- learning, guessing, the exam ----
@@ -299,7 +304,7 @@ class Work:
         method = method or (self._exam_of(job) or {}).get("method", usual)
         learn, tune = self._labelled(job, "learn", "work"), self._labelled(job, "tune")
         if not learn:
-            raise ValueError("label some repeats first, with the split 'learn'")
+            raise ValueError(say("label some repeats first, with the split 'learn'"))
         file = None
         if method == "matching":
             model = Warp.train([(self.x(v), rs) for v, rs in learn.items()])
@@ -346,21 +351,25 @@ class Work:
         return ready(self, job)
 
     @_alone
-    def exam(self, job: str, rounds=300, allow_seen=False, anyway=False) -> str:
-        """The one-time exam. anyway: open it although something of the plan is missing."""
+    def exam(self, job: str, rounds=300, allow_seen=False, anyway=False, language="en") -> str:
+        """The one-time exam. anyway: open it although something of the plan is missing.
+
+        The file that stays is always in English, so that anybody can read the record."""
         sheet = self.store.job(job)
         late = self.store.exam_seen_by_a_model(job)
         if late and not allow_seen:
-            raise ValueError(f"{len(late)} exam repeats were labelled or moved after a model ran. "
-                             "Such labels are not blind. Label new ones, or allow it and say so")
+            raise ValueError(say("{n} exam repeats were labelled or moved after a model ran. Such "
+                                 "labels are not blind. Label new ones, or allow it and say so",
+                                 n=len(late)))
         parts = {s: self._labelled(job, s) for s in ("learn", "tune", "exam")}
         if not parts["exam"]:
-            raise ValueError("there are no exam repeats yet")
-        lacking = [f"{r['name']}: {r['tell']}" for r in self.ready(job)["rows"]
+            raise ValueError(say("there are no exam repeats yet"))
+        lacking = [say("{name}: {tell}", name=r["name"], tell=r["tell"])
+                   for r in self.ready(job)["rows"]
                    if not r["ok"] and not (allow_seen and "a model timed" in r["name"])]
         if lacking and not anyway:
-            raise ValueError("the exam stays closed, because it opens only once. "
-                             + ". ".join(lacking))
+            raise ValueError(say("the exam stays closed, because it opens only once. {missing}",
+                                 missing=Listed(lacking, ". ")))
         videos = [{"x": self.x(v)} | {s: p.get(v, []) for s, p in parts.items()}
                   for v in sorted(set().union(*parts.values()))]
         read = [i for i, _ in self.store.repeats(None, job, split="exam", approved=1)]
@@ -368,22 +377,30 @@ class Work:
         opened: list[int] = []
         result = exams.run(videos, sheet, rounds, self.dev,
                            before_exam=lambda: opened.append(self.store.open_exam(job, read)))
-        text = exams.report(result, sheet, self.store.noise_floor(job))
-        text += f"\nFeatures: {self.encoder}. Code: {git_commit() or f'version {__version__}'}.\n"
+        notes = [say("Features: {encoder}. Code: {code}.", encoder=self.encoder,
+                     code=git_commit() or __version__)]
         if self.encoder == "tiny":
-            text += "`tiny` is a stand-in without learning. This tests the program, not the idea.\n"
+            notes.append(say("`tiny` is a stand-in without learning. This tests the program, not "
+                             "the idea."))
         if lacking:
-            text += f"**Opened although this was missing:** {'. '.join(lacking)}.\n"
+            notes.append(say("**Opened although this was missing:** {missing}.",
+                             missing=Listed(lacking, ". ")))
         if late:
-            text += f"**{len(late)} exam labels were made or moved after a model had run.**\n"
+            notes.append(say("**{n} exam labels were made or moved after a model had run.**",
+                             n=len(late)))
         if again:
-            text += "An earlier try stopped before it had a result. Nobody saw anything of it.\n"
+            notes.append(say("An earlier try stopped before it had a result. Nobody saw anything "
+                             "of it."))
+
+        def text(language):
+            return "\n".join([exams.report(result, sheet, self.store.noise_floor(job), language),
+                              *tell(notes, language), ""])
         s = result["exam"][result["chosen"]]
         self.store.finish_exam(opened[0], {
             "method": result["chosen"], "verdict": result["verdict"], "encoder": self.encoder,
             **{k: v for k, v in s.items() if k != "edges"}})
-        (self.runs / f"{job}.exam{opened[0]:04d}.md").write_text(text, encoding="utf-8")
-        return text
+        (self.runs / f"{job}.exam{opened[0]:04d}.md").write_text(text("en"), encoding="utf-8")
+        return text(language)
 
     # ---- the sheet for the engineer ----
     def practice(self, job: str) -> Practice:
@@ -402,8 +419,8 @@ class Work:
     def approve(self, job: str, who: str):
         """A standard time without a rating is only an average, so nobody can approve one."""
         if not self.store.practices(job):
-            raise ValueError("enter the rating and the allowance first. They are part of what you "
-                             "approve")
+            raise ValueError(say("enter the rating and the allowance first. They are part of what "
+                                 "you approve"))
         self.store.approve_job(job, who)
 
     def _report(self, job: str):
@@ -413,7 +430,10 @@ class Work:
         model = next((r for r in reversed(self.store.runs(job)) if r["kind"] == "model"), None)
         return (self.store.job(job), rows, {
             "exam": exam, "noise": self.store.noise_floor(job),
-            "run": model and f"run {model['id']}, {model['scores']['method']}, code {model['git']}",
+            "run": model and say("run {id}, {method}, code {code}", id=model["id"],
+                                 method=METHODS.get(model["scores"]["method"],
+                                                    model["scores"]["method"]),
+                                 code=model["git"]),
             "encoder": self.encoder, "practice": self.practice(job),
             "errors": self.errors_of(job, [i for i, r, _ in rows if r.kind == "normal"], exam),
         }, self.store.approved_by(job))
@@ -436,18 +456,22 @@ class Work:
                 used |= {(s.get("method", "an unknown method"), s.get("encoder", "unknown"))
                          for s in (runs.get(e["run"], {}) for e in by_program)}
         share = {k: placed[k] / n for k, n in counted.items()}
-        offs, why = None, None
+        offs, reason = None, None
         if used and not exam:
-            why = "no exam of this step sheet yet"
+            reason = say("no exam of this step sheet yet")
         elif exam and used - {(exam["method"], exam["encoder"])}:
-            others = " and ".join(f"{m} with {e}" for m, e in sorted(used))
-            why = (f"the exam tested {exam['method']} with {exam['encoder']}, "
-                   f"the times come from {others}")
+            def named(method, encoder):
+                return say("{method} with {encoder}", method=METHODS.get(method, method),
+                           encoder=encoder)
+            reason = say("the exam tested {this}, the times come from {others}",
+                         this=named(exam["method"], exam["encoder"]),
+                         others=Listed([named(*u) for u in sorted(used)], say(" and ")))
         elif exam and exam.get("step_offs"):
             offs = [{int(k): v for k, v in o.items()} for o in exam["step_offs"]]
         elif used:
-            why = "the exam comes from an older version of Stepclock, or it found no whole repeat"
-        return {"offs": offs, "share": share, "why": why}
+            reason = say("the exam comes from an older version of Stepclock, or it found no whole "
+                         "repeat")
+        return {"offs": offs, "share": share, "why": reason}
 
     def summary(self, job: str):
         from .export import step_statistics, whole_repeat
@@ -460,10 +484,12 @@ class Work:
                 "total": whole_repeat(sheet, normal, errors, practice),
                 "steps": step_statistics(sheet, normal, errors, practice)}
 
-    def workbook(self, job: str):
+    def workbook(self, job: str, language="en"):
         from .export import workbook
-        return workbook(*self._report(job))
+        sheet, rows, method, who = self._report(job)
+        return workbook(sheet, rows, method, who, language)
 
-    def pdf(self, job: str) -> bytes:
+    def pdf(self, job: str, language="en") -> bytes:
         from .pdf import report
-        return report(*self._report(job))
+        sheet, rows, method, who = self._report(job)
+        return report(sheet, rows, method, who, language)

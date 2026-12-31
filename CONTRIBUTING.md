@@ -22,6 +22,15 @@ Code from others is not accepted at the moment. The project is under the [PolyFo
 3. Nobody changes a test limit, a factory split or an exam result to make a number look better. The limits of the exam are in `stepclock/exam.py` and in the [roadmap](docs/ROADMAP.md).
 4. Every step gets a short entry in the [build log](docs/BUILD_LOG.md), and every visible change a line in the [changelog](CHANGELOG.md).
 
+## Languages
+
+A machine wrote the translations. If one is your first language and you know the words of a factory, please open an issue with the sentence that sounds wrong and a better one.
+
+- `python scripts/words.py` lists what is missing in each language. A new text on the page or in a message fails a test until it is in the files. `--write` puts it there, empty.
+- After a native speaker has read the texts: `python scripts/words.py --check de "Name"`. Only then does the note in the program go away. Put in the name only if that person agrees, because it is public.
+- For a new language, copy a file in `stepclock/languages` and translate it. The tests check the gaps for numbers, the names of the Excel sheets and the letters of the PDF.
+- Use the words of work study, not of a dictionary. German for standard time is Vorgabezeit, and for rating Leistungsgrad.
+
 ## Versions
 
 `stepclock/__init__.py` holds the version. The second number goes up when something new comes in or when a result would come out differently. The third goes up for repairs. A released version has a tag such as `v0.2.0`.

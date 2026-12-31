@@ -9,6 +9,7 @@ import numpy as np
 
 from .. import HZ
 from ..repeats import Repeat, row
+from ..words import say
 
 
 def _far(a, b):
@@ -157,7 +158,7 @@ class Warp:
         cut = [(x[row(r.start):row(r.end)] - mean, r)
                for x, rs in runs for r in rs if r.kind == "normal"]
         if not cut:
-            raise ValueError("matching needs at least one labelled repeat")
+            raise ValueError(say("matching needs at least one labelled repeat"))
         distances = _distances(cut)
         clean, base = average(cut, turns=3 if blend else 0, distances=distances)
         r = cut[base][1]

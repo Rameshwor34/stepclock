@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from ..words import of_computer, say, tell
 from . import window
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>Stepclock</title><style>
@@ -37,7 +38,8 @@ def running(port: int) -> str | None:
 
 
 def taken(port: int) -> RuntimeError:
-    return RuntimeError(f"another program uses port {port}. Try --port {port + 1}")
+    return RuntimeError(say("another program uses port {port}. Try --port {other}", port=port,
+                            other=port + 1))
 
 
 def _free(port: int) -> bool:
@@ -49,7 +51,7 @@ def _free(port: int) -> bool:
 def in_window(make_work, port: int, folder):
     """make_work() opens the study. It may be slow. folder: where the study lies."""
     if not window.possible():
-        raise RuntimeError("this computer cannot show the window. Use --open for the browser")
+        raise RuntimeError(say("this computer cannot show the window. Use --open for the browser"))
     folder = Path(folder).resolve()
     if running(port):                   # a second window on the same program. It goes on after it
         window.show(address(port), folder)
@@ -57,20 +59,22 @@ def in_window(make_work, port: int, folder):
     if not _free(port):
         raise taken(port)
     closed, server, failed = threading.Event(), [], []
-    work = None
+    work, language = None, of_computer()
+    first = PAGE.replace("Starting", tell(say("Starting"), language))
 
     def load(w):
         nonlocal work
 
-        def tell(text):
+        def show(text):
             with suppress(Exception):   # the window may be gone already
-                w.run_js(f"document.getElementById('now').textContent = {json.dumps(text)};")
+                w.run_js("document.getElementById('now').textContent = "
+                         f"{json.dumps(tell(text, language))};")
         try:
-            tell("Loading the program. The first time takes longest.")
+            show(say("Loading the program. The first time takes longest."))
             from . import launch
-            tell("Opening your study.")
+            show(say("Opening your study."))
             work = make_work()
-            tell("Starting the page.")
+            show(say("Starting the page."))
             if closed.is_set():
                 return
             server.append(launch.start(work, port, show=False, own_window=True))
@@ -79,7 +83,7 @@ def in_window(make_work, port: int, folder):
             failed.append(e)
             w.destroy()
     try:
-        window.show(None, folder, lambda: bool(work and work.at_work()), load, closed.set, PAGE)
+        window.show(None, folder, lambda: bool(work and work.at_work()), load, closed.set, first)
     finally:
         for stop in server:
             stop()

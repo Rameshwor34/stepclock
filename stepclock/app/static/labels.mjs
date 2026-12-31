@@ -1,4 +1,5 @@
 // The rules of labelling, without anything on the screen, so they can be tested alone.
+import { num, t } from "./words.mjs";
 
 export class Labeller {
   constructor(steps) {
@@ -20,32 +21,32 @@ export class Labeller {
     return Math.max(0, ...Object.keys(this.ends).map(Number));
   }
 
-  begin(t) {
-    this.start = t;
+  begin(at) {
+    this.start = at;
     this.ends = {};
   }
 
   // "This step ends now." Returns the whole repeat when it was the last step, otherwise null.
-  mark(id, t) {
-    if (this.start === null) throw new Error("Press S where the repeat starts");
-    if (id <= this.lastStep) throw new Error(`Step ${id} is marked already. Backspace takes it back`);
-    if (t <= this.last) throw new Error("This must be later than the edge before it");
+  mark(id, at) {
+    if (this.start === null) throw new Error(t("Press S where the repeat starts"));
+    if (id <= this.lastStep) throw new Error(t("Step {id} is marked already. Backspace takes it back", { id }));
+    if (at <= this.last) throw new Error(t("This must be later than the edge before it"));
     const missing = this.steps.find((s) => s.id < id && !(s.id in this.ends) && !s.may_skip);
-    if (missing) throw new Error(`Step ${missing.id} has no end yet`);
-    this.ends[id] = t;
+    if (missing) throw new Error(t("Step {id} has no end yet", { id: missing.id }));
+    this.ends[id] = at;
     if (id !== this.steps.at(-1).id) return null;
     const done = { start: this.start, ends: this.ends, kind: "normal" };
-    this.begin(t);
+    this.begin(at);
     return done;
   }
 
   // Something unusual happened: the repeat ends here, whatever steps are missing.
-  closeOdd(t, reason) {
-    if (this.start === null) throw new Error("Press S where the repeat starts");
-    if (t <= this.last) throw new Error("This must be later than the edge before it");
+  closeOdd(at, reason) {
+    if (this.start === null) throw new Error(t("Press S where the repeat starts"));
+    if (at <= this.last) throw new Error(t("This must be later than the edge before it"));
     const id = Math.min(this.lastStep + 1, this.steps.at(-1).id);
-    const done = { start: this.start, ends: { ...this.ends, [id]: t }, kind: "odd", reason };
-    this.begin(t);
+    const done = { start: this.start, ends: { ...this.ends, [id]: at }, kind: "odd", reason };
+    this.begin(at);
     return done;
   }
 
@@ -71,4 +72,4 @@ export function nearest(edges, t) {
 }
 
 export const clock = (t) =>
-  `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
+  `${Math.floor(t / 60)}:${num(t % 60, 2).padStart(5, "0")}`;

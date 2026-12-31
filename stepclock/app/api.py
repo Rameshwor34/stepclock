@@ -7,8 +7,8 @@ from pathlib import Path
 from threading import Thread
 from typing import Annotated, Literal
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -18,6 +18,7 @@ from ..ingest.cut import clip
 from ..repeats import Repeat
 from ..sheet import parse
 from ..two_people import look_again
+from ..words import SPOKEN, about, known, languages, say, tell, texts
 from .guard import HEADERS, detail, from_elsewhere
 from .phone import Phone, qr
 from .work import Work
@@ -26,6 +27,12 @@ STATIC = Path(__file__).parent / "static"
 # Some Windows machines say that .js is plain text, and then the browser refuses to run it.
 mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/javascript", ".js")
+
+
+class Told(JSONResponse):
+    """An answer in the language of the page that asked. The cookie of the page names it."""
+    def render(self, content) -> bytes:
+        return super().render(tell(content, SPOKEN.get()))
 
 
 class NewVideo(BaseModel):
@@ -83,14 +90,16 @@ def make_app(work: Work) -> FastAPI:
         yield
 
     # Without the usual help pages: they load their code from the internet.
-    app = FastAPI(title="Stepclock", docs_url=None, redoc_url=None, lifespan=goes_on)
+    app = FastAPI(title="Stepclock", docs_url=None, redoc_url=None, lifespan=goes_on,
+                  default_response_class=Told)
 
     @app.middleware("http")
     async def guard(request, answer):
         """Some orders need no body, such as opening the exam. A browser lets any web page send
         those to this computer, so the server has to refuse them itself."""
+        SPOKEN.set(known(request.cookies.get("language")))
         if request.method not in ("GET", "HEAD") and from_elsewhere(request):
-            r = Response(detail("this came from another site, so nothing was done"), 403,
+            r = Response(detail(say("this came from another site, so nothing was done")), 403,
                          media_type="application/json")
         else:
             r = await answer(request)
@@ -108,16 +117,27 @@ def make_app(work: Work) -> FastAPI:
 
     @app.exception_handler(KeyError)
     async def missing(_, e):
-        return Response(detail(e.args[0]), 404, media_type="application/json")
+        return Response(detail(e), 404, media_type="application/json")
 
     @app.get("/about")
-    def about():
+    def about_program():
         return {"program": "Stepclock", "version": __version__}
+
+    @app.get("/words")
+    def every_language():
+        return [about(la) for la in languages()]
+
+    @app.get("/words/{language}")
+    def one_language(language: str):
+        if language not in languages():
+            raise KeyError(say("no language {language}", language=language))
+        return about(language) | {"texts": texts(language)}
 
     @app.get("/computer")
     def computer():
         """What is missing on this computer, for the page of someone who just installed it."""
-        return [{"name": name, "ok": bool(ok), "tell": tell} for name, ok, tell in work.computer()]
+        return [{"id": str(name), "name": name, "ok": bool(ok), "tell": text}
+                for name, ok, text in work.computer()]
 
     @app.post("/computer/{what}")
     def get_it(what: Literal["weights", "detector", "copies"], later: BackgroundTasks):
@@ -148,7 +168,7 @@ def make_app(work: Work) -> FastAPI:
     def phone_picture():
         info = phone.info()
         if not info["on"]:
-            raise KeyError("the phone is not allowed at the moment")
+            raise KeyError(say("the phone is not allowed at the moment"))
         return Response(qr(info["address"]), media_type="image/svg+xml",
                         headers={"cache-control": "no-store"})
 
@@ -176,7 +196,7 @@ def make_app(work: Work) -> FastAPI:
     def look(name: str):
         """To check the blurred copy for missed faces before it is added."""
         if name not in {f["name"] for f in work.waiting() if f["state"] == "ready"}:
-            raise KeyError(f"no file {name}")
+            raise KeyError(say("no file {name}", name=name))
         return FileResponse(work.raw / name, media_type="video/mp4")
 
     @app.post("/videos")
@@ -207,7 +227,7 @@ def make_app(work: Work) -> FastAPI:
     def save_job(job: str, body: dict):
         sheet = parse(body)
         if sheet.job != job:
-            raise HTTPException(400, "the name in the address and in the sheet differ")
+            raise ValueError(say("the name in the address and in the sheet differ"))
         store.save_job(sheet)
         return sheet.as_dict()
 
@@ -281,7 +301,7 @@ def make_app(work: Work) -> FastAPI:
         e = store.edge(edge)
         r = store.repeat_row(e["repeat"])
         if r["job"] != job:
-            raise KeyError(f"no edge {edge} in {job}")
+            raise KeyError(say("no edge {edge} in {job}", edge=edge, job=job))
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "clip.mp4"
             clip(work.proxy_file(r["video"]), out, e["seconds"])
@@ -294,7 +314,7 @@ def make_app(work: Work) -> FastAPI:
     @app.post("/jobs/{job}/exam")
     def exam(job: str):
         """Opens once, and only when the ready list is complete."""
-        return {"report": work.exam(job)}
+        return {"report": work.exam(job, language=SPOKEN.get())}
 
     @app.get("/jobs/{job}/summary")
     def summary(job: str):
@@ -303,14 +323,14 @@ def make_app(work: Work) -> FastAPI:
     @app.get("/jobs/{job}/sheet.xlsx")
     def sheet(job: str):
         f = io.BytesIO()
-        work.workbook(job).save(f)
+        work.workbook(job, SPOKEN.get()).save(f)
         return Response(f.getvalue(), media_type="application/vnd.openxmlformats-officedocument."
                         "spreadsheetml.sheet",
                         headers={"content-disposition": f'attachment; filename="{job}.xlsx"'})
 
     @app.get("/jobs/{job}/sheet.pdf")
     def pdf(job: str):
-        return Response(work.pdf(job), media_type="application/pdf",
+        return Response(work.pdf(job, SPOKEN.get()), media_type="application/pdf",
                         headers={"content-disposition": f'attachment; filename="{job}.pdf"',
                                  "cache-control": "no-store"})
 

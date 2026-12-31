@@ -11,13 +11,14 @@ import torch
 
 from ..ingest import download
 from ..ingest.probe import fingerprint
+from ..words import say
 
 FOLDER = "weights"
 # vitl: the checksum that another open project lists, because Meta publishes none.
 # vitl2: the one that Hugging Face shows for the file.
 KNOWN = {"vitl": "7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6",
          "vitl2": "25466aef85727d16546c6cf8c99f12fcfad9cbca8225d45f23685e2e025b786b"}
-FROM = {"vitl": "5.2 GB from Meta", "vitl2": "1.3 GB from Meta on Hugging Face"}
+FROM = {"vitl": say("5.2 GB from Meta"), "vitl2": say("1.3 GB from Meta on Hugging Face")}
 
 
 def address(name: str) -> str:
@@ -50,7 +51,8 @@ def read(path, name: str) -> dict:
         return {k.replace("module.", "").replace("backbone.", ""): v
                 for k, v in saved["ema_encoder"].items()}
     if saved["stepclock"] != name:
-        raise ValueError(f"{path} holds the weights of {saved['stepclock']} and not of {name}")
+        raise ValueError(say("{path} holds the weights of {other} and not of {name}",
+                             path=path, other=saved["stepclock"], name=name))
     return saved["encoder"]
 
 
@@ -77,7 +79,8 @@ def slim(path, name: str) -> Path:
     """Write the small file next to the full one, which stays as it is."""
     source = fingerprint(path)
     if source != KNOWN.get(name, source):
-        raise ValueError(f"the checksum of {path} differs from the known one: download it again")
+        raise ValueError(say("the checksum of {path} differs from the known one: download it again",
+                             path=path))
     keep = {k: v.half().clone() if v.is_floating_point() else v.clone()
             for k, v in read(path, name).items()}
     out = small_name(path)

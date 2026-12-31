@@ -13,7 +13,7 @@ stepclock/              the repository
               opening.py  launch.py  window.py  desktop.py  static/
     a study   sheet.py  practice.py  line.py  repeats.py  labels.py  footage.py  ready.py  exam.py  pilot.py  cameras.py  scout.py
     factories factories.py  two_people.py  selection.py  paper.py  paper_figures.py
-    the rest  cli.py  demo.py  synthetic.py  licences.py  parts.py
+    the rest  cli.py  demo.py  synthetic.py  licences.py  parts.py  words.py  languages/  fonts/
   packaging/windows/    the installer
   configs/jobs/         the step sheets
   splits/               who is in the exam, from phase 4 on
@@ -57,6 +57,12 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **The paper is built, not written.** `stepclock paper` makes every table and figure from two saved files. It computes the numbers again and stops if they differ from what the study wrote down. The same files give the same bytes. Results that do not say where they come from count as made-up, and then every file says so in its name and its text.
 
+**English is the key.** `say()` in `words.py` marks a text and keeps its numbers apart. The text is translated at the last moment, when a page, a sheet or a PDF goes out, so the database and the saved exam stay English and one study can be read in several languages. A test puts a made-up language in front of everything, where each letter is a dot. A letter that is left over is a text somebody forgot.
+
+**A translation says who checked it.** Each file in `languages/` keeps two lists, `machine` and `checked`. As long as one text is still in `machine`, the page, the sheets and the PDF say that no native speaker has checked it.
+
+**Fonts for the PDF.** The fonts of a PDF know Latin letters only. Noto Sans for Bengali and Devanagari comes along, because letters of these scripts change their shape and place next to each other. The PDF says so when it has no shape for a letter.
+
 **SQLite and plain JavaScript.** One user on one laptop needs no database server and no build step.
 
 **`tiny`, a stand-in.** Colours and motion on an 8 by 8 grid. It makes the tests fast and lets the program run without the 5 GB download. Its name is in every feature file and in every exam report, so its results cannot be mistaken for those of the real model.
@@ -84,6 +90,8 @@ It binds to 127.0.0.1, refuses requests under any other name, and refuses change
 | `GET /computer` | What this computer has and what is missing |
 | `POST /computer/{what}` | Gets the weights or the face detector, or blurs old copies again |
 | `GET /computer/{what}` | How far that is |
+| `GET /words` | The languages, and whether a native speaker has checked them |
+| `GET /words/{language}` | All texts of one language |
 | `GET /files` | Videos that are here and not in the study yet |
 | `POST /files` | Copies a video in and blurs faces |
 | `GET /files/{name}` | Plays such a copy, to look for missed faces |

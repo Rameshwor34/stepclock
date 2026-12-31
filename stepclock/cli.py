@@ -225,9 +225,9 @@ def retire_exam(a):
 def sheet(a):
     out = Path(a.out or f"{a.job}.xlsx")
     if out.suffix.lower() == ".pdf":
-        out.write_bytes(_work(a).pdf(a.job))
+        out.write_bytes(_work(a).pdf(a.job, a.language))
     else:
-        _work(a).workbook(a.job).save(out)
+        _work(a).workbook(a.job, a.language).save(out)
     print(out)
 
 
@@ -242,7 +242,7 @@ def line(a):
     b = balance(found, a.takt)
     print(tell(b))
     if a.out:
-        book(b).save(a.out)
+        book(b, a.language).save(a.out)
         print(a.out)
 
 
@@ -455,6 +455,11 @@ def parser():
     p = argparse.ArgumentParser(prog="stepclock", description="Times each step of a repeated job.")
     sub = p.add_subparsers(dest="command", required=True)
 
+    def in_language(c):
+        from .words import languages
+        c.add_argument("--language", default="en", choices=languages(),
+                       help="of the file. All but English are machine translations so far")
+
     def command(f, name, text, data="data"):
         c = sub.add_parser(name, help=text, description=text)
         c.set_defaults(run=f)
@@ -554,9 +559,11 @@ def parser():
     c.add_argument("stations", nargs="+", help="job, or job:2 for two people side by side")
     c.add_argument("--takt", type=float, help="seconds that may pass between two pieces")
     c.add_argument("--out", help="an Excel file with a chart")
+    in_language(c)
     c = command(sheet, "sheet", "Write the Excel sheet or use --out study.pdf for PDF")
     c.add_argument("job")
     c.add_argument("--out")
+    in_language(c)
     command(retention, "retention", "List agreed deletion dates and 30-day review deadlines")
     c = command(pilot, "pilot", "Compare a reviewed video to independent stopwatch readings")
     c.add_argument("job")

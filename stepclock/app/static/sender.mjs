@@ -1,4 +1,6 @@
 // Sends one video in parts, so that a phone with a weak Wi-Fi does not have to start again.
+import { t } from "./words.mjs";
+
 const PART = 4 * 1024 * 1024;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -9,7 +11,7 @@ export async function sendVideo(file, ask, tell = () => {}, { part = PART, tries
     const data = await r.json().catch(() => ({}));
     // 409 is an answer too: the laptop says where it really is.
     if (!r.ok && r.status !== 409) {
-      throw Object.assign(new Error(typeof data.detail === "string" ? data.detail : "The laptop refused this"), { refused: true });
+      throw Object.assign(new Error(typeof data.detail === "string" ? data.detail : t("The laptop refused this")), { refused: true });
     }
     return data;
   }
@@ -19,7 +21,7 @@ export async function sendVideo(file, ask, tell = () => {}, { part = PART, tries
       try { return await talk(path, options); } catch (e) {
         if (e.refused) throw e;
         failed += 1;
-        if (failed >= tries) throw new Error("The laptop does not answer. Check that both are on the same Wi-Fi");
+        if (failed >= tries) throw new Error(t("The laptop does not answer. Check that both are on the same Wi-Fi"));
         await wait(Math.min(500 * 2 ** failed, 10000));
       }
     }

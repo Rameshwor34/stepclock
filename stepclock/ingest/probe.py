@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
+from ..words import say
+
 
 @dataclass(frozen=True)
 class Video:
@@ -22,7 +24,8 @@ class Video:
 def _ffprobe(path, *args) -> str:
     r = subprocess.run(["ffprobe", "-v", "error", *args, str(path)], capture_output=True, text=True)
     if r.returncode:
-        raise ValueError(f"cannot read {Path(path).name} as a video: {r.stderr.strip()[:200]}")
+        raise ValueError(say("cannot read {name} as a video: {why}",
+                             name=Path(path).name, why=r.stderr.strip()[:200]))
     return r.stdout
 
 
@@ -70,14 +73,16 @@ def probe(path) -> Video:
     d = json.loads(_ffprobe(path, "-select_streams", "v:0", "-show_streams", "-show_format",
                             "-of", "json"))
     if not d.get("streams"):
-        raise ValueError(f"cannot read {Path(path).name} as a video: no picture in it")
+        raise ValueError(say("cannot read {name} as a video: no picture in it",
+                             name=Path(path).name))
     s = d["streams"][0]
     top, mean = (Fraction(s[k]) if not s[k].endswith("/0") else Fraction(0)
                  for k in ("r_frame_rate", "avg_frame_rate"))
     seconds, said = _length(path, s, d)
     if said - seconds > max(1, .01 * said):
-        raise ValueError(f"{Path(path).name} is damaged: only the first {seconds:.0f} of "
-                         f"{said:.0f} seconds are there. Copy it again")
+        raise ValueError(say("{name} is damaged: only the first {seconds:.0f} of {said:.0f} "
+                             "seconds are there. Copy it again",
+                             name=Path(path).name, seconds=seconds, said=said))
     return Video(str(path), fingerprint(path), seconds, float(mean or top),
                  bool(mean) and abs(top - mean) / mean > Fraction(1, 50),
                  s["width"], s["height"], s["codec_name"])

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..ingest import blur
 from ..ingest.probe import fingerprint, frame_times
+from ..words import say
 from .work import DETECTOR, Work
 
 
@@ -32,8 +33,8 @@ def blur_again(work: Work, file: Path, areas=()) -> tuple[int, int]:
         old_times, times = frame_times(file), frame_times(new)
         if len(times) != len(old_times) or any(
                 abs((a - old_times[0]) - (b - times[0])) > .002 for a, b in zip(old_times, times)):
-            raise ValueError(f"the new copy of {file.name} has another clock, so it was thrown "
-                             "away. The labels would not fit")
+            raise ValueError(say("the new copy of {name} has another clock, so it was thrown away. "
+                                 "The labels would not fit", name=file.name))
         if row:
             work.viewing_copy(new, viewing)
             _swap(work, row, new, viewing, file)
@@ -42,8 +43,8 @@ def blur_again(work: Work, file: Path, areas=()) -> tuple[int, int]:
     except PermissionError as e:                # Windows keeps a file that a player has open
         if row:
             work.try_features(row["id"])
-        raise ValueError(f"{file.name} is open somewhere, perhaps in the player. Close it and "
-                         "try again") from e
+        raise ValueError(say("{name} is open somewhere, perhaps in the player. Close it and try "
+                             "again", name=file.name)) from e
     finally:
         new.unlink(missing_ok=True)
         viewing.unlink(missing_ok=True)

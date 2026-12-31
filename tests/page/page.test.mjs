@@ -99,7 +99,7 @@ test("a second person sees none of the first person's times", async () => {
 test("the exam stays locked, and Learn warns while exam labels are missing", async () => {
   assert.ok($("open-exam").disabled);
   // The table comes first and this line after it, with the next answer of the server.
-  await until("the progress", () => /learning 1 of 10/.test($("progress").textContent));
+  await until("the progress", () => /Learning 1 of 10/.test($("progress").textContent));
   const before = seen.length;
   answer = false;
   $("learn").click();
@@ -227,5 +227,5 @@ test("changing a step saves a new version, and old labels stop counting", async 
   $("job-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
   await until("version 2", () => /version 2/.test($("message").textContent));
   assert.match($("steps").textContent, /stops in the middle/);
-  await until("the counts to start again", () => /learning 0 of 10/.test($("progress").textContent));
+  await until("the counts to start again", () => /Learning 0 of 10/.test($("progress").textContent));
 });

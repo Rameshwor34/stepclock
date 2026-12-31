@@ -45,6 +45,13 @@ def test_the_models_are_in_the_list_with_their_terms():
     assert "V-JEPA 2.1" not in " ".join(parts.to_settle("vitl2"))
 
 
+def test_the_fonts_travel_with_their_terms():
+    rows = {r["name"]: r for r in parts.others()}
+    assert rows["Noto Sans Bengali and Devanagari"]["licence"] == "OFL-1.1"
+    text = parts.notices()
+    assert "SIL OPEN FONT LICENSE" in text and "notofonts/devanagari" in text
+
+
 def test_the_list_follows_the_standard_that_buyers_read():
     bom = parts.cyclonedx()
     assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"

@@ -14,19 +14,23 @@ from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from .practice import VALUES
+from .words import note, say
+from .words import tell as translated
 
-KINDS = {**VALUES, "not said": "Not said"}
+KINDS = {**VALUES, "not said": say("Not said")}
+FITS = {"yes": say("yes"), "no": say("no"), "cannot say": say("cannot say")}
 COLORS = {"adds value": "0B6B43", "needed": "E8B65A", "waste": "B3261E", "not said": "9AA8A3"}
 
 
 def station(work, job: str, people: int) -> dict:
     """The approved repeats of one job, in seconds for one piece."""
     if people < 1:
-        raise ValueError(f"{job}: how many people do this job side by side? Write 1 or more")
+        raise ValueError(say("{job}: how many people do this job side by side? Write 1 or more",
+                             job=job))
     s, pieces = work.summary(job), work.practice(job).pieces
     total = s["total"]
     if not total["standard"]:
-        raise ValueError(f"{job} has no approved normal repeat yet")
+        raise ValueError(say("{job} has no approved normal repeat yet", job=job))
     split = total["value"] or {"not said": 1.0}
     each = total["standard"] / pieces
     return {"job": job, "seconds": each, "people": people, "approved": s["approved_by"],
@@ -45,9 +49,9 @@ def _fits(s, takt) -> str:
 def balance(stations: list[dict], takt: float | None = None) -> dict:
     """pace: the seconds between two pieces from this station. Two people halve it."""
     if not stations:
-        raise ValueError("name at least one station")
+        raise ValueError(say("name at least one station"))
     if takt is not None and not 0 < takt < math.inf:
-        raise ValueError("the takt is a number of seconds above 0")
+        raise ValueError(say("the takt is a number of seconds above 0"))
     rows = [s | {"pace": s["seconds"] / s["people"]} for s in stations]
     slow = max(rows, key=lambda s: s["pace"])
     people, work = sum(s["people"] for s in rows), sum(s["seconds"] for s in rows)
@@ -79,28 +83,34 @@ def tell(b: dict) -> str:
     return "\n".join(lines)
 
 
-def book(b: dict) -> Workbook:
+def book(b: dict, language="en") -> Workbook:
     """The same in Excel, with the takt in a cell that a planner can change, and a stacked chart."""
+    def w(text):
+        return translated(text, language)
+    fits = {k: str(w(v)).replace('"', "") for k, v in FITS.items()}
     wb = Workbook()
     ws: Any = wb.active
-    ws.title = "Line"
+    ws.title = w(say("Line"))
     bold, head = Font(name="Calibri", bold=True), 10
     first, last = head + 1, head + len(b["stations"])
-    ws["A1"], ws["A1"].font = "Line balance", Font(name="Calibri", bold=True, size=14)
-    ws["A2"] = ("Draft: " + ", ".join(b["drafts"]) if b["drafts"] else "All times are approved")
+    ws["A1"], ws["A1"].font = w(say("Line balance")), Font(name="Calibri", bold=True, size=14)
+    ws["A2"] = w(say("Draft: {jobs}", jobs=", ".join(b["drafts"])) if b["drafts"]
+                 else say("All times are approved"))
+    ws["A8"] = note(language) or None
     slow, load = f"MAX(G{first}:G{last})", f"SUM(D{first}:D{last})"
     for n, (name, value, form) in enumerate([
-            ("Takt, s", b["takt"] or f"={slow}", "0.0"),
-            ("Pieces per hour", f"=3600/{slow}", "0.0"),
-            ("Balance of the line, %", f"=100*{load}/(SUM(C{first}:C{last})*{slow})", "0"),
-            ("People needed at least", f"=ROUNDUP(ROUND({load}/$C$3,9),0)", "0")], 3):
-        ws.cell(n, 1, name)
+            (say("Takt, s"), b["takt"] or f"={slow}", "0.0"),
+            (say("Pieces per hour"), f"=3600/{slow}", "0.0"),
+            (say("Balance of the line, %"), f"=100*{load}/(SUM(C{first}:C{last})*{slow})", "0"),
+            (say("People needed at least"), f"=ROUNDUP(ROUND({load}/$C$3,9),0)", "0")], 3):
+        ws.cell(n, 1, w(name))
         ws.cell(n, 3, value).number_format = form
     ws["C3"].fill = PatternFill("solid", fgColor="E8F0FE")
-    ws["A7"] = ("Change the takt in the blue cell. A station fits only if the whole range of its "
-                "time fits.")
-    titles = ["Station", "Approved by", "People", "Seconds per piece", "Within, ± s", "",
-              "Seconds between pieces", "Load, %", "Fits the takt", "Takt", *KINDS.values()]
+    ws["A7"] = w(say("Change the takt in the blue cell. A station fits only if the whole range of "
+                     "its time fits."))
+    titles = w([say("Station"), say("Approved by"), say("People"), say("Seconds per piece"),
+                say("Within, ± s"), "", say("Seconds between pieces"), say("Load, %"),
+                say("Fits the takt"), say("Takt"), *KINDS.values()])
     for c, name in enumerate(titles, 1):
         cell = ws.cell(head, c, name)
         cell.font, cell.alignment = bold, Alignment(wrap_text=True, vertical="top")
@@ -108,11 +118,13 @@ def book(b: dict) -> Workbook:
     for n, s in enumerate(b["stations"], first):
         within = f"E{n}/C{n}"
         for c, value in enumerate([
-                s["job"].replace("_", " "), s["approved"] or "draft", s["people"], s["seconds"],
-                s["range"] if s["range"] is not None else "not known", None, f"=D{n}/C{n}",
+                s["job"].replace("_", " "), s["approved"] or w(say("draft")), s["people"],
+                s["seconds"],
+                s["range"] if s["range"] is not None else w(say("not known")), None, f"=D{n}/C{n}",
                 f"=100*G{n}/$C$3",
-                f'=IF(ISNUMBER(E{n}),IF(G{n}+{within}<=$C$3,"yes",IF(G{n}-{within}>$C$3,"no",'
-                '"cannot say")),"cannot say")', "=$C$3",
+                f'=IF(ISNUMBER(E{n}),IF(G{n}+{within}<=$C$3,"{fits["yes"]}",'
+                f'IF(G{n}-{within}>$C$3,"{fits["no"]}","{fits["cannot say"]}")),'
+                f'"{fits["cannot say"]}")', "=$C$3",
                 *[s["value"].get(k, 0) / s["people"] for k in KINDS]], 1):
             ws.cell(n, c, value)
         for c in (4, 5, 7, 10, 11, 12, 13, 14):
@@ -122,14 +134,15 @@ def book(b: dict) -> Workbook:
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
-    ws.add_chart(_chart(ws, head, last), f"A{last + 3}")
+    ws.add_chart(_chart(ws, head, last, w), f"A{last + 3}")
     return wb
 
 
-def _chart(ws, head, last):
+def _chart(ws, head, last, w):
     bars, takt = BarChart(), LineChart()
     bars.type, bars.grouping, bars.overlap, bars.gapWidth = "col", "stacked", 100, 60
-    bars.title, bars.y_axis.title = "Work at each station", "Seconds between pieces"
+    bars.title, bars.y_axis.title = (
+        w(say("Work at each station")), w(say("Seconds between pieces")))
     bars.add_data(Reference(ws, min_col=11, max_col=14, min_row=head, max_row=last),
                   titles_from_data=True)
     bars.set_categories(Reference(ws, min_col=1, min_row=head + 1, max_row=last))

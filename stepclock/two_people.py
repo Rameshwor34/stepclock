@@ -7,6 +7,7 @@ import numpy as np
 
 from .metrics.edges import match
 from .repeats import Repeat
+from .words import Listed, say
 
 APART = .5          # seconds between the two answers for one edge. Above it, both look again
 MOST = .3           # seconds in the median. Above it, the step sheet is not clear enough
@@ -26,8 +27,9 @@ def _side(store, job, video, round):
         first[id_] = _repeat({k: h[0]["seconds"] for k, h in said.items()}, r.kind)
         edges[id_] = said
     if len(people) > 1:
-        raise ValueError(f"video {video}: labelling {round} has to come from one person, "
-                         f"not from {' and '.join(sorted(people))}")
+        raise ValueError(say("video {video}: labelling {round} has to come from one person, not "
+                             "from {people}",
+                             video=video, round=round, people=Listed(sorted(people), say(" and "))))
     return next(iter(people), None), now, first, edges
 
 
@@ -48,17 +50,18 @@ def compare_people(store, job: str, video: int) -> dict:
     a, one, first_a, said_a = _side(store, job, video, 1)
     b, two, first_b, said_b = _side(store, job, video, 2)
     if not one or not two:
-        raise ValueError(f"video {video} of {job}: a second person has to label the exam too")
+        raise ValueError(say("video {video} of {job}: a second person has to label the exam too",
+                             video=video, job=job))
     if a == b or not a or not b:
-        raise ValueError(f"video {video} of {job}: the two labellings must come from "
-                         "two different people, with their initials")
+        raise ValueError(say("video {video} of {job}: the two labellings must come from two "
+                             "different people, with their initials", video=video, job=job))
     pairs = {j: i for i, j in match([r for _, r in two], [r for _, r in one])}
     todo: list[dict] = []
     truth, gaps = [], []
 
     def alone(id_, r):
         if r.kind == "normal":
-            todo.append({"why": "only one person has this repeat", "at": r.start})
+            todo.append({"why": say("only one person has this repeat"), "at": r.start})
         truth.append((id_, r))      # an odd one is neither a hit nor a false alarm, so keep it
 
     for j, (id_a, x) in enumerate(one):
@@ -69,18 +72,19 @@ def compare_people(store, job: str, video: int) -> dict:
         fx, fy = _times(first_a[id_a]), _times(first_b[id_b])
         gaps += [abs(fx[k] - fy[k]) for k in fx.keys() & fy.keys()]
         if x.kind != y.kind:
-            todo.append({"why": f"one says {x.kind if x.kind != 'normal' else y.kind}",
+            odd = "odd" in (x.kind, y.kind)
+            todo.append({"why": say("one says odd") if odd else say("one says unfinished"),
                          "at": x.start})
         tx, ty = _times(x), _times(y)
-        todo += [{"why": "only one person has this step", "at": (tx | ty)[k], "step": k}
+        todo += [{"why": say("only one person has this step"), "at": (tx | ty)[k], "step": k}
                  for k in sorted(tx.keys() ^ ty.keys())]
         both = sorted(tx.keys() & ty.keys())
         for k in both:
             sides = {1: said_a[id_a][k], 2: said_b[id_b][k]}
             looked = [n for n, said in sides.items() if len(said) > 1]
             if abs(tx[k] - ty[k]) > APART and len(looked) < 2:
-                todo.append({"why": f"more than {APART} s apart", "at": (tx[k] + ty[k]) / 2,
-                             "step": k, "looked": looked,
+                todo.append({"why": say("more than {apart} s apart", apart=APART),
+                             "at": (tx[k] + ty[k]) / 2, "step": k, "looked": looked,
                              "edges": {n: said[-1]["id"] for n, said in sides.items()}})
         mean = {k: (tx[k] + ty[k]) / 2 for k in both}
         truth.append((id_a, Repeat(mean.pop(0), mean, x.kind)))
