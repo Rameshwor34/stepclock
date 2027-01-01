@@ -1013,3 +1013,13 @@ All 1,335 texts were read once more in the six other languages. About 380 change
 **How it works.** pip compares the source with the list first. Then `add_built.py` adds the checksum of the new wheel to the list inside the package. The list of the project stays as it is, and a file that somebody swaps later is still refused.
 
 **Limits.** The package for NVIDIA cards is built the same way, but nobody has tried it.
+
+## 95. A second copy on the disk, and a question for the wrong computer
+
+**What.** The installer for computers without internet clears its temporary copies like the other one. And Stepclock asks this computer directly whether it is open already, never through a proxy.
+
+**Why.** After entry 94 the try on GitHub came one step further and found the copies. Before the next try I looked for everything else that could fail without internet. The test closes the internet with a proxy that does not exist, and `urlopen` sends even a question to 127.0.0.1 to a proxy when one is set in the environment. In a firm with a real proxy a second start did not find the first one, and the request carried the key of the page.
+
+**How it works.** `opening.py` has its own way to ask, with an empty list of proxies. A test starts a small proxy and checks that nobody asks it anything.
+
+**Limits.** No firm with a real proxy has tried it.

@@ -119,3 +119,39 @@ def test_the_page_can_say_what_this_computer_lacks(tmp_path, monkeypatch):
 def test_the_file_to_double_click_starts_the_right_program():
     text = Path("Stepclock.cmd").read_text()
     assert r".venv\Scripts\pythonw.exe -m stepclock.app.desktop" in text and "%~dp0" in text
+
+
+def test_the_proxy_of_a_firm_is_never_asked_about_this_computer(tmp_path, monkeypatch):
+    """It cannot know this computer, and the key of the page is none of its business."""
+    from stepclock.app import opening
+    asked = {"here": [], "proxy": []}
+
+    def server(name):
+        class Answer(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked[name].append(self.path)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"program": "Stepclock", "version": "' + name.encode() + b'"}')
+
+            def log_message(self, *a):
+                pass
+        s = HTTPServer(("127.0.0.1", 0), Answer)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        return s
+    here, proxy = server("here"), server("proxy")
+    # Python remembers the proxies of its first question. The program asks with a fresh Python.
+    monkeypatch.setattr(urllib.request, "_opener", None)
+    try:
+        for name in ("HTTP_PROXY", "http_proxy"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_port}")
+        for name in ("NO_PROXY", "no_proxy"):
+            monkeypatch.delenv(name, raising=False)
+        key = opening.new_key(tmp_path, here.server_port)
+        assert opening.running(here.server_port) == "here"
+        assert opening.entrance(here.server_port, tmp_path).endswith(key)
+        assert asked == {"here": ["/about", "/jobs"], "proxy": []}
+    finally:
+        for s in (here, proxy):
+            s.shutdown()
+            s.server_close()

@@ -148,9 +148,10 @@ def get_ready(cpu: bool, quiet: bool):
     done.unlink(missing_ok=True)
     packages(python_of("python.exe"), cpu)
     get_ffmpeg(quiet)
-    if not WHEELS.is_dir():             # what a broken download left is only useful until here
-        # Not with "uv cache clean": uv runs this file and holds the lock that it waits for.
-        shutil.rmtree(home() / "cache", ignore_errors=True)
+    # What a broken download left is only useful until here. The complete package leaves a second
+    # copy of everything there. Not with "uv cache clean": uv runs this file and holds the lock
+    # that it waits for.
+    shutil.rmtree(home() / "cache", ignore_errors=True)
     done.write_text(want, encoding="utf-8")
 
 

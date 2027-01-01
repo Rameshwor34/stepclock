@@ -245,7 +245,9 @@ def test_the_graphics_card_decides_which_pytorch_comes(start):
 def test_the_complete_package_never_asks_the_internet(start):
     start.WHEELS.mkdir()
     (start.APP / "torch-cu132.lock").write_text("torch==2.16.0 --hash=sha256:0")
+    (start.home() / "cache" / "archive-v0").mkdir(parents=True)
     assert start.main(["--quiet"]) == 0
+    assert not (start.home() / "cache").exists()        # a second copy of every package
     installs = [a for a in start.asked if a[:3] == ["uv.exe", "pip", "install"]]
     assert len(installs) == 3 and all("--no-index" in a for a in installs)
     assert not any("https:" in word for a in start.asked for word in map(str, a))

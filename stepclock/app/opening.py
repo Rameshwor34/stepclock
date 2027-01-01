@@ -11,7 +11,7 @@ import threading
 from contextlib import suppress
 from pathlib import Path
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 from ..words import of_computer, say, tell
 from . import window
@@ -23,6 +23,10 @@ body { font: 16px/1.5 "Segoe UI", system-ui, sans-serif; display: grid; place-co
 @media (prefers-color-scheme: dark) { body { color: #e4ecea; background: #13201f } }
 progress { width: 18rem; accent-color: #00574d }
 </style><h1>Stepclock</h1><p id="now" role="status">Starting</p><progress></progress>"""
+
+
+# For this computer only. The proxy of a firm cannot know it, and must not get the key of the page.
+_ask_here = build_opener(ProxyHandler({})).open
 
 
 def address(port: int, key: str = "") -> str:
@@ -56,7 +60,7 @@ def entrance(port: int, folder) -> str:
     try:
         key = _key_file(folder, port).read_text()
         ask = Request(f"{address(port)}/jobs", headers={"x-key": key})      # noqa: S310
-        with urlopen(ask, timeout=5):                       # noqa: S310, this computer
+        with _ask_here(ask, timeout=5):
             return address(port, key)
     except (URLError, OSError, ValueError):
         raise RuntimeError(say("Stepclock runs on port {port} already, with another study or for "
@@ -67,7 +71,7 @@ def entrance(port: int, folder) -> str:
 def running(port: int) -> str | None:
     """The version of the Stepclock on this port, or None if there is none."""
     try:
-        with urlopen(f"{address(port)}/about", timeout=2) as r:     # noqa: S310, this computer
+        with _ask_here(f"{address(port)}/about", timeout=2) as r:
             about = json.loads(r.read(1000))
         return about["version"] if about.get("program") == "Stepclock" else None
     except (URLError, OSError, ValueError, AttributeError, KeyError):

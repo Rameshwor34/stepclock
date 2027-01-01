@@ -127,6 +127,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 
 ### Repaired
 - The package for computers without internet stopped at the first start, because one part of it is built together with the package and its checksum was not in the list.
+- The package for computers without internet left a second copy of every part on the disk.
+- On a computer with the proxy of a firm, Stepclock asked that proxy whether it was open already. A second start then did not find the first one, and the proxy could see the key of the page.
 - The first start on Windows no longer waits five minutes at the end for nothing, and the files that it needed only once are deleted.
 - A command no longer stops at the end because the name of a folder has letters that its output cannot show, such as Bengali ones.
 - The sheets in German, Spanish and Turkish name the shift at work, and no longer the key on the keyboard. The Nepali page had it the other way round.
