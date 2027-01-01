@@ -87,6 +87,9 @@ def test_the_whole_way_from_the_list_to_the_saved_numbers(ffmpeg_video, tmp_path
     saved = json.loads(public.SAVED.read_text())["tiny"]
     assert saved["people"] == 4 and "the main test" in saved["tests"]
     assert "learned in good light, tested in darkened pictures" in saved["tests"]
+    # A darkened video is ten times as large as the real one, and nobody needs it any more.
+    assert len(list((tmp_path / "here").glob("*.mp4"))) == 4
+    assert list((tmp_path / "here" / "feat").glob("*_dark.tiny.npy"))
 
 
 def test_a_broken_download_is_thrown_away(tmp_path):

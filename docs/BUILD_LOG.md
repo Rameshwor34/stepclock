@@ -1023,3 +1023,13 @@ All 1,335 texts were read once more in the six other languages. About 380 change
 **How it works.** `opening.py` has its own way to ask, with an empty list of proxies. A test starts a small proxy and checks that nobody asks it anything.
 
 **Limits.** No firm with a real proxy has tried it.
+
+## 96. The darkened videos filled the disk
+
+**What.** `scripts/public_labels.py` deletes each darkened video as soon as its features are made.
+
+**Why.** The first try with six people left 14 GB behind, because noise cannot be compressed. All 17 people would have needed about 80 GB. Nothing said so, and the disk of the test computer was nearly full.
+
+**How it works.** The darkened video is made from the real one again if another model asks for it. The features, and so the numbers, are the same.
+
+**Limits.** One darkened video still has to fit, so keep 6 GB free.

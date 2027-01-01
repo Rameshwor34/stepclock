@@ -200,6 +200,8 @@ def main(argv=None) -> int:
                         src = darker(src, a.folder / f"{stem}.mp4")
                     net = net or encoder(name, None if name == "tiny" else find(name), dev)
                     extract_video(net, name, src, out.parent, tell=print, stem=stem)
+                    if dark:            # with its noise it takes 4 to 5 GB
+                        src.unlink()
                 rows = np.load(out).astype(np.float32)
                 if len(rows) < repeats[person, gloves].end * HZ - 2:
                     raise ValueError(f"{stem} is shorter than its labels")
