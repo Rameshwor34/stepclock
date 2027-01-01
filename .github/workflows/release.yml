@@ -15,9 +15,9 @@ jobs:
       id-token: write           # these two sign the record of the origin
       attestations: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "3.13" }
       - name: The tag, the version and the changelog have to agree
         run: python scripts/release_notes.py "$env:GITHUB_REF_NAME" notes.md
@@ -42,7 +42,7 @@ jobs:
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content dist\SHA256SUMS.txt
         shell: powershell
-      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a  # v3
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with: { subject-path: "dist/*" }
       - name: A draft that only the author sees
         run: gh release create "$env:GITHUB_REF_NAME" (Get-ChildItem dist -File).FullName --draft --verify-tag --title "Stepclock $env:GITHUB_REF_NAME" --notes-file notes.md
