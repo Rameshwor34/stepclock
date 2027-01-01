@@ -216,17 +216,20 @@ def start(tmp_path, monkeypatch):
 
 
 def test_the_first_start_gets_everything_and_the_second_only_opens(start):
+    (start.home() / "cache" / "half").mkdir(parents=True)
     assert start.main(["--quiet"]) == 0
-    venv, torch, packs, program, clean, opened = start.asked
+    # uv runs this file and holds its cache. "uv cache clean" from in here waits five minutes.
+    assert not (start.home() / "cache").exists()
+    venv, torch, packs, program, opened = start.asked
     assert venv[:2] == ["uv.exe", "venv"] and "https://download.pytorch.org/whl/cpu" in torch
-    assert "--require-hashes" in packs and "--no-deps" in packs and clean[1] == "cache"
+    assert "--require-hashes" in packs and "--no-deps" in packs
     assert "stepclock" in program and opened[0] == "open"
     start.asked.clear()
     assert start.main([]) == 0 and [a[0] for a in start.asked] == ["open"]
     (start.APP / "stepclock-0.2.0-py3-none-any.whl").write_bytes(b"newer build")
     start.asked.clear()
     assert start.main(["--quiet", "--prepare"]) == 0
-    assert len(start.asked) >= 4 and ["open", start.home()] not in start.asked
+    assert len(start.asked) == 4 and ["open", start.home()] not in start.asked
 
 
 def test_the_graphics_card_decides_which_pytorch_comes(start):

@@ -291,6 +291,7 @@ def test_the_pin_is_kept_as_a_salted_hash_only(work):
 
 def test_the_disk_protection_is_asked_only_on_windows(monkeypatch, tmp_path):
     from stepclock.features import bench
+    monkeypatch.setattr(bench.sys, "platform", "linux")
     assert bench.protected(tmp_path) is None
     monkeypatch.setattr(bench.sys, "platform", "win32")
 

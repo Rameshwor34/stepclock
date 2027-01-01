@@ -122,6 +122,8 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - Nobody can approve a sheet before someone has entered the rating and the allowance.
 
 ### Repaired
+- The first start on Windows no longer waits five minutes at the end for nothing, and the files that it needed only once are deleted.
+- A command no longer stops at the end because the name of a folder has letters that its output cannot show, such as Bengali ones.
 - The sheets in German, Spanish and Turkish name the shift at work, and no longer the key on the keyboard. The Nepali page had it the other way round.
 - The installer refuses a folder that holds other files, because it deletes its own packages in that folder later.
 - The report of the exam pushed the page to the side. It scrolls in its own box now.

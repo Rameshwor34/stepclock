@@ -1,5 +1,6 @@
 """The commands of research and repair, each run once as a person would, with small numbers."""
 import csv
+import io
 import json
 import sys
 import types
@@ -32,6 +33,15 @@ def test_the_whole_demo_ends_with_a_sheet_and_does_not_run_twice(tmp_path, capsy
     assert "made_up_box" in capsys.readouterr().out
     run("demo", "--data", tmp_path / "d", code=2)
     assert "earlier demo" in capsys.readouterr().err
+
+
+def test_a_folder_with_letters_that_the_window_cannot_show_stops_nothing(tmp_path, monkeypatch):
+    """Output that goes into a file or another program has only the letters of Western Europe."""
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", out)
+    run("parts", "--out", tmp_path / "\u09b8\u09ae\u09df")
+    out.flush()
+    assert b"THIRD_PARTY.txt" in out.buffer.getvalue()
 
 
 def test_the_label_curve_prints_a_table_and_draws_a_picture(tmp_path, capsys):

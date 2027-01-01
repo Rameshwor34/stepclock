@@ -1,5 +1,6 @@
 """The `stepclock` command. Run `stepclock --help` for the list."""
 import argparse
+import io
 import json
 import os
 import subprocess
@@ -1118,6 +1119,9 @@ def parser():
 
 def main(argv=None) -> int:
     global LANGUAGE
+    for stream in (sys.stdout, sys.stderr):     # a folder may have letters that these cannot show
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="backslashreplace")
     a = parser().parse_args(argv)
     LANGUAGE = known(a.language_here or os.environ.get("STEPCLOCK_LANGUAGE") or of_computer())
     try:

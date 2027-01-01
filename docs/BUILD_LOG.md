@@ -981,3 +981,13 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 **How it works.** Every English text is translated once, so two meanings need two texts. The one for the sheet is called "Work shift". A test compares both in each language.
 
 **Limits.** Other short words may hide the same mistake. Only a native speaker who uses the page will find them.
+
+## 92. Two faults that only the real installer showed
+
+**What.** The first start on Windows no longer waits five minutes for nothing, and a folder with Bengali letters no longer ends the made-up study with an error.
+
+**Why.** The automatic test installs into a folder with letters of another script. The made-up study did all its work there and then failed at its last sentence, which names the folder. The log also showed the wait.
+
+**How it works.** uv runs the first start and keeps its cache locked meanwhile. The first start asked uv to empty that cache, so it waited for itself until uv gave up. Now it deletes the folder on its own. Letters that an output cannot show are written as codes, such as `\u09b8`.
+
+**Limits.** In a file that Windows writes with old letters, such a name is hard to read. It is right in the window and in all files that Stepclock writes.

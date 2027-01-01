@@ -32,6 +32,7 @@ $env:PATH = ($env:PATH.Split(";") | Where-Object { $_ -notmatch "Python" }) -joi
 if ($Offline) { $env:HTTPS_PROXY = "http://127.0.0.1:9"; $env:HTTP_PROXY = $env:HTTPS_PROXY }
 & "$app\start.cmd" --cpu --quiet --prepare
 Must ($LASTEXITCODE -eq 0) "the first start gets everything ready"
+Must (-not (Test-Path "$home_\cache\archive-v0")) "what was only needed for that is gone"
 Must (-not (Test-Path "$env:LOCALAPPDATA\Stepclock\env")) "everything went into the chosen folder"
 $t = Measure-Command { & "$app\start.cmd" --cpu --quiet --prepare }
 Must ($LASTEXITCODE -eq 0 -and $t.TotalSeconds -lt 20) "the second start has nothing to do"

@@ -149,8 +149,8 @@ def get_ready(cpu: bool, quiet: bool):
     packages(python_of("python.exe"), cpu)
     get_ffmpeg(quiet)
     if not WHEELS.is_dir():             # what a broken download left is only useful until here
-        subprocess.call([str(APP / "uv.exe"), "cache", "clean", "--quiet"],
-                        stdin=subprocess.DEVNULL)
+        # Not with "uv cache clean": uv runs this file and holds the lock that it waits for.
+        shutil.rmtree(home() / "cache", ignore_errors=True)
     done.write_text(want, encoding="utf-8")
 
 
