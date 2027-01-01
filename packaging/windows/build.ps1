@@ -44,6 +44,8 @@ if ($Offline) {
     # Made on this computer, so that a package without a finished wheel is built now and not later.
     python -m pip wheel --no-deps --require-hashes -r packaging\windows\program.lock -w "$files\wheels"
     Check "Collecting the packages"
+    python packaging\windows\add_built.py $files
+    Check "Adding the checksums of what was built here"
     if (Test-Path "torch-$Offline.lock") {
         python -m pip download --no-deps --require-hashes -r "torch-$Offline.lock" -d "$files\wheels" --index-url "https://download.pytorch.org/whl/$Offline"
     } else {

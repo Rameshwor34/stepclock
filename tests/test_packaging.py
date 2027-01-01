@@ -303,3 +303,27 @@ def test_the_checksum_of_uv_is_checked_before_it_is_used():
     build = text("build.ps1")
     assert build.index("another checksum") < build.index("Expand-Archive")
     assert len(re.search(r'-ne "([0-9A-F]+)"', build)[1]) == len(hashlib.sha256().hexdigest())
+
+
+def test_a_package_that_was_built_here_is_in_the_list_of_the_complete_package(tmp_path):
+    """Some packages come only as source. Their wheel is made here, so nobody published its sum."""
+    (tmp_path / "wheels").mkdir()
+    for file, inside in (("proxy_tools-0.1.0-py3-none-any.whl", b"built"),
+                         ("click-8.0-py3-none-any.whl", b"fetched"),
+                         ("torch-2.16.0+cpu-cp313-cp313-win_amd64.whl", b"has a list of its own")):
+        (tmp_path / "wheels" / file).write_bytes(inside)
+    sums = {x: hashlib.sha256(x).hexdigest() for x in (b"built", b"fetched")}
+    lock = tmp_path / "program.lock"
+    before = (f"# a note\nclick==8.0 \\\n    --hash=sha256:{sums[b'fetched']}\n"
+              "proxy-tools==0.1.0 ; sys_platform == 'win32' \\\n    --hash=sha256:source\n")
+    lock.write_text(before, encoding="utf-8")
+    add = module(FOLDER / "add_built.py").add
+    assert add(tmp_path) == ["proxy-tools"]
+    after = lock.read_text(encoding="utf-8")
+    assert after == before.replace("'win32' \\\n", "'win32' \\\n"
+                                   f"    --hash=sha256:{sums[b'built']} \\\n")
+    assert add(tmp_path) == [] and lock.read_text(encoding="utf-8") == after
+    (tmp_path / "wheels" / "click-9.0-py3-none-any.whl").write_bytes(b"another version")
+    with pytest.raises(ValueError, match="click"):
+        add(tmp_path)
+    assert "add_built.py" in text("build.ps1")

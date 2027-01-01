@@ -1003,3 +1003,13 @@ With five synthetic jobs and 100 training rounds, both passed at three labels on
 All 1,335 texts were read once more in the six other languages. About 380 changed. Most had two words for one thing, a few were wrong: two languages sent people to a tab that has another name. The page for the phone is now tested in a browser with the screen of a phone, with a file as an iPhone and an Android phone write it, and with parts of it getting lost on the way.
 
 **Limits.** The languages are still a machine's. The phone in the test is a browser on a computer. Pictures from a photo site are no workshop, and the test with the box has not run yet, because it needs the large video model and a night.
+
+## 94. The complete package refused one of its own files
+
+**What.** The installer for computers without internet gets ready again at the first start.
+
+**Why.** GitHub tries that installer once a week or when somebody asks. The first try since the checksums came in stopped at `proxy-tools`. That package comes only as source, so its wheel is built together with the installer, and the list knew only the checksum of the source.
+
+**How it works.** pip compares the source with the list first. Then `add_built.py` adds the checksum of the new wheel to the list inside the package. The list of the project stays as it is, and a file that somebody swaps later is still refused.
+
+**Limits.** The package for NVIDIA cards is built the same way, but nobody has tried it.
