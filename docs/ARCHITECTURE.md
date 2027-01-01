@@ -48,6 +48,8 @@ data/                   never in git: incoming/  raw/  proxy/  feat/  labels/  r
 
 **Matching looks for all repeats together.** Subsequence matching on its own prefers matches that are too short. Here a stretch that looks alike lowers the score, one that does not raises it, and the best set of matches is found in one pass. See `find` in `steps/dtw.py`.
 
+**Long repeats are another problem.** In a job of ten minutes, people differ by minutes and not by tenths of a second, and two steps can look alike. `steps/long.py` centres each video on itself, sees minutes at once, and lets the order and the usual lengths of the steps decide together with the pictures. It is offered from one minute for each repeat. See `best_order`, which finds all repeats of a video in one pass.
+
 **The exam gives nothing away before it opens.** Its labels are not read, and its pictures are cut off while the methods learn and while one is picked. The same footage in another file counts as the same: `footage.py` compares what the pictures show, and the ready list names such a clip. How alike two copies are was measured with `tiny` only, not with the real model.
 
 **The tuning repeats do two jobs.** They say when the step model has learned enough, and they pick the method. That favours the step model a little when the two are close. It does not touch the exam, which judges only the one that was picked.

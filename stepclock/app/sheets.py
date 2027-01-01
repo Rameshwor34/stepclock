@@ -37,6 +37,7 @@ from ..words import Listed, Said, day, say
 from .db import Store, _named
 
 METHODS = {"matching": say("matching"), "step model": say("step model"),
+           "long repeats": say("step model for long repeats"),
            "plain average": say("plain average"), "an unknown method": say("an unknown method")}
 CAMERAS = {"head": say("on the head"), "fixed": say("fixed")}
 LETTER = ("US", "CA", "MX", "PH", "CL", "CO", "VE", "GT", "CR", "PA", "PR", "DO")

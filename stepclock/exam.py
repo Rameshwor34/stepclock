@@ -14,6 +14,7 @@ from .metrics.timing import time_error
 from .repeats import PAUSE, Repeat, row, spans, to_path
 from .sheet import JobSheet
 from .steps.dtw import Warp
+from .steps.long import LongModel, suits
 from .steps.model import SIZES, StepModel
 from .words import Listed, say, tell
 
@@ -111,7 +112,8 @@ def _paths(videos, which):
 
 
 def run(videos: list[dict], sheet: JobSheet, rounds=300, dev="cpu", before_exam=lambda: None):
-    """videos: [{"x": features, "learn": repeats, "tune": repeats, "exam": repeats}].
+    """videos: [{"x": features, "learn": repeats, "tune": repeats, "exam": repeats}], and
+    "alone": True if nothing but the labelled repeats is in that video.
 
     before_exam is called after the last choice and before the first look at the exam.
     """
@@ -156,6 +158,11 @@ def _learn(videos, sheet: JobSheet, rounds, dev, tries=1, sizes=SIZES[:1]) -> di
         out["step model"] = StepModel.train(
             _paths(videos, "learn"), len(sheet.steps), sheet.required, _paths(videos, "tune"),
             rounds, dev=dev, tries=tries, sizes=sizes)
+        learn = [r for v in videos for r in v["learn"]]
+        if suits(learn):
+            out["long repeats"] = LongModel.train(
+                [(v["x"], v["learn"], v.get("alone", False)) for v in videos if v["learn"]],
+                len(sheet.steps), sheet.required, rounds, dev=dev, tries=tries)
     return out
 
 
@@ -251,6 +258,7 @@ def decide(s: dict, average: float, label_minutes: float, most=MOST_MINUTES, sho
 VERDICT = {"pass": say("PASSED"), "again": say("NOT YET"), "stop": say("NOT SUITABLE")}
 GRADE = {"pass": say("passed"), "again": say("not yet"), "stop": say("not suitable")}
 METHOD = {"matching": say("matching"), "step model": say("step model"),
+          "long repeats": say("step model for long repeats"),
           "plain average": say("plain average")}
 
 

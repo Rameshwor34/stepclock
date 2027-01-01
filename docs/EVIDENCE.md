@@ -125,4 +125,6 @@ This plan was written before anybody saw a result:
 - The main test uses the first camera with and without gloves. Four more tests follow: the other camera, learned on one camera and tested on the other, learned without gloves and tested with them, and learned in good light and tested in pictures that were made darker.
 - `docs/public-labels.json` keeps every number, good or bad, for each video model.
 
+**What happened after the first look.** The first run, with matching and the step model, did not reach the limit: in the main test the edges were 19.35 s off in the median and the plain average 15.52 s. The program then got a method for long repeats. It was made and tuned on people 1 to 8 only, each time on people that it had not learned from. This was written down before the people who test were asked again. Their numbers from the first run were known by then, so the second run is a weaker proof than a first one. `public-labels.json` keeps both: `first_methods` is what the first run would choose. In the second run the darkened videos are made smaller, because the large ones filled the disk.
+
 It cannot replace number 1. Each person builds the box once or twice and takes minutes, not seconds, and it happened in a laboratory.

@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from stepclock import HZ, __version__
-from stepclock.exam import run, wrong_steps
+from stepclock.exam import _rank, run, wrong_steps
 from stepclock.repeats import Repeat
 from stepclock.sheet import JobSheet, Step
 
@@ -35,7 +35,9 @@ RECORD = "https://zenodo.org/api/records/4047982"
 NAME = re.compile(r"(\d+)_(glove|noglove)(?:_(cam\d)_720\.mp4|\.csv)$")
 STEPS = 9
 LEARN, TUNE = 5, 3      # people who teach the program, and people who choose the method
-DARK = "eq=gamma=.45:contrast=.8,noise=alls=12:allf=t"      # one weak lamp and a noisy camera
+# One weak lamp and a noisy camera. No model looks at more than 384 rows, and with its noise the
+# full size takes up to 8 GB.
+DARK = "eq=gamma=.45:contrast=.8,noise=alls=12:allf=t,scale=-2:384"
 
 
 def sheet() -> JobSheet:
@@ -89,15 +91,25 @@ def parts(people: list[int]) -> dict[int, str]:
 
 
 def video(x, part: str, r: Repeat) -> dict:
-    return {"x": x, "learn": [], "tune": [], "exam": []} | {part: [r]}
+    return {"x": x, "learn": [], "tune": [], "exam": [], "alone": True} | {part: [r]}
+
+
+FIRST = ("matching", "step model")      # the methods of the first run of this test
 
 
 def numbers(result: dict) -> dict:
-    """What the plan asks for. The time of a repeat is known here from its start and its end."""
-    s = result["exam"][result["chosen"]]
+    """What the plan asks for, and the same with the choice that the first run had."""
+    known = [m for m in FIRST if m in result["tune"]]
+    return of_method(result, result["chosen"]) | {"first_methods": of_method(
+        result, min(known, key=lambda m: _rank(result["tune"][m])))}
+
+
+def of_method(result: dict, chosen: str) -> dict:
+    """The time of a repeat is known here from its start and its end."""
+    s = result["exam"][chosen]
     plain = result["exam"]["plain average"]
     whole = [abs(sum(o.values())) for o in s["step_offs"]]
-    return {"method": result["chosen"], "learned_from": result["learned_from"],
+    return {"method": chosen, "learned_from": result["learned_from"],
             "found": s["found"], "of": s["of"], "false": s["false"],
             "missed_steps": s["missed_steps"], "invented_steps": s["invented_steps"],
             "edge_median_s": s["edge_median"], "edge_worst_tenth_s": s["edge_worst_tenth"],
@@ -106,6 +118,13 @@ def numbers(result: dict) -> dict:
             "step_error_pct": s["step_error_pct"], "step_error_s": s["step_error_s"],
             "steps_off_by_more_than_10_pct": sorted(wrong_steps(s)),
             "time_on_the_wrong_step_pct": s["misbooked_pct"]}
+
+
+def without_nan(x):
+    """JSON has no word for a number that does not exist, except null."""
+    if isinstance(x, dict):
+        return {k: without_nan(v) for k, v in x.items()}
+    return None if isinstance(x, float) and not math.isfinite(x) else x
 
 
 def tests(files: dict, x, repeats, rounds=300, dev="cpu", tell=print) -> dict:
@@ -126,9 +145,10 @@ def tests(files: dict, x, repeats, rounds=300, dev="cpu", tell=print) -> dict:
             tell(f"{name}: too few videos")
             return
         out[name] = numbers(run(videos, sheet(), rounds, dev))
-        n = out[name]
-        tell(f"{name}: {n['found']} of {n['of']} found, edges {n['edge_median_s']:.2f} s off in "
-             f"the median, plain average {n['plain_average_s']:.2f} s")
+        for n in (out[name], out[name]["first_methods"]):
+            tell(f"{name}, {n['method']}: {n['found']} of {n['of']} found, edges inside "
+                 f"{n['inner_edge_median_s']:.2f} s off in the median, plain average "
+                 f"{n['plain_average_s']:.2f} s")
     both, first = ("glove", "noglove"), cameras[0]
     one("the main test", (both, first, False), (both, first, False))
     if len(cameras) > 1:
@@ -200,7 +220,7 @@ def main(argv=None) -> int:
                         src = darker(src, a.folder / f"{stem}.mp4")
                     net = net or encoder(name, None if name == "tiny" else find(name), dev)
                     extract_video(net, name, src, out.parent, tell=print, stem=stem)
-                    if dark:            # with its noise it takes 4 to 5 GB
+                    if dark:            # noise makes it large, and nobody needs it again
                         src.unlink()
                 rows = np.load(out).astype(np.float32)
                 if len(rows) < repeats[person, gloves].end * HZ - 2:
@@ -211,7 +231,8 @@ def main(argv=None) -> int:
             saved[name] = {"version": __version__, "source": "https://zenodo.org/records/4047982",
                            "people": len({q for q, _ in repeats}), "videos": len(repeats),
                            "only_a_try": bool(a.most), "tests": found}
-            SAVED.write_text(json.dumps(saved, indent=1) + "\n", encoding="utf-8")
+            SAVED.write_text(json.dumps(without_nan(saved), indent=1, allow_nan=False) + "\n",
+                             encoding="utf-8")
     print(f"written to {SAVED}")
     return 0
 

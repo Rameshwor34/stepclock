@@ -5,6 +5,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 ## 0.2.0, not released yet
 
 ### New
+- **Jobs with long repeats have a method of their own.** When a repeat lasts a minute or more, the program also learns the order and the usual length of the steps, and looks at each video by itself, so that another person in other clothes counts less. The tuning repeats decide whether it is used.
 - **A study can move.** `stepclock pack` and the page make one file with checksums, and `stepclock unpack` opens it on another computer.
 - **A second person can label on another computer.** They get a task without your labels, and their answers come back as one small file.
 - `stepclock tables` writes every entry of the study as CSV with a description, so nobody has to stay with this program.

@@ -182,3 +182,15 @@ def test_learn_takes_the_method_that_the_exam_tested(work, monkeypatch):
         with pytest.raises(ZeroDivisionError):
             work.learn("box")
     assert used == ["step model", "matching"]
+
+
+def test_a_job_with_long_repeats_gets_its_own_method_before_an_exam(work, monkeypatch):
+    monkeypatch.setattr("stepclock.app.work.LongModel.train", lambda *a, **k: 1/0)
+    monkeypatch.setattr(work, "x", lambda v: __import__("numpy").zeros((9000, 4)))
+    for r in normal():
+        work.store.add_repeat(1, "box", r, split="learn", who="me")
+    with pytest.raises(ValueError, match="60 seconds"):
+        work.learn("box", "long repeats")
+    monkeypatch.setattr("stepclock.steps.long.LONG", 1.)
+    with pytest.raises(ZeroDivisionError):
+        work.learn("box")

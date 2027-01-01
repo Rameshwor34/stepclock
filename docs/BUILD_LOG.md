@@ -1033,3 +1033,19 @@ All 1,335 texts were read once more in the six other languages. About 380 change
 **How it works.** The darkened video is made from the real one again if another model asks for it. The features, and so the numbers, are the same.
 
 **Limits.** One darkened video still has to fit, so keep 6 GB free.
+
+## 97. A method for long repeats
+
+**What.** A third method, for jobs whose repeats last a minute or more: `steps/long.py`. The exam offers it beside matching and the step model, and the tuning repeats pick one.
+
+**Why.** The first test on real people failed. Five people taught the building of a wooden box, and nine others were timed. Edges were 19.35 s off in the median, and the plain average 15.52 s. Matching had won the choice, and it copies the edges of a single person. The step model had never seen a moment before or after a repeat, and it was trained on all videos centred together, so it also learned clothes and hands.
+
+**How it works.** Each video is centred on itself. Four rows become one. The networks say how likely each step is, and `best_order` finds the best set of whole repeats, where a step loses points for an unusual length. A test compares it with trying every possibility. On people 1 to 8, who do not belong to the test, edges inside a repeat were about 3 s off for a new person, and the plain average 9 s.
+
+**What did not help.** Placing each edge once more by the pictures alone made it slightly worse. How much the usual lengths count hardly matters between 6 and 50, so it is 6.
+
+**What is still worse than the plain average.** The mean time of a step. Over all repeats, 1.6% of the time was booked on the wrong step with one camera and 5.8% with the other, where the plain average has 0.9% and 1.1%. Three of nine steps had a mean more than 10% off with the second camera. The plain average is told when each repeat starts and ends, and the program is not.
+
+**Limits.** All of that is one job in a laboratory. The networks have to have seen some moments without work. Otherwise the start and the end rest on a guess. The first numbers of the people who test were known by then, so their second run is a weaker proof than a first one.
+
+**Also changed.** The darkened videos of the public test are 384 rows high, which is all that a model looks at. With their noise, the full size took up to 8 GB each and filled the disk.

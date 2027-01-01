@@ -24,6 +24,7 @@ from ..repeats import PAUSE, Repeat, to_path
 from ..steps import RECIPE
 from ..steps.dtw import Warp
 from ..steps.familiar import Familiar, another_job
+from ..steps.long import LEAST, LONG, LongModel, suits
 from ..steps.model import SIZES, StepModel
 from ..steps.period import period
 from ..steps.skips import MARGIN
@@ -42,8 +43,10 @@ UNLIKE = "Does not look like your labelled repeats"
 LENGTH = "Much shorter or longer than your labelled repeats"
 
 
-def _load(file: Path):
-    return (Warp.load(file) if file.suffix == ".npz" else StepModel.load(file))
+def _load(file: Path, dev="cpu"):
+    if file.suffix == ".npz":
+        return Warp.load(file)
+    return (LongModel if file.name.endswith(".long.pt") else StepModel).load(file, dev)
 
 
 def _alone(f):
@@ -463,21 +466,31 @@ class Work(Arrivals, Sheets):
         videos: the ones that show this job. Stepclock remembers them for the next time.
         """
         sheet = self.store.job(job)
-        usual = "step model" if len(sheet.steps) > 1 else "matching"
-        method = method or (self._exam_of(job) or {}).get("method", usual)
         learn, tune = self._labelled(job, "learn", "work"), self._labelled(job, "tune")
+        usual = ("matching" if len(sheet.steps) == 1 else "long repeats" if
+                 suits([r for rs in learn.values() for r in rs]) else "step model")
+        tested = (self._exam_of(job) or {}).get("method")
+        method = method or tested or usual
         if not learn:
             raise ValueError(say("label some repeats first, with the split 'learn'"))
+        asked_for_long = method == "long repeats" != tested
+        if asked_for_long and not suits([r for rs in learn.values() for r in rs]):
+            raise ValueError(say("the model for long repeats needs {n} labelled repeats that "
+                                 "usually last {s} seconds or more", n=LEAST, s=round(LONG)))
         timed = [v["id"] for v in self.shown_in(job) if self.feature_file(v["id"]).exists()
                  and (v["yes"] if videos is None else v["id"] in videos)]
         self.one_kind({*learn, *tune, *timed})
         made_of = self._made_of(sheet, method, rounds, learn, tune)
         file = self._same_model(job, made_of)
         if file:
-            model = StepModel.load(file, self.dev) if file.suffix == ".pt" else Warp.load(file)
+            model = _load(file, self.dev)
         elif method == "matching":
             model = Warp.train([(self.x(v), rs) for v, rs in learn.items()],
                                required=sheet.required)
+        elif method == "long repeats":
+            model = LongModel.train([(self.x(v), rs, False) for v, rs in learn.items()],
+                                    len(sheet.steps), sheet.required, rounds, dev=self.dev,
+                                    tries=exams.TRIES, tell=self._learned)
         else:
             def paths(part):
                 return [(x, to_path(rs, len(x), PAUSE)) for v, rs in part.items()
@@ -558,7 +571,8 @@ class Work(Arrivals, Sheets):
         return None
 
     def _keep_model(self, model, name: str, videos) -> Path:
-        file = self.runs / f"{name}{'.pt' if isinstance(model, StepModel) else '.npz'}"
+        kind = {StepModel: ".pt", LongModel: ".long.pt"}.get(type(model), ".npz")
+        file = self.runs / f"{name}{kind}"
         model.save(file, self.sources(videos))
         return file
 

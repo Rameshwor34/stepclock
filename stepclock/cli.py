@@ -908,8 +908,9 @@ def _every_day(to):
     c = command(learn, "learn", "Train on your labels and time the rest of the videos",
                 uses="rounds dev")
     c.add_argument("job")
-    c.add_argument("--method", choices=["step model", "matching"],
-                   help="if left out: what the exam tested, or the step model before an exam")
+    c.add_argument("--method", choices=["step model", "matching", "long repeats"],
+                   help="if left out: what the exam tested. Before an exam: the step model, or "
+                        "the one for long repeats if they last a minute or more")
     c = command(ready, "ready", "What is still missing before the exam", json=True)
     c.add_argument("job")
     for name, words in (("learn", "to learn from"), ("tune", "for tuning"), ("exam", "for the "

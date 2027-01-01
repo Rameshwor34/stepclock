@@ -61,7 +61,7 @@ class NewRepeat(Answered):
 
 
 class Learn(BaseModel):
-    method: Literal["step model", "matching"] | None = None     # None: what the exam tested
+    method: Literal["step model", "matching", "long repeats"] | None = None  # None: as in the exam
     rounds: int = Field(300, ge=1, le=5000)
     videos: list[int] | None = None         # the ones that show this job
 
