@@ -16,7 +16,7 @@ huggingface_hub==2.8.0
 pytest==9.2.0
 pytest-cov==7.1.0
 mypy==2.5.0
-types-PyYAML==6.0.12.20261223
+types-PyYAML==6.0.12.20261226
 httpx==0.29.0
 truststore==0.10.5
 hypothesis==6.179.0
