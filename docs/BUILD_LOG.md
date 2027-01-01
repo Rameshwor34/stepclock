@@ -1049,3 +1049,13 @@ All 1,335 texts were read once more in the six other languages. About 380 change
 **Limits.** All of that is one job in a laboratory. The networks have to have seen some moments without work. Otherwise the start and the end rest on a guess. The first numbers of the people who test were known by then, so their second run is a weaker proof than a first one.
 
 **Also changed.** The darkened videos of the public test are 384 rows high, which is all that a model looks at. With their noise, the full size took up to 8 GB each and filled the disk.
+
+## 98. The first result on people
+
+**What.** The result of the public test with 17 people stands in [EVIDENCE.md](EVIDENCE.md#13-labels-that-other-people-made), on the website and in the readme. The page of known limits says what follows from it.
+
+**Why.** The pages still said that accuracy was only tested on made-up data. That had become wrong, in the good and in the bad sense.
+
+**Result.** In the main test the edges inside a repeat were 2.5 s off in the median, the methods of the first run 22.6 s and the plain average 15.5 s. Four of nine steps had a mean time more than 10% off, and the last one was 50% too short. Such a job would not pass the exam of the program.
+
+**Limits.** It was the second look at the same people. The older video model is not done yet.

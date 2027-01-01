@@ -6,17 +6,18 @@
 
 Stepclock times each step of a repeated job from video. You label a few repeats of a job. The program finds the other repeats, splits them into steps, times every step, points at the edges it is least sure about, and writes a standard-time sheet for an engineer to check and approve. It runs on one laptop, and no video leaves it.
 
-**Limits first.** Timing accuracy has only been tested on made-up data. The doubt that the program gives each edge is only good for sorting: on made-up jobs it had to be 2 to 4 times larger to hold 90% of the errors. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur can miss people, so a person has to watch every copy. Keep testing with yourself or synthetic footage until you have consent and a review process.
+**Limits first.** No real factory job has been timed. In one test on nine unseen people in a laboratory, edges inside a repeat were 2.5 s off in the median and a plain average 15.5 s, but four of nine steps had a mean time more than 10% off, one of them 50%. See [the numbers](docs/EVIDENCE.md#13-labels-that-other-people-made). All other accuracy numbers come from made-up data. The doubt that the program gives each edge is only good for sorting: on made-up jobs it had to be 2 to 4 times larger to hold 90% of the errors. Trained ViT-L extracted features from public factory footage on an RTX 5060 laptop. No human-verified accuracy claim follows from that check. Face blur can miss people, so a person has to watch every copy. Keep testing with yourself or synthetic footage until you have consent and a review process.
 
 ## Where it stands
 
 | | Status |
 |---|---|
-| **Built** | Reading video, features, step model, matching, doubt for each edge, scores, the exam, labelling and review page, API, Excel and PDF sheets, local face blur |
+| **Built** | Reading video, features, step model, matching, a model for long repeats, doubt for each edge, scores, the exam, labelling and review page, API, Excel and PDF sheets, local face blur |
 | **Tested on made-up data** | The timing workflow from a drawn video to the Excel and PDF sheets, with a small stand-in for the video model |
 | **Tested on Windows** | All Python tests, the page with its server, the setup script and the installer, on a GitHub computer without a graphics card |
 | **Tested with random weights only** | V-JEPA 2.1 ViT-B on CPU and an RTX 5060 Laptop GPU |
 | **Trained ViT-L** | A 180.03-second public clip yielded 1,350 rows of 1,024 finite numbers. See [Windows setup](docs/WINDOWS.md) |
+| **Tested on people in a laboratory** | Nine people who put a wooden box together, timed from the labels of others. Better than a plain average at the edges, not good enough for step times |
 | **Not tried yet** | A blind human-labelled factory exam or workshop pilot |
 | **Terms of the video model** | Meta publishes none for V-JEPA 2.1, the default. `--encoder vitl2` uses the older V-JEPA 2, which is under the MIT licence. It has not been compared on real work |
 | **Experimental** | Shared layers, edge refinement, factory evaluation and questions about skipped steps. No validation on factory mistakes yet |

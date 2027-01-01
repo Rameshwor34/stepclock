@@ -16,7 +16,7 @@ Nothing here has been shown yet on real work. This page says how each proof goes
 | 10 | What do light and gloves do? | The same table work, ten repeats for each condition | No limit. The error of each condition is written down | open |
 | 11 | Does it get through a long shift? | The laptop at night, three hours of video | It finishes, and memory at the end is at most a tenth above the first hour | open |
 | 12 | How many faces does the blur miss? | One person marks faces in 300 pictures without seeing what the program found | No limit. The share with its range is written down | open for a workshop. On public pictures [10%, or 4% with a harder search](#12-the-blur) |
-| 13 | Does it time people it has never seen, by labels of others? | The laptop at night, on a public data set with 17 people | In the main test an edge is less far off than with the plain average. All other numbers are written down | open |
+| 13 | Does it time people it has never seen, by labels of others? | The laptop at night, on a public data set with 17 people | In the main test an edge is less far off than with the plain average. All other numbers are written down | [reached in the second run, not in the first](#13-labels-that-other-people-made). Step times are not good enough yet |
 
 `python scripts/public_check.py` fetches three public clips, runs everything on them and compares with saved numbers. That shows that another computer gets the same, not that the times are right.
 
@@ -126,5 +126,19 @@ This plan was written before anybody saw a result:
 - `docs/public-labels.json` keeps every number, good or bad, for each video model.
 
 **What happened after the first look.** The first run, with matching and the step model, did not reach the limit: in the main test the edges were 19.35 s off in the median and the plain average 15.52 s. The program then got a method for long repeats. It was made and tuned on people 1 to 8 only, each time on people that it had not learned from. This was written down before the people who test were asked again. Their numbers from the first run were known by then, so the second run is a weaker proof than a first one. `public-labels.json` keeps both: `first_methods` is what the first run would choose. In the second run the darkened videos are made smaller, because the large ones filled the disk.
+
+**Result with the default video model.** Seconds are the median error of the edges inside a repeat, so both methods are compared on the same edges. (The 19.35 s above also counts the start and the end. Inside a repeat it was 22.6 s.) The plain average is told when each repeat starts and ends.
+
+| Test | Found, first methods | Found, now | First methods | Now | Plain average | Steps with a mean more than 10% off, now |
+|---|---|---|---|---|---|---|
+| The main test | 16 of 17, 7 false | 16 of 17, none false | 22.6 s | 2.5 s | 15.5 s | 4 of 9 |
+| The other camera | 10 of 18, 3 false | 18 of 18, none false | 20.3 s | 3.5 s | 13.9 s | 5 of 9 |
+| Learned on one camera, tested on the other | 0 of 18 | 4 of 18, none false | – | 2.7 s | 15.9 s | 6 of 9 |
+| Learned without gloves, tested with them | 6 of 8, 7 false | the same | 22.4 s | 22.4 s | 10.2 s | 8 of 9 |
+| Tested in darkened pictures | 6 of 17, none false | 16 of 17, none false | 14.3 s | 2.9 s | 15.5 s | 5 of 9 |
+
+- The limit was reached in the main test. That does not make the step times usable: the last three steps were 24%, 43% and 50% too short on average, and the time of a whole repeat was 70 s off in the median. Most edges are close, but the worst tenth are 56 s off or more.
+- Why is not known. With people 1 to 5 teaching, the last steps of people 6 to 8 came out about right. Nobody looked at the videos or the single edges of the people who test, because a method that was mended on them could not be tested on them again. A further change needs other people for its test.
+- With gloves only three repeats taught the program. The method for long repeats needs four, so matching was used.
 
 It cannot replace number 1. Each person builds the box once or twice and takes minutes, not seconds, and it happened in a laboratory.

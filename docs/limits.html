@@ -52,10 +52,10 @@
     <section id="evidence">
       <h2>What nobody has shown yet</h2>
       <ul>
-        <li><strong>No real job has been timed.</strong> Every accuracy number comes from drawn videos or random numbers.</li>
+        <li><strong>No job in a real factory has been timed.</strong> The accuracy numbers come from drawn videos, random numbers and one test in a laboratory.</li>
         <li>Nobody has compared it with a stopwatch in a workshop.</li>
         <li>No engineer who did not build it has used it.</li>
-        <li>Bad light, gloves, hidden hands and a camera that moves have not been tested.</li>
+        <li>Hidden hands and a camera that moves have not been tested. Gloves and darker pictures were only tried in that laboratory.</li>
         <li>The translations and the installer for Windows have not been checked by other people.</li>
       </ul>
       <p><a href="https://github.com/Rameshwor34/stepclock/blob/main/docs/EVIDENCE.md">The list of proofs</a> says how each of these will be tested, and it gets the result, good or bad.</p>
@@ -78,6 +78,9 @@
     <section id="known">
       <h2>Faults and limits that are known</h2>
       <ul>
+        <li><strong>Steps can come out far too short in long jobs.</strong> In <a href="index.html#tested">a test with nine people it had never seen</a>, the last three of nine steps were 24%, 43% and 50% too short on average. Correct those edges by hand before you use such a time.</li>
+        <li><strong>Learn and time with the camera in the same place.</strong> When it learned on one camera and timed with another, it found 4 of 18 repeats.</li>
+        <li><strong>Show it gloves if people wear gloves.</strong> When it had learned from three repeats without gloves, it did worse than a plain average.</li>
         <li>The page shows one job at a time and one study for each folder.</li>
         <li>The blur finds faces only. It does not look for name badges, screens, papers or tattoos.</li>
         <li>It misses faces. On public pictures in which people had marked 4,757 faces, the search missed 10%, and 4% with <strong>Search harder</strong>. Of faces cut off by the edge of the picture it missed 33% and 14%. These pictures show no factory. In a video, a face also stays hidden for half a second before and after it was found, which single pictures cannot show.</li>

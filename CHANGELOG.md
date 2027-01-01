@@ -18,7 +18,7 @@ What changed for someone who uses Stepclock. The [build log](docs/BUILD_LOG.md) 
 - For firms: [two pages for the IT department](docs/IT.md), [ten addresses that other programs can use](docs/API.md), and [what happens if somebody else has to take over](docs/MAINTAIN.md).
 - [What still has to be proven](docs/EVIDENCE.md) lists thirteen open questions, how each is tested, and has room for the results.
 - **A first number for the face blur, from faces that other people marked.** On 2,686 public pictures it missed 10% of the faces, and 4% with **Search harder**. `python scripts/blur_public.py` counts again.
-- `python scripts/public_labels.py night` tests the timing on 17 people and labels that others made. The plan stands in EVIDENCE.md. There is no result yet.
+- `python scripts/public_labels.py night` tests the timing on 17 people and labels that others made. On nine people it had never seen, edges inside a repeat were 2.5 s off in the median and the plain average 15.5 s. Four of nine steps still had a mean time more than 10% off. The plan and all numbers stand in EVIDENCE.md.
 - The seven languages use one word for one thing now: *label*, *edge*, *odd* and *sheet* no longer change their name from page to page. The texts are still made by a machine.
 - The website shows a film of the program and says what a licence costs and what support you get. A form on GitHub takes questions about a licence.
 - The notice for people at work in six more languages.
